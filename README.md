@@ -7,7 +7,7 @@
 # end4-Feather
 
 A little fork for [end4-pC](https://github.com/pctrade/end4-pC) 
-Customized by [mirkiv](https://github.com/mirkiv/)
+Customized by [Ligurd](https://github.com/Ligurd0/)
 
 </div>
 
