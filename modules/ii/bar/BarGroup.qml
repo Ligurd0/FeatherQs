@@ -1,3 +1,4 @@
+import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import QtQuick
@@ -6,6 +7,7 @@ import QtQuick.Layouts
 Item {
     id: root
     property bool vertical: false
+    property bool compact: false
     property int currentIndex: 0
     property int totalCount: 0
     property bool isMaterial: Config.options.bar.cornerStyle === 3 || Config.options.bar.cornerStyle === 4
@@ -112,7 +114,7 @@ Item {
     readonly property real currentRadius: background.topLeftRadius
     readonly property real currentBorderWidth: background.border.width
 
-    property real padding: root.style?.padding ?? ((root.isMaterial && !root.paintMaterialPill) ? 0 : 5)
+    property real padding: root.style?.padding ?? ((root.isMaterial && !root.paintMaterialPill) ? 0 : (root.compact ? 2 : 5))
 
     readonly property bool isSegmented: Config.options?.bar.borderless === "segmented"
     readonly property bool isPanel: Config.options.bar.cornerStyle === 5
@@ -212,7 +214,7 @@ Item {
         }
 
         TapHandler {
-            enabled: root.styleEditable && root.rightClickFree
+            enabled: TabletMode.enabled && root.styleEditable && root.rightClickFree
             acceptedDevices: PointerDevice.TouchScreen
             gesturePolicy: TapHandler.DragThreshold
             longPressThreshold: 0.8

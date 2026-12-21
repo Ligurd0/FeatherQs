@@ -18,7 +18,7 @@ RowLayout {
     property bool fixedWidth: false
     property bool searchable: false
 
-    readonly property var comboBox: root.searchable ? searchComboBox : comboBox
+    readonly property alias comboBox: comboLoader.item
 
     signal selected(var newValue)
 
@@ -52,43 +52,49 @@ RowLayout {
         }
     }
 
-    StyledComboBox {
-        id: comboBox
-        visible: !root.searchable
+    Loader {
+        id: comboLoader
         Layout.fillWidth: !root.fixedWidth
         Layout.preferredWidth: root.fieldWidth
         Layout.alignment: Qt.AlignVCenter
-        enabled: root.enabled
-        textRole: root.textRole
-        model: root.model
+        sourceComponent: root.searchable ? searchableComboComponent : standardComboComponent
+    }
 
-        currentIndex: {
-            const index = root.model.findIndex(item => item.value === root.currentValue);
-            return index !== -1 ? index : 0;
-        }
+    Component {
+        id: standardComboComponent
+        StyledComboBox {
+            enabled: root.enabled
+            textRole: root.textRole
+            model: root.model
 
-        onActivated: index => {
-            root.selected(comboBox.model[index].value);
+            currentIndex: {
+                const list = root.model ?? [];
+                const index = list.findIndex(item => item.value === root.currentValue);
+                return index !== -1 ? index : 0;
+            }
+
+            onActivated: index => {
+                root.selected(model[index].value);
+            }
         }
     }
 
-    StyledComboBoxSearch {
-        id: searchComboBox
-        visible: root.searchable
-        Layout.fillWidth: !root.fixedWidth
-        Layout.preferredWidth: root.fieldWidth
-        Layout.alignment: Qt.AlignVCenter
-        enabled: root.enabled
-        textRole: root.textRole
-        model: root.model
+    Component {
+        id: searchableComboComponent
+        StyledComboBoxSearch {
+            enabled: root.enabled
+            textRole: root.textRole
+            model: root.model
 
-        currentIndex: {
-            const index = root.model.findIndex(item => item.value === root.currentValue);
-            return index !== -1 ? index : 0;
-        }
+            currentIndex: {
+                const list = root.model ?? [];
+                const index = list.findIndex(item => item.value === root.currentValue);
+                return index !== -1 ? index : 0;
+            }
 
-        onActivated: index => {
-            root.selected(searchComboBox.model[index].value);
+            onActivated: index => {
+                root.selected(model[index].value);
+            }
         }
     }
 }

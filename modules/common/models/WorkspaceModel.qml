@@ -17,7 +17,11 @@ NestableObject {
         : null
 
     readonly property Toplevel activeWindow: ToplevelManager.activeToplevel
-    readonly property int shownCount: C.Config.options.bar.workspaces.shown
+    property int maxShownOverride: 0
+    readonly property int shownCount: root.maxShownOverride > 0
+        ? Math.min(C.Config.options.bar.workspaces.shown, root.maxShownOverride)
+        : C.Config.options.bar.workspaces.shown
+    onShownCountChanged: updateWorkspaceOccupied()
 
     readonly property int activeNumber: {
         if (WM.compositor === "hyprland")

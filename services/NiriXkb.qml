@@ -70,6 +70,11 @@ Singleton {
         fetchLayoutsProc.running = true;
     }
 
+    function switchNextLayout() {
+        if (WM.compositor !== "niri") return;
+        Quickshell.execDetached(["niri", "msg", "action", "switch-layout", "next"]);
+    }
+
     Process {
         id: fetchLayoutsProc
         command: ["niri", "msg", "-j", "keyboard-layouts"]

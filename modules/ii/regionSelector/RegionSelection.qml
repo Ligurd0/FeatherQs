@@ -311,8 +311,14 @@ PanelWindow {
         )
         Quickshell.execDetached(command);
         if (root.action == RegionSelection.SnipAction.Record || root.action == RegionSelection.SnipAction.RecordWithSound) {
-            root.phase = RegionSelection.Phase.Post
-            root.selectionMode = RegionSelection.SelectionMode.RectCorners
+            const isFullScreenRegion = root.isScreenMode
+                || (root.regionWidth >= root.screen.width - 2 && root.regionHeight >= root.screen.height - 2);
+            if (isFullScreenRegion) {
+                root.dismiss();
+            } else {
+                root.phase = RegionSelection.Phase.Post
+                root.selectionMode = RegionSelection.SelectionMode.RectCorners
+            }
         } else {
             root.dismiss();
         }
@@ -328,7 +334,7 @@ PanelWindow {
 
     Image { // For freezing
         anchors.fill: parent
-        source: root.preparationDone ? `file://${root.screenshotPath}` : ""
+        source: (root.phase === RegionSelection.Phase.Select && root.preparationDone) ? `file://${root.screenshotPath}` : ""
         cache: false
         asynchronous: false
         fillMode: Image.Stretch

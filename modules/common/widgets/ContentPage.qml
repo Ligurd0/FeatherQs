@@ -12,6 +12,8 @@ Item {
     property real baseWidth: 600
     property bool forceWidth: false
     property real bottomContentPadding: Config.options.settings.style === "minimal" ? 40 : 90
+    property alias contentY: flickable.contentY
+    readonly property alias contentHeight: flickable.contentHeight
 
     // Children placed in ContentPage appear inside the ColumnLayout
     default property alias data: contentColumn.data

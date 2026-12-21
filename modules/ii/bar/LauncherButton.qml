@@ -10,10 +10,11 @@ RippleButton {
     property color contentColor: Appearance.colors.colOnLayer0
     property bool contentColorOverridden: false
     property bool vertical: Config.options.bar.vertical
+    property bool compact: false
     property bool isMaterial: Config.options.bar.cornerStyle === 3 || Config.options.bar.cornerStyle === 4
 
-    implicitWidth: 22
-    implicitHeight: 22
+    implicitWidth: isMaterial ? (compact ? 34 : 30) : 26
+    implicitHeight: implicitWidth
 
     buttonRadius: Appearance.rounding.full
     colBackground: isMaterial ? Appearance.colors.colPrimaryContainer : "transparent"

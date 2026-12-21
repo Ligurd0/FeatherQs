@@ -13,10 +13,25 @@ import qs.modules.common.functions as CF
 
 Item {
     id: root
+    property QtObject viewState: null
     property real contentPadding: 8
-    property int currentPage: 0
-    property bool showingProfile: false
+    property int currentPage: viewState ? viewState.currentPage : 0
+    property bool showingProfile: viewState ? viewState.showingProfile : false
     property bool isMinimal: Config.options.settings.style === "minimal"
+    property bool _hasPendingTarget: GlobalStates.settingsTarget !== null
+
+    function getSavedScroll(key) {
+        if (!root.viewState || root._hasPendingTarget) return 0;
+        const y = root.viewState.scrollY[key];
+        return (y > 0) ? y : 0;
+    }
+
+    function savePageScroll(key, item, isReady) {
+        if (!isReady) return;
+        if (root.viewState && item && item.contentY !== undefined) {
+            root.viewState.scrollY[key] = item.contentY;
+        }
+    }
 
     function goToTarget(target) {
         const idx = root.pages.findIndex(p => p.id === target.page);
@@ -50,23 +65,38 @@ Item {
     }
 
     onCurrentPageChanged: {
+        if (root.viewState) root.viewState.currentPage = currentPage;
         if (root.pages[currentPage]?.id === "about") {
             if (SystemInfo.cpu === "") SystemInfo.refresh()
             Updates.refresh()
         }
     }
+
+    onShowingProfileChanged: {
+        if (root.viewState) root.viewState.showingProfile = showingProfile;
+    }
     
     property var pages: SettingsPages.pages
 
     Component.onCompleted: {
-        Config.readWriteDelay = 0
-        Qt.callLater(() => {
-            for (let i = 0; i < root.pages.length; i++) {
-                let loader = pagesRepeater.itemAt(i)
-                if (loader) loader.active = true
-            }
-            if (profileLoader) profileLoader.active = true
-        })
+        if (GlobalStates.settingsTarget) {
+            const target = GlobalStates.settingsTarget;
+            GlobalStates.settingsTarget = null;
+            Qt.callLater(() => {
+                root.goToTarget(target);
+                root._hasPendingTarget = false;
+            });
+        }
+    }
+
+    Component.onDestruction: {
+        if (root.showingProfile) {
+            root.savePageScroll("profile", profileLoader.item, profileLoader.scrollReady);
+        } else {
+            const activeLoader = pagesRepeater.itemAt(root.currentPage);
+            if (activeLoader) root.savePageScroll(String(root.currentPage), activeLoader.item, activeLoader.scrollReady);
+        }
+        GlobalStates.currentPageInstance = null;
     }
 
     ColumnLayout {
@@ -89,7 +119,11 @@ Item {
                 radius: Appearance.rounding.normal
 
                 Behavior on implicitWidth {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
                 }
 
                 NavigationRail {
@@ -238,30 +272,73 @@ Item {
                             required property var modelData
                             required property var index
                             source: modelData.component
+                            asynchronous: true
 
-                            active: Config.ready && (root.currentPage === index || item !== null)
+                            active: Config.ready && ((!root.showingProfile && root.currentPage === index) || item !== null)
 
                             anchors.fill: parent
 
                             property bool isActive: root.currentPage === index && !root.showingProfile
-                            opacity: isActive ? 1 : 0
+                            property bool scrollReady: root.getSavedScroll(String(index)) <= 0
+                            opacity: (isActive && scrollReady) ? 1 : 0
                             enabled: isActive
                             visible: isActive
-                            anchors.topMargin: isActive ? 0 : 12
+                            anchors.topMargin: (isActive && scrollReady) ? 0 : 12
+
+                            function tryRestoreScroll(force) {
+                                if (scrollReady) return;
+                                const savedY = root.getSavedScroll(String(index));
+                                if (savedY <= 0 || !item || item.contentY === undefined) {
+                                    scrollFallbackTimer.stop();
+                                    scrollReady = true;
+                                    return;
+                                }
+                                const ch = item.contentHeight ?? 0;
+                                const h = item.height ?? 0;
+                                const maxY = Math.max(0, ch - h);
+                                if (force || (h > 0 && maxY >= savedY)) {
+                                    item.contentY = Math.max(0, Math.min(maxY, savedY));
+                                    scrollFallbackTimer.stop();
+                                    scrollReady = true;
+                                }
+                            }
+
+                            Connections {
+                                target: pageLoader.item
+                                enabled: !pageLoader.scrollReady
+                                ignoreUnknownSignals: true
+                                function onContentHeightChanged() { pageLoader.tryRestoreScroll(false); }
+                                function onHeightChanged() { pageLoader.tryRestoreScroll(false); }
+                            }
+
+                            Timer {
+                                id: scrollFallbackTimer
+                                interval: 100
+                                onTriggered: pageLoader.tryRestoreScroll(true)
+                            }
 
                             onLoaded: {
-                                if (root.currentPage === index) {
+                                if (!scrollReady) {
+                                    tryRestoreScroll(false);
+                                    if (!scrollReady) scrollFallbackTimer.restart();
+                                }
+                                if (isActive) {
                                     GlobalStates.currentPageInstance = item;
                                 }
                             }
 
                             onIsActiveChanged: {
+                                if (!isActive && item) {
+                                    root.savePageScroll(String(index), item, scrollReady);
+                                }
                                 if (isActive && item) {
                                     GlobalStates.currentPageInstance = item;
                                 } else if (!isActive && GlobalStates.currentPageInstance === item) {
                                     GlobalStates.currentPageInstance = null;
                                 }
                             }
+
+                            Component.onDestruction: root.savePageScroll(String(index), item, scrollReady)
 
                             Behavior on opacity {
                                 NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
@@ -274,23 +351,72 @@ Item {
 
                     Loader {
                         id: profileLoader
-                        active: false
+                        asynchronous: true
+                        active: Config.ready && (root.showingProfile || item !== null)
                         anchors.fill: parent
                         source: Qt.resolvedUrl("pages/Profile.qml")
 
                         property bool isActive: root.showingProfile
-                        opacity: isActive ? 1 : 0
+                        property bool scrollReady: root.getSavedScroll("profile") <= 0
+                        opacity: (isActive && scrollReady) ? 1 : 0
                         enabled: isActive
                         visible: isActive
-                        anchors.topMargin: isActive ? 0 : 12
+                        anchors.topMargin: (isActive && scrollReady) ? 0 : 12
+
+                        function tryRestoreScroll(force) {
+                            if (scrollReady) return;
+                            const savedY = root.getSavedScroll("profile");
+                            if (savedY <= 0 || !item || item.contentY === undefined) {
+                                profileScrollFallbackTimer.stop();
+                                scrollReady = true;
+                                return;
+                            }
+                            const ch = item.contentHeight ?? 0;
+                            const h = item.height ?? 0;
+                            const maxY = Math.max(0, ch - h);
+                            if (force || (h > 0 && maxY >= savedY)) {
+                                item.contentY = Math.max(0, Math.min(maxY, savedY));
+                                profileScrollFallbackTimer.stop();
+                                scrollReady = true;
+                            }
+                        }
+
+                        Connections {
+                            target: profileLoader.item
+                            enabled: !profileLoader.scrollReady
+                            ignoreUnknownSignals: true
+                            function onContentHeightChanged() { profileLoader.tryRestoreScroll(false); }
+                            function onHeightChanged() { profileLoader.tryRestoreScroll(false); }
+                        }
+
+                        Timer {
+                            id: profileScrollFallbackTimer
+                            interval: 100
+                            onTriggered: profileLoader.tryRestoreScroll(true)
+                        }
+
+                        onLoaded: {
+                            if (!scrollReady) {
+                                tryRestoreScroll(false);
+                                if (!scrollReady) profileScrollFallbackTimer.restart();
+                            }
+                            if (isActive) {
+                                GlobalStates.currentPageInstance = item;
+                            }
+                        }
 
                         onIsActiveChanged: {
+                            if (!isActive && item) {
+                                root.savePageScroll("profile", item, scrollReady);
+                            }
                             if (isActive && item) {
                                 GlobalStates.currentPageInstance = item;
                             } else if (!isActive && GlobalStates.currentPageInstance === item) {
                                 GlobalStates.currentPageInstance = null;
                             }
                         }
+
+                        Component.onDestruction: root.savePageScroll("profile", item, scrollReady)
 
                         Behavior on opacity {
                             NumberAnimation { duration: 200; easing.type: Easing.OutCubic }

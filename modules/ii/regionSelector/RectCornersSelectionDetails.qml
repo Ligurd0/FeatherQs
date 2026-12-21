@@ -52,14 +52,8 @@ Item {
         gapLength: 4
         borderWidth: 1
 
-        // Breathing
-        opacity: 0.9
-        SequentialAnimation on opacity {
-            running: root.breathingBorderOnly
-            loops: Animation.Infinite
-            NumberAnimation { from: 0.9; to: 0.3; duration: 1200; easing.type: Easing.InOutQuad }
-            NumberAnimation { from: 0.3; to: 0.9; duration: 1200; easing.type: Easing.InOutQuad }
-        }
+        // Static border during recording to avoid 60 FPS fullscreen overlay compositing
+        opacity: root.breathingBorderOnly ? 0.75 : 0.9
     }
 
     StyledText {

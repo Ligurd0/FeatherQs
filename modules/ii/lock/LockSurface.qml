@@ -10,6 +10,7 @@ import qs.modules.common.widgets
 import qs.modules.common.functions
 import qs.modules.common.panels.lock
 import qs.modules.ii.bar as Bar
+import qs.modules.ii.onScreenKeyboard
 import Quickshell
 import Quickshell.Services.SystemTray
 
@@ -18,6 +19,8 @@ MouseArea {
     required property LockContext context
     property bool active: false
     property bool showInputField: active || context.currentText.length > 0
+    property bool lockOskOpen: false
+    readonly property string currentLayoutCode: ((WM.compositor === "niri" ? NiriXkb.currentLayoutCode : HyprlandXkb.currentLayoutCode) || "").toUpperCase()
     readonly property bool requirePasswordToPower: Config.options.lock.security.requirePasswordToPower
     readonly property MprisPlayer activePlayer: {
         const preferred = Config.options.bar.media.preferredPlayer.trim().toLowerCase()
@@ -36,6 +39,9 @@ MouseArea {
 
     // Force focus on entry
     function forceFieldFocus() {
+        const win = root.QsWindow ? root.QsWindow.window : null;
+        if (win && typeof win.requestActivate === "function")
+            win.requestActivate();
         passwordBox.forceActiveFocus();
     }
     Connections {
@@ -44,53 +50,109 @@ MouseArea {
             forceFieldFocus();
         }
     }
+    Connections {
+        target: root.QsWindow ? root.QsWindow.window : null
+        ignoreUnknownSignals: true
+        function onActiveChanged() {
+            if (target && target.active) root.forceFieldFocus();
+        }
+    }
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton
     onPressed: mouse => {
+        if (SleepTransition.isDimmed && !SleepTransition.fadingOut) {
+            SleepTransition.wakeNow();
+        }
+        if (root.lockOskOpen) {
+            root.lockOskOpen = false;
+        }
         forceFieldFocus();
     }
+    Connections {
+        target: GlobalStates
+        function onScreenLockedChanged() {
+            if (!GlobalStates.screenLocked) root.lockOskOpen = false;
+        }
+    }
+    Connections {
+        target: SleepTransition
+        function onAboutToSleep() {
+            root.lockOskOpen = false;
+        }
+    }
     onPositionChanged: mouse => {
-        forceFieldFocus();
+        if (!passwordBox.activeFocus) {
+            forceFieldFocus();
+        }
     }
 
     // Toolbar appearing animation
-    property real toolbarScale: 0.9
-    property real toolbarOpacity: 0
+    property bool revealed: false
+    readonly property bool toolbarsVisible: root.revealed && !SleepTransition.sleepUiHidden
+    property real toolbarScale: root.toolbarsVisible ? 1 : 0.93
+    property real toolbarOpacity: root.toolbarsVisible ? 1 : 0
     Behavior on toolbarScale {
         NumberAnimation {
-            duration: Appearance.animation.elementMove.duration
-            easing.type: Appearance.animation.elementMove.type
-            easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+            duration: root.toolbarsVisible ? 320 : 200
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.toolbarsVisible
+                ? Appearance.animationCurves.expressiveDefaultSpatial
+                : Appearance.animationCurves.emphasizedAccel
         }
     }
     Behavior on toolbarOpacity {
-        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+        NumberAnimation {
+            duration: root.toolbarsVisible ? 190 : 170
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.toolbarsVisible
+                ? Appearance.animationCurves.emphasizedDecel
+                : Appearance.animationCurves.emphasizedAccel
+        }
     }
 
     // Init
     Component.onCompleted: {
         forceFieldFocus();
-        toolbarScale = 1;
-        toolbarOpacity = 1;
+        root.revealed = true;
     }
 
     // Key presses
     property bool ctrlHeld: false
     Keys.onPressed: event => {
+        if (SleepTransition.isDimmed && !SleepTransition.fadingOut) {
+            SleepTransition.wakeNow();
+        }
         root.context.resetClearTimer();
         if (event.key === Qt.Key_Control) {
             root.ctrlHeld = true;
         }
         if (event.key === Qt.Key_Escape) { // Esc to clear
             root.context.currentText = "";
-        } 
-        forceFieldFocus();
+        }
+        if (!passwordBox.activeFocus) {
+            forceFieldFocus();
+            if (!root.context.unlockInProgress) {
+                if (event.key === Qt.Key_Backspace && passwordBox.text.length > 0) {
+                    passwordBox.remove(passwordBox.text.length - 1, passwordBox.text.length);
+                    event.accepted = true;
+                } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && root.context.currentText.length > 0) {
+                    root.context.tryUnlock(root.ctrlHeld);
+                    event.accepted = true;
+                } else if (event.text.length > 0 && event.text.charCodeAt(0) >= 32
+                        && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+                    passwordBox.insert(passwordBox.cursorPosition, event.text);
+                    event.accepted = true;
+                }
+            }
+        }
     }
     Keys.onReleased: event => {
         if (event.key === Qt.Key_Control) {
             root.ctrlHeld = false;
         }
-        forceFieldFocus();
+        if (!passwordBox.activeFocus) {
+            forceFieldFocus();
+        }
     }
 
     // RippleButton {
@@ -141,7 +203,7 @@ MouseArea {
     // Keeps the password field focused like any other lock-screen press.
     MouseArea {
         id: centeredWallpaperThumpArea
-        z: 1
+        z: 0
         width: Math.max(1, Config.options.background.centeredWallpaperSize)
         height: width
         anchors.centerIn: parent
@@ -169,16 +231,25 @@ MouseArea {
     // Main toolbar: password box
     Toolbar {
         id: mainIsland
+        z: 5
         colBackground: root.toolbarColor
         glass: true
         glassFullscreen: true
         anchors {
             horizontalCenter: parent.horizontalCenter
             bottom: parent.bottom
-            bottomMargin: 20
+            bottomMargin: root.toolbarsVisible
+                ? (root.lockOskOpen ? ((lockOskLoader.item?.implicitHeight ?? 300) + 28) : 20)
+                : 8
         }
         Behavior on anchors.bottomMargin {
-            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+            NumberAnimation {
+                duration: root.toolbarsVisible ? 320 : 200
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: root.toolbarsVisible
+                    ? Appearance.animationCurves.expressiveDefaultSpatial
+                    : Appearance.animationCurves.emphasizedAccel
+            }
         }
 
         scale: root.toolbarScale
@@ -213,9 +284,58 @@ MouseArea {
             selectionColor: materialShapeChars ? "transparent" : Appearance.colors.colSecondaryContainer
 
             // Password
-            enabled: !root.context.unlockInProgress
+            autoOsk: false
+            readOnly: root.context.unlockInProgress
+            opacity: root.context.unlockInProgress ? 0.72 : 1.0
+            Behavior on opacity {
+                NumberAnimation { duration: 150 }
+            }
             echoMode: TextInput.Password
             inputMethodHints: Qt.ImhSensitiveData
+
+            MouseArea {
+                anchors.fill: parent
+                z: 10
+                acceptedButtons: Qt.LeftButton
+                onPressed: mouse => {
+                    mouse.accepted = false;
+                    if (TouchOsk.wasRecentTouch(700)) {
+                        root.forceFieldFocus();
+                        root.lockOskOpen = true;
+                    }
+                }
+            }
+
+            MultiPointTouchArea {
+                anchors.fill: parent
+                z: 20
+                mouseEnabled: false
+                onPressed: touchPoints => {
+                    if (SleepTransition.isDimmed && !SleepTransition.fadingOut) {
+                        SleepTransition.wakeNow();
+                    }
+                    root.forceFieldFocus();
+                    root.lockOskOpen = true;
+                }
+            }
+
+            Item {
+                anchors.fill: parent
+                z: 21
+                TapHandler {
+                    acceptedDevices: PointerDevice.Stylus
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onPressedChanged: {
+                        if (pressed) {
+                            if (SleepTransition.isDimmed && !SleepTransition.fadingOut) {
+                                SleepTransition.wakeNow();
+                            }
+                            root.forceFieldFocus();
+                            root.lockOskOpen = true;
+                        }
+                    }
+                }
+            }
 
             // Synchronizing (across monitors) and unlocking
             onTextChanged: root.context.currentText = this.text
@@ -225,7 +345,9 @@ MouseArea {
             Connections {
                 target: root.context
                 function onCurrentTextChanged() {
-                    passwordBox.text = root.context.currentText;
+                    if (passwordBox.text !== root.context.currentText) {
+                        passwordBox.text = root.context.currentText;
+                    }
                 }
             }
 
@@ -277,7 +399,7 @@ MouseArea {
             id: confirmButton
             implicitWidth: height
             toggled: true
-            enabled: !root.context.unlockInProgress
+            enabled: !root.context.unlockInProgress && root.context.currentText.length > 0
             colBackgroundToggled: Appearance.colors.colPrimary
 
             onClicked: root.context.tryUnlock()
@@ -304,6 +426,7 @@ MouseArea {
     // Left toolbar
     Toolbar {
         id: leftIsland
+        z: 5
         colBackground: root.toolbarColor
         glass: true
         glassFullscreen: true
@@ -317,12 +440,29 @@ MouseArea {
         scale: root.toolbarScale
         opacity: root.toolbarOpacity
 
-        // Username
-        IconAndTextPair {
-            Layout.leftMargin: 8
-            icon: "account_circle"
+        // User avatar & username
+        RowLayout {
+            Layout.leftMargin: 0
+            Layout.rightMargin: 10
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 8
             visible: !Config.options.lock.showMedia || MprisController.activePlayer === null
-            text: SystemInfo.username
+
+            UserAvatar {
+                implicitWidth: 40
+                implicitHeight: 40
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 40
+                Layout.alignment: Qt.AlignVCenter
+                iconSize: Appearance.font.pixelSize.huge
+                iconColor: Appearance.colors.colOnPrimaryContainer
+            }
+
+            StyledText {
+                Layout.alignment: Qt.AlignVCenter
+                text: Config.options.profile.displayName === "" ? SystemInfo.username : Config.options.profile.displayName
+                color: Appearance.colors.colOnSurfaceVariant
+            }
         }
 
         // Media player info 
@@ -341,10 +481,13 @@ MouseArea {
                 readonly property string cleanedTitle: StringUtils.cleanMusicTitle(activePlayer?.trackTitle) || ""
                 
                 Timer {
-                    running: activePlayer?.playbackState == MprisPlaybackState.Playing
+                    running: Config.options.lock.showMedia
+                        && !SleepTransition.isDimmed
+                        && (activePlayer?.playbackState === MprisPlaybackState.Playing)
+                        && ((activePlayer?.length ?? 0) > 0)
                     interval: Config.options.resources.updateInterval
                     repeat: true
-                    onTriggered: activePlayer.positionChanged()
+                    onTriggered: if (activePlayer) activePlayer.positionChanged()
                 }
                 
                 RowLayout {
@@ -405,7 +548,7 @@ MouseArea {
                             horizontalAlignment: Text.AlignLeft
                             elide: Text.ElideRight
                             maximumLineCount: 1
-                            width: Math.min(implicitWidth, 180) 
+                            width: Math.min(implicitWidth, root.width <= 1050 ? 115 : 180) 
                             color: Appearance.colors.colOnSurfaceVariant
                             text: {
                                 var artist = activePlayer?.trackArtist || " ";
@@ -418,7 +561,7 @@ MouseArea {
                             horizontalAlignment: Text.AlignLeft
                             elide: Text.ElideRight
                             maximumLineCount: 1
-                            width: Math.min(implicitWidth, 180) 
+                            width: Math.min(implicitWidth, root.width <= 1050 ? 115 : 180) 
                             color: Appearance.colors.colOnSurfaceVariant
                             text: {
                                 var title = cleanedTitle;
@@ -433,7 +576,7 @@ MouseArea {
                         id: mediaCircProg
                         Layout.alignment: Qt.AlignVCenter
                         lineWidth: Appearance.rounding.unsharpen
-                        value: activePlayer?.position / activePlayer?.length
+                        value: (activePlayer && activePlayer.length > 0) ? (activePlayer.position / activePlayer.length) : 0
                         implicitSize: 24
                         colPrimary: Appearance.colors.colOnSurfaceVariant
                         enableAnimation: false
@@ -456,34 +599,6 @@ MouseArea {
             }
         }
 
-        // Keyboard layout (Xkb)
-        Loader {
-            Layout.rightMargin: 8
-            Layout.fillHeight: true
-            visible: !Config.options.lock.showMedia || MprisController.activePlayer === null
-
-            sourceComponent: Row {
-                spacing: 8
-
-                MaterialSymbol {
-                    id: keyboardIcon
-                    anchors.verticalCenter: parent.verticalCenter
-                    fill: 1
-                    text: "keyboard_alt"
-                    iconSize: Appearance.font.pixelSize.huge
-                    color: Appearance.colors.colOnSurfaceVariant
-                }
-                Loader {
-                    anchors.verticalCenter: parent.verticalCenter
-                    sourceComponent: StyledText {
-                        text: HyprlandXkb.currentLayoutCode
-                        color: Appearance.colors.colOnSurfaceVariant
-                        animateChange: true
-                    }
-                }
-            }
-        }
-
         // Keyboard layout (Fcitx)
         Bar.SysTray {
             Layout.rightMargin: 10
@@ -498,6 +613,7 @@ MouseArea {
     // Right toolbar
     Toolbar {
         id: rightIsland
+        z: 5
         colBackground: root.toolbarColor
         glass: true
         glassFullscreen: true
@@ -512,6 +628,33 @@ MouseArea {
         scale: root.toolbarScale
         opacity: root.toolbarOpacity
 
+        ToolbarButton {
+            id: layoutButton
+            visible: WM.compositor === "niri" || HyprlandXkb.layoutCodes.length > 1
+            implicitWidth: Math.max(height, layoutLabel.implicitWidth + 14)
+            colBackground: "transparent"
+            colBackgroundHover: Appearance.colors.colLayer1Hover
+            colRipple: Appearance.colors.colLayer1Active
+
+            onClicked: {
+                if (WM.compositor === "niri") NiriXkb.switchNextLayout();
+                else HyprlandXkb.switchNextLayout();
+                root.forceFieldFocus();
+            }
+
+            contentItem: StyledText {
+                id: layoutLabel
+                anchors.centerIn: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: root.currentLayoutCode
+                font.pixelSize: Appearance.font.pixelSize.small
+                font.weight: Font.DemiBold
+                color: Appearance.colors.colOnSurfaceVariant
+                animateChange: true
+            }
+        }
+
         IconAndTextPair {
             visible: Battery.available
             icon: Battery.isCharging ? "bolt" : "battery_android_full"
@@ -521,6 +664,7 @@ MouseArea {
 
         IconToolbarButton {
             id: sleepButton
+            enabled: !SleepTransition.fadingOut
             onClicked: Session.suspend()
             text: "dark_mode"
         }
@@ -583,5 +727,250 @@ MouseArea {
             text: pair.text
             color: pair.color
         }
+    }
+
+    // Embedded touch OSK (direct input into passwordBox, no ydotool needed)
+    Loader {
+        id: lockOskLoader
+        z: 20
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 12
+        active: root.lockOskOpen && GlobalStates.screenLocked && root.toolbarsVisible
+
+        sourceComponent: Rectangle {
+            id: lockOskCard
+            readonly property bool isPortrait: root.height > root.width
+            readonly property real cardMaxWidth: isPortrait
+                ? Math.max(360, root.width - 16)
+                : Math.min(root.width - 32, 1280)
+            readonly property real padding: 10
+            readonly property real controlStripWidth: 50
+
+            width: Math.min(root.width - 8, lockOskCard.cardMaxWidth)
+            implicitWidth: width
+            implicitHeight: lockOskCol.implicitHeight + padding * 2
+            height: implicitHeight
+            radius: Appearance.rounding.windowRounding
+            color: root.toolbarColor
+            border.width: 1
+            border.color: ColorUtils.transparentize(Appearance.colors.colLayer0Border, 0.4)
+
+            WindowGlass {
+                anchors.fill: parent
+                fullscreenSurface: true
+                glassEnabled: (parent?.color.a ?? 0) > 0
+                cardRadius: parent?.radius ?? 0
+                tint: parent?.color ?? "transparent"
+            }
+
+            StyledRectangularShadow {
+                target: lockOskCard
+            }
+
+            // Swallow taps inside the OSK card so root MouseArea doesn't dismiss it
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                z: -1
+            }
+
+            property real slideOffset: 24
+            opacity: 0
+            transform: Translate { y: lockOskCard.slideOffset }
+            Component.onCompleted: lockOskEnterAnim.restart()
+
+            ParallelAnimation {
+                id: lockOskEnterAnim
+                NumberAnimation {
+                    target: lockOskCard
+                    property: "slideOffset"
+                    from: 24
+                    to: 0
+                    duration: 200
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+                }
+                NumberAnimation {
+                    target: lockOskCard
+                    property: "opacity"
+                    from: 0
+                    to: 1
+                    duration: 150
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            ColumnLayout {
+                id: lockOskCol
+                anchors.fill: parent
+                anchors.margins: lockOskCard.padding
+                spacing: 4
+
+                // Swipe-down drag handle
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        anchors.verticalCenterOffset: -3
+                        width: 64
+                        height: 5
+                        radius: 3
+                        color: Appearance.colors.colOnSurfaceVariant
+                        opacity: lockDragArea.dragging ? 0.85 : 0.45
+                        Behavior on opacity {
+                            NumberAnimation { duration: 120 }
+                        }
+                    }
+
+                    NumberAnimation {
+                        id: lockSlideBackAnim
+                        target: lockOskCard
+                        property: "slideOffset"
+                        to: 0
+                        duration: 160
+                        easing.type: Easing.OutCubic
+                    }
+
+                    MouseArea {
+                        id: lockDragArea
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            top: parent.top
+                            bottom: parent.bottom
+                            leftMargin: -lockOskCard.padding
+                            rightMargin: -lockOskCard.padding
+                            topMargin: -(lockOskCard.padding + 12)
+                            bottomMargin: -4
+                        }
+                        property real startWinY: 0
+                        property bool dragging: false
+                        onPressed: mouse => {
+                            startWinY = lockDragArea.mapToItem(root, mouse.x, mouse.y).y;
+                            dragging = true;
+                            lockSlideBackAnim.stop();
+                        }
+                        onPositionChanged: mouse => {
+                            if (!dragging) return;
+                            const dy = lockDragArea.mapToItem(root, mouse.x, mouse.y).y - startWinY;
+                            lockOskCard.slideOffset = Math.max(0, dy);
+                        }
+                        onReleased: mouse => {
+                            if (!dragging) return;
+                            dragging = false;
+                            const dy = lockDragArea.mapToItem(root, mouse.x, mouse.y).y - startWinY;
+                            if (dy >= 34) {
+                                root.lockOskOpen = false;
+                            } else {
+                                lockSlideBackAnim.restart();
+                            }
+                        }
+                        onCanceled: {
+                            dragging = false;
+                            lockSlideBackAnim.restart();
+                        }
+                    }
+                }
+
+                RowLayout {
+                    id: lockOskRow
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                VerticalButtonGroup {
+                    Layout.alignment: Qt.AlignVCenter
+                    GroupButton {
+                        visible: WM.compositor === "niri" || HyprlandXkb.layoutCodes.length > 1
+                        baseWidth: 46
+                        baseHeight: 46
+                        clickedWidth: baseWidth
+                        clickedHeight: baseHeight + 6
+                        buttonRadius: Appearance.rounding.normal
+                        onClicked: {
+                            if (WM.compositor === "niri") NiriXkb.switchNextLayout();
+                            else HyprlandXkb.switchNextLayout();
+                            root.forceFieldFocus();
+                        }
+                        contentItem: StyledText {
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: root.currentLayoutCode
+                            font.pixelSize: Appearance.font.pixelSize.small
+                            font.weight: Font.DemiBold
+                            color: Appearance.colors.colOnLayer0
+                            animateChange: true
+                        }
+                    }
+                    GroupButton {
+                        baseWidth: 46
+                        baseHeight: 46
+                        clickedWidth: baseWidth
+                        clickedHeight: baseHeight + 6
+                        buttonRadius: Appearance.rounding.normal
+                        onClicked: root.lockOskOpen = false
+                        contentItem: MaterialSymbol {
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: "keyboard_hide"
+                            iconSize: Appearance.font.pixelSize.larger
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.topMargin: 10
+                    Layout.bottomMargin: 10
+                    Layout.fillHeight: true
+                    implicitWidth: 1
+                    color: Appearance.colors.colOutlineVariant
+                }
+
+                OskContent {
+                    id: lockOskContent
+                    Layout.fillWidth: true
+                    directInputMode: true
+                    showFnRow: false
+                    portrait: lockOskCard.isPortrait
+                    availableWidth: Math.max(280, lockOskCard.cardMaxWidth - lockOskCard.controlStripWidth - lockOskCard.padding * 2 - 20)
+
+                    onDirectText: txt => {
+                        if (!root.context.unlockInProgress) {
+                            root.context.resetClearTimer();
+                            passwordBox.insert(passwordBox.cursorPosition, txt);
+                        }
+                    }
+                    onDirectBackspace: {
+                        if (!root.context.unlockInProgress && passwordBox.cursorPosition > 0) {
+                            root.context.resetClearTimer();
+                            passwordBox.remove(passwordBox.cursorPosition - 1, passwordBox.cursorPosition);
+                        }
+                    }
+                    onDirectEnter: {
+                        if (!root.context.unlockInProgress && root.context.currentText.length > 0) {
+                            root.context.tryUnlock(root.ctrlHeld);
+                        }
+                    }
+                    onDirectEscape: {
+                        root.lockOskOpen = false;
+                    }
+                    onDirectArrow: delta => {
+                        passwordBox.cursorPosition = Math.max(0, Math.min(passwordBox.text.length, passwordBox.cursorPosition + delta));
+                    }
+                }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: oledSleepCurtain
+        anchors.fill: parent
+        z: 999
+        color: "#000000"
+        opacity: SleepTransition.curtainOpacity
+        visible: opacity > 0
     }
 }

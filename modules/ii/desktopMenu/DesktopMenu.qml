@@ -40,35 +40,31 @@ Scope {
     FolderListModel {
         id: wallpaperFolder
         folder: {
-            const wallPath = Config.options.background.wallpaperPath
-            if (!wallPath || wallPath.length === 0) return ""
-            const lastSlash = wallPath.lastIndexOf("/")
-            return "file://" + wallPath.substring(0, lastSlash)
+            const wallPath = FileUtils.trimFileProtocol(Config.options.background.wallpaperPath)
+            if (wallPath && wallPath.length > 0) {
+                const lastSlash = wallPath.lastIndexOf("/")
+                if (lastSlash > 0) return "file://" + wallPath.substring(0, lastSlash)
+            }
+            const fallbackDir = FileUtils.trimFileProtocol(Wallpapers.directory)
+            return fallbackDir ? "file://" + fallbackDir : ""
         }
         showDirs: false
-        nameFilters: ["*.jpg", "*.jpeg", "*.png", "*.webp"]
+        caseSensitive: false
+        nameFilters: Wallpapers.extensions.map(ext => `*.${ext}`)
     }
 
-    property int carouselExtraCount: 5
     property bool useDarkMode: Appearance.m3colors.darkmode
-    property var randomWallpapers: {
-        const current = FileUtils.trimFileProtocol(Config.options.background.wallpaperPath)
-        let all = []
-        for (let i = 0; i < wallpaperFolder.count; i++) {
-            const fp = FileUtils.trimFileProtocol(wallpaperFolder.get(i, "filePath").toString())
-            if (fp !== current) all.push(fp)
-        }
-        for (let i = all.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [all[i], all[j]] = [all[j], all[i]]
-        }
-        return all.slice(0, carouselExtraCount)
-    }
 
     property var carouselModel: {
         const current = FileUtils.trimFileProtocol(Config.options.background.wallpaperPath)
-        if (!current || current.length === 0) return randomWallpapers.map(p => root.displayPathFor(p))
-        return [root.displayPathFor(current), ...randomWallpapers.map(p => root.displayPathFor(p))]
+        let others = []
+        for (let i = 0; i < wallpaperFolder.count; i++) {
+            const fp = FileUtils.trimFileProtocol(wallpaperFolder.get(i, "filePath").toString())
+            if (fp !== current) others.push(fp)
+        }
+        others.sort((a, b) => a.localeCompare(b))
+        if (!current || current.length === 0) return others.map(p => root.displayPathFor(p))
+        return [root.displayPathFor(current), ...others.map(p => root.displayPathFor(p))]
     }
 
     // Menu window
@@ -105,7 +101,10 @@ Scope {
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: GlobalStates.desktopMenuOpen = false
+                onClicked: {
+                    TouchOsk.suppressBriefly(700)
+                    GlobalStates.desktopMenuOpen = false
+                }
             }
 
             // Menu card 
@@ -128,10 +127,20 @@ Scope {
                 }
 
                 Behavior on scale {
-                    animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        alwaysRunToEnd: true
+                        duration: Appearance.animation.elementMoveEnter.duration
+                        easing.type: Appearance.animation.elementMoveEnter.type
+                        easing.bezierCurve: Appearance.animation.elementMoveEnter.bezierCurve
+                    }
                 }
                 Behavior on opacity {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        alwaysRunToEnd: true
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
                 }
 
                 MouseArea {
@@ -185,11 +194,11 @@ Scope {
 
                         Repeater {
                             model: [
-                                { icon: "format_paint", label: "Wallpaper & style", kind: "wallpaper" },
-                                { icon: "widgets", label: "Widgets", kind: "widgets" },
+                                { icon: "format_paint", label: Translation.tr("Wallpaper & style"), kind: "wallpaper" },
+                                { icon: "widgets", label: Translation.tr("Widgets"), kind: "widgets" },
                                 { icon: "stacks", label: "DropShelf", kind: "dropshelf" },
-                                { icon: "video_template", label: "Live Wallpaper", kind: "live" },
-                                { icon: "settings", label: "Settings", kind: "settings" }
+                                { icon: "video_template", label: Translation.tr("Live Wallpaper"), kind: "live" },
+                                { icon: "settings", label: Translation.tr("Settings"), kind: "settings" }
                             ]
 
                             delegate: Rectangle {
@@ -258,7 +267,14 @@ Scope {
                                     onClicked: {
                                         switch (menuRow.modelData.kind) {
                                         case "wallpaper":
-                                            GlobalStates.desktopMenuOpen = false
+                                            submenuCloseTimer.stop()
+                                            menuWindow.submenuAnchorY = menuCard.y + rowButton.mapToItem(menuCard, 0, 0).y
+                                            menuWindow.openSubmenuComponent = (menuWindow.openSubmenuComponent === wallpaperSubmenu) ? null : wallpaperSubmenu
+                                            break
+                                        case "widgets":
+                                            submenuCloseTimer.stop()
+                                            menuWindow.submenuAnchorY = menuCard.y + rowButton.mapToItem(menuCard, 0, 0).y
+                                            menuWindow.openSubmenuComponent = (menuWindow.openSubmenuComponent === widgetsSubmenu) ? null : widgetsSubmenu
                                             break
                                         case "dropshelf":
                                             GlobalStates.desktopMenuOpen = false
@@ -293,9 +309,15 @@ Scope {
                 width: menuWindow.submenuWidth
                 sourceComponent: menuWindow.openSubmenuComponent
 
-                x: (menuCard.x + menuCard.width + 8 + menuWindow.submenuWidth > menuWindow.width)
-                    ? menuCard.x - menuWindow.submenuWidth - 8
-                    : menuCard.x + menuCard.width + 8
+                x: Math.min(
+                    Math.max(
+                        (menuCard.x + menuCard.width + 8 + menuWindow.submenuWidth > menuWindow.width)
+                            ? menuCard.x - menuWindow.submenuWidth - 8
+                            : menuCard.x + menuCard.width + 8,
+                        8
+                    ),
+                    Math.max(8, menuWindow.width - menuWindow.submenuWidth - 8)
+                )
 
                 y: Math.min(
                     Math.max(menuWindow.submenuAnchorY, 8),
@@ -307,10 +329,20 @@ Scope {
                 transformOrigin: Item.Center
 
                 Behavior on scale {
-                    animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        alwaysRunToEnd: true
+                        duration: Appearance.animation.elementMoveEnter.duration
+                        easing.type: Appearance.animation.elementMoveEnter.type
+                        easing.bezierCurve: Appearance.animation.elementMoveEnter.bezierCurve
+                    }
                 }
                 Behavior on opacity {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        alwaysRunToEnd: true
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
                 }
 
                 HoverHandler {

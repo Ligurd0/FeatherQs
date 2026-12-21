@@ -22,11 +22,17 @@ Item {
     readonly property int workspacesShown: Config.options.overview.rows * Config.options.overview.columns
     readonly property int workspaceGroup: Math.floor((effectiveActiveWorkspaceId - 1) / workspacesShown)
     property bool monitorIsFocused: (Hyprland.focusedMonitor?.name == monitor.name)
+    property bool captureLive: GlobalStates.overviewOpen
     property var windows: HyprlandData.windowList
     property var windowByAddress: HyprlandData.windowByAddress
     property var windowAddresses: HyprlandData.addresses
     property var monitorData: HyprlandData.monitors.find(m => m.id === root.monitor?.id)
-    property real scale: Config.options.overview.scale
+    readonly property real rawMonW: (monitorData?.transform % 2 === 1)
+        ? ((monitor.height - (monitorData?.reserved?.[0] ?? 0) - (monitorData?.reserved?.[2] ?? 0)) / Math.max(0.1, monitor.scale))
+        : ((monitor.width - (monitorData?.reserved?.[0] ?? 0) - (monitorData?.reserved?.[2] ?? 0)) / Math.max(0.1, monitor.scale))
+    readonly property real availableOverviewW: Math.max(320, (screen?.width ?? 1200) - Appearance.sizes.elevationMargin * 2 - 20 - (Config.options.overview.columns - 1) * workspaceSpacing - 16)
+    readonly property real effectiveScale: Math.min(Config.options.overview.scale, availableOverviewW / Math.max(1, rawMonW * Config.options.overview.columns))
+    property real scale: root.effectiveScale
     property color activeBorderColor: Appearance.colors.colSecondary
 
     property real workspaceImplicitWidth: (monitorData?.transform % 2 === 1) ? 
@@ -200,7 +206,8 @@ Item {
                     toplevel: modelData
                     monitorData: this.monitor
                     scale: root.scale
-                    widgetMonitor: HyprlandData.monitors.find(m => m.id == root.monitor.id)
+                    widgetMonitor: root.monitorData
+                    captureLive: root.captureLive
                     windowData: windowByAddress[address]
                     workspaceWidth: root.workspaceImplicitWidth
                     workspaceHeight: root.workspaceImplicitHeight

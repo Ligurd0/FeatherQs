@@ -56,6 +56,9 @@ Item {
     // stay identical (edges soften only while the shape outgrows the layer).
     property real centeredShapeRenderSize: Math.max(1, Math.ceil(
         Math.hypot(root.screen.width, root.screen.height)))
+    readonly property real _dpr: root.screen?.devicePixelRatio || 1
+    readonly property real centeredMaskRenderSize: Math.min(Math.ceil(1024 / root._dpr), root.centeredShapeRenderSize)
+    readonly property int centeredLayerTexturePx: Math.min(2048, Math.ceil(root.centeredShapeRenderSize * root._dpr))
 
     // 0 = locked (wallpaper rests centered inside the shape), 1 = unlocked
     // (wallpaper fills the screen). This is the only animated driver: the
@@ -75,7 +78,7 @@ Item {
     }
 
     function setCenteredProgress(value) {
-        if (!root.centeredWallpaperEnabled || !Config.ready || !root.centeredAnimationReady) {
+        if (!root.centeredWallpaperEnabled || !Config.ready || !root.centeredAnimationReady || GlobalStates.startupLockPending) {
             centeredAnim.stop()
             root.centeredProgress = value
             if (Config.ready) root.centeredAnimationReady = true
@@ -142,6 +145,9 @@ Item {
     }
     function centeredFullWallpaperOpacity() {
         if (!root.centeredWallpaperEnabled) return 1
+        if (!root.wallpaperIsVideo && !root.collageMode) {
+            return root.centeredProgress <= (1 - root.centeredFade) ? 0 : 1
+        }
         return Math.max(0, Math.min(1,
             (root.centeredProgress - (1 - root.centeredFade)) / root.centeredFade))
     }
@@ -182,18 +188,15 @@ Item {
         visible: opacity > 0
     }
 
-    MaterialShape {
+    Item {
         id: centeredWallpaperShapeItem
         anchors.centerIn: parent
         width: root.centeredShapeRenderSize
         height: root.centeredShapeRenderSize
-        color: root.wallpaperIsVideo || root.collageMode ? "transparent" : root.centeredWallpaperColor
-        shape: root.centeredWallpaperShape
         transformOrigin: Item.Center
+        visible: root.centeredShapeActive
         property real shapeZoom: 1
         scale: (root.centeredShapeSize() / root.centeredShapeRenderSize) * shapeZoom
-        visible: root.centeredWallpaperEnabled
-            && (root.centeredProgress < 1 || root.centeredAnimating)
 
         SequentialAnimation {
             id: shapeZoomAnim
@@ -220,26 +223,37 @@ Item {
         }
 
         layer.enabled: true
+        layer.smooth: true
+        layer.textureSize: Qt.size(root.centeredLayerTexturePx, root.centeredLayerTexturePx)
         layer.effect: OpacityMask {
             maskSource: MaterialShape {
-                width: centeredWallpaperShapeItem.width
-                height: centeredWallpaperShapeItem.height
+                width: root.centeredMaskRenderSize
+                height: root.centeredMaskRenderSize
                 shape: root.centeredWallpaperShape
             }
         }
 
-        StyledImage {
+        Rectangle {
+            anchors.fill: parent
+            color: root.wallpaperIsVideo || root.collageMode ? "transparent" : root.centeredWallpaperColor
+            visible: color.a > 0
+        }
+
+        Image {
             id: centeredWallpaperImage
             width: root.width
             height: root.height
             anchors.centerIn: parent
             source: root.shapeImagePath
             fillMode: Image.PreserveAspectCrop
+            asynchronous: false
+            cache: true
+            smooth: true
             mipmap: true
             antialiasing: true
             // Same request as the background wallpaper, so both share a single decode
-            sourceSize: Qt.size(Math.ceil(root.screen.width * root.screen.devicePixelRatio),
-                Math.ceil(root.screen.height * root.screen.devicePixelRatio))
+            sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
+                Math.ceil(root.screen.height * root._dpr))
             property real imageZoom: 1
             scale: root.centeredImageScale() * (1 / centeredWallpaperShapeItem.shapeZoom) * imageZoom
         }
@@ -248,7 +262,7 @@ Item {
             anchors.fill: parent
             z: 1
             acceptedButtons: Qt.LeftButton
-                onClicked: centeredWallpaperShapeItem.thump()
+            onClicked: centeredWallpaperShapeItem.thump()
             onWheel: (wheel) => {
                 if (!Config.options.background.centeredWallpaperShapeCycle) return
                 if (shapeCycleCooldown.running) return
@@ -275,17 +289,19 @@ Item {
             drop.accepted = Collage.dropShapeImage(drop.urls)
         }
 
-        MaterialShape {
+        Loader {
             anchors.fill: parent
-            shape: root.centeredWallpaperShape
-            visible: shapeDropArea.containsDrag
-            color: CF.ColorUtils.transparentize(Appearance.colors.colPrimary, 0.55)
+            active: shapeDropArea.containsDrag
+            sourceComponent: MaterialShape {
+                shape: root.centeredWallpaperShape
+                color: CF.ColorUtils.transparentize(Appearance.colors.colPrimary, 0.55)
 
-            MaterialSymbol {
-                anchors.centerIn: parent
-                text: "add_photo_alternate"
-                iconSize: 48
-                color: Appearance.colors.colOnPrimary
+                MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "add_photo_alternate"
+                    iconSize: 48
+                    color: Appearance.colors.colOnPrimary
+                }
             }
         }
     }

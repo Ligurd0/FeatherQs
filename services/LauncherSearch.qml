@@ -182,17 +182,128 @@ Singleton {
     property var smartSuggestions: []
     property string lastSuggestionQuery: ""
 
+    readonly property var flatKeybinds: {
+        function flatten(node) {
+            if (!node) return [];
+            let result = [...(node.keybinds ?? [])];
+            for (const child of (node.children ?? [])) {
+                result = result.concat(flatten(child));
+            }
+            return result;
+        }
+        return flatten(HyprlandKeybinds.keybinds).filter(bind => Boolean(bind.comment)).map(bind => {
+            const modsStr = (bind.mods ?? []).join(" + ");
+            const keyStr = modsStr.length > 0 ? `${modsStr} + ${bind.key}` : bind.key;
+            return {
+                comment: bind.comment,
+                commentLower: bind.comment.toLowerCase(),
+                keyLower: (bind.key ?? "").toLowerCase(),
+                keyStr: keyStr
+            };
+        });
+    }
+
+    function makeResult(props) {
+        const type = props.type ?? "";
+        return {
+            key: props.key ?? `${type}:${props.id ?? ""}:${props.name ?? ""}`,
+            type: type,
+            fontType: props.fontType ?? LauncherSearchResult.FontType.Normal,
+            name: props.name ?? "",
+            rawValue: props.rawValue ?? "",
+            iconName: props.iconName ?? "",
+            iconType: props.iconType ?? LauncherSearchResult.IconType.None,
+            verb: props.verb ?? "",
+            blurImage: props.blurImage ?? false,
+            execute: props.execute ?? (() => {}),
+            actions: props.actions ?? [],
+            control: props.control ?? null,
+            clipboard: props.clipboard ?? false,
+            pinned: props.pinned ?? false,
+            id: props.id ?? "",
+            shown: props.shown ?? true,
+            comment: props.comment ?? "",
+            runInTerminal: props.runInTerminal ?? false,
+            genericName: props.genericName ?? "",
+            keywords: props.keywords ?? [],
+            category: props.category ?? type,
+            isMath: props.isMath ?? false
+        };
+    }
+
+    function _currentMathExpr() {
+        let expr = root.query;
+        if (expr.startsWith(Config.options.search.prefix.math)) {
+            expr = expr.slice(Config.options.search.prefix.math.length);
+        }
+        return expr;
+    }
+
     onQueryChanged: {
-        if (Config.options.search.omni.enableFileSearch && root.query.startsWith("/")) {
+        const q = root.query;
+        if (q === "") {
+            nonAppResultsTimer.stop();
+            mathProc.running = false;
+            mathProc.targetExpr = "";
+            root.mathResult = "";
+            fileSearchTimer.stop();
+            spotifyHistoryTimer.stop();
+            spotifySearchTimer.stop();
+            suggestionTimer.stop();
+            return;
+        }
+
+        const isFileSearch = Config.options.search.omni.enableFileSearch && q.startsWith("/");
+        const isSpotify = Config.options.search.omni.enableSpotify && /^[pqPQ](\s+.*)?$/.test(q);
+        const isAiShortcut = Config.options.search.omni.enableAiShortcuts && /^(?:gpt|chatgpt|claude|ai)\b/i.test(q.trim());
+
+        if (isFileSearch) {
             fileSearchTimer.restart();
-        } else if (Config.options.search.omni.enableSpotify && /^[pqPQ](\s+.*)?$/.test(root.query)) {
+        } else if (isSpotify) {
             spotifyHistoryTimer.restart();
-            const songQ = root.query.replace(/^[pqPQ]\s*/, "").trim();
+            const songQ = q.replace(/^[pqPQ]\s*/, "").trim();
             if (songQ.length > 0) {
                 spotifySearchTimer.restart();
             }
-        } else if (Config.options.search.omni.enableBrowserHistory && root.query.trim().length > 0) {
+        } else if (Config.options.search.omni.enableBrowserHistory && q.trim().length > 0) {
             suggestionTimer.restart();
+        }
+
+        const prefixes = Config.options.search.prefix;
+        const isNonMathSpecial =
+            q.startsWith(prefixes.clipboard) ||
+            q.startsWith(prefixes.emojis) ||
+            q.startsWith(prefixes.symbols) ||
+            q.startsWith(prefixes.keybinds ?? "<") ||
+            q.startsWith(prefixes.app) ||
+            q.startsWith(prefixes.shellCommand) ||
+            q.startsWith(prefixes.webSearch) ||
+            q.startsWith(prefixes.action) ||
+            isAiShortcut ||
+            isSpotify;
+
+        if (isNonMathSpecial) {
+            nonAppResultsTimer.stop();
+            mathProc.running = false;
+            mathProc.targetExpr = "";
+            return;
+        }
+
+        const startsWithMathPrefix = q.startsWith(prefixes.math);
+        const startsWithNumber = /^\d/.test(q);
+        if (startsWithMathPrefix || startsWithNumber) {
+            nonAppResultsTimer.interval = Math.max(Config.options.search.nonAppResultDelay, 60);
+            nonAppResultsTimer.restart();
+        } else if (prefixes.showDefaultActionsWithoutPrefix) {
+            const trimmed = q.trim();
+            if (trimmed.length < 2) {
+                nonAppResultsTimer.stop();
+                return;
+            }
+            nonAppResultsTimer.interval = /[\d+\-*/^()%]/.test(q) ? 90 : 220;
+            nonAppResultsTimer.restart();
+        } else {
+            nonAppResultsTimer.stop();
         }
     }
 
@@ -347,11 +458,12 @@ Singleton {
 
     Timer {
         id: nonAppResultsTimer
-        interval: Config.options.search.nonAppResultDelay
+        interval: Math.max(Config.options.search.nonAppResultDelay, 60)
         onTriggered: {
-            let expr = root.query;
-            if (expr.startsWith(Config.options.search.prefix.math)) {
-                expr = expr.slice(Config.options.search.prefix.math.length);
+            const expr = root._currentMathExpr().trim();
+            if (expr === "") {
+                root.mathResult = "";
+                return;
             }
             mathProc.calculateExpression(expr);
         }
@@ -360,13 +472,17 @@ Singleton {
     Process {
         id: mathProc
         property list<string> baseCommand: ["qalc", "-t"]
+        property string targetExpr: ""
         function calculateExpression(expression) {
             mathProc.running = false;
+            mathProc.targetExpr = expression;
             mathProc.command = baseCommand.concat(expression);
             mathProc.running = true;
         }
         stdout: SplitParser {
             onRead: data => {
+                if (!data || data.trim() === "") return;
+                if (mathProc.targetExpr !== root._currentMathExpr().trim()) return;
                 root.mathResult = data;
             }
         }
@@ -382,15 +498,27 @@ Singleton {
         if (root.query.startsWith(Config.options.search.prefix.clipboard)) {
             // Clipboard
             const searchString = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.clipboard);
-            const clipboardResults = Cliphist.fuzzyQuery(searchString).map((entry, index, array) => {
-                const mightBlurImage = Cliphist.entryIsImage(entry) && root.clipboardWorkSafetyActive;
+            const pins = Config.options.search.clipboardPins ?? [];
+            const pinnedIds = new Set();
+            const pinnedTexts = new Set();
+            for (let i = 0; i < pins.length; i++) {
+                const pin = pins[i];
+                if (pin.id) pinnedIds.add(pin.id);
+                if (pin.text && pin.text !== "") pinnedTexts.add(pin.text);
+            }
+            const clipboardResults = Cliphist.fuzzyQuery(searchString, 80).map((entry, index, array) => {
+                const isImage = Cliphist.entryIsImage(entry);
+                const mightBlurImage = isImage && root.clipboardWorkSafetyActive;
                 let shouldBlurImage = mightBlurImage;
                 if (mightBlurImage) {
                     shouldBlurImage = shouldBlurImage && (root.containsUnsafeLink(array[index - 1]) || root.containsUnsafeLink(array[index + 1]));
                 }
-                const type = `#${entry.match(/^\s*(\S+)/)?.[1] || ""}`;
-                const pinned = Cliphist.isPinned(entry);
-                return resultComp.createObject(null, {
+                const id = Cliphist.entryId(entry);
+                const text = Cliphist.entryText(entry);
+                const type = `#${id}`;
+                const pinned = pinnedIds.has(id) || (!isImage && pinnedTexts.has(text));
+                return root.makeResult({
+                    key: `clip:${pinned ? "1" : "0"}:${entry}`,
                     rawValue: entry,
                     name: StringUtils.cleanCliphistEntry(entry),
                     verb: "",
@@ -400,14 +528,16 @@ Singleton {
                     execute: () => {
                         Cliphist.copy(entry);
                     },
-                    actions: [resultComp.createObject(null, {
+                    actions: [root.makeResult({
+                            key: `clipact:pin:${id}`,
                             name: pinned ? Translation.tr("Unpin") : Translation.tr("Pin"),
                             iconName: pinned ? "keep_off" : "keep",
                             iconType: LauncherSearchResult.IconType.Material,
                             execute: () => {
                                 Cliphist.togglePin(entry);
                             }
-                        }), resultComp.createObject(null, {
+                        }), root.makeResult({
+                            key: `clipact:del:${id}`,
                             name: Translation.tr("Delete"),
                             iconName: "delete",
                             iconType: LauncherSearchResult.IconType.Material,
@@ -418,7 +548,8 @@ Singleton {
                     blurImage: shouldBlurImage
                 });
             }).filter(Boolean);
-            const lostPins = Cliphist.missingPins(searchString).map(pin => resultComp.createObject(null, {
+            const lostPins = Cliphist.missingPins(searchString).map(pin => root.makeResult({
+                key: `pin:${pin.id}`,
                 rawValue: `${pin.id}\t${pin.text}`,
                 name: pin.text,
                 verb: "",
@@ -428,7 +559,8 @@ Singleton {
                 execute: () => {
                     Quickshell.clipboardText = pin.content && pin.content !== "" ? pin.content : pin.text;
                 },
-                actions: [resultComp.createObject(null, {
+                actions: [root.makeResult({
+                    key: `pinact:unpin:${pin.id}`,
                     name: Translation.tr("Unpin"),
                     iconName: "keep_off",
                     iconType: LauncherSearchResult.IconType.Material,
@@ -441,9 +573,10 @@ Singleton {
         } else if (root.query.startsWith(Config.options.search.prefix.emojis)) {
             // Emojis
             const searchString = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.emojis);
-            return Emojis.fuzzyQuery(searchString).map(entry => {
+            return Emojis.fuzzyQuery(searchString, 80).map(entry => {
                 const emoji = entry.match(/^\s*(\S+)/)?.[1] || "";
-                return resultComp.createObject(null, {
+                return root.makeResult({
+                    key: `emoji:${entry}`,
                     rawValue: entry,
                     name: entry.replace(/^\s*\S+\s+/, ""),
                     iconName: emoji,
@@ -451,49 +584,42 @@ Singleton {
                     verb: Translation.tr("Copy"),
                     type: Translation.tr("Emoji"),
                     execute: () => {
-                        Quickshell.clipboardText = entry.match(/^\s*(\S+)/)?.[1];
+                        Quickshell.clipboardText = emoji;
                     }
                 });
             }).filter(Boolean);
         } else if (root.query.startsWith(Config.options.search.prefix.keybinds ?? "<")) {
             // Keybinds
-            const searchString = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.keybinds ?? "<");
-            const flatBinds = (function flatten(node) {
-                let result = [...(node.keybinds ?? [])];
-                for (const child of (node.children ?? [])) {
-                    result = result.concat(flatten(child));
-                }
-                return result;
-            })(HyprlandKeybinds.keybinds);
-
-            return flatBinds.filter(bind => {
-                if (!bind.comment) return false;
-                if (searchString.length === 0) return true;
-                return bind.comment.toLowerCase().includes(searchString.toLowerCase())
-                    || bind.key.toLowerCase().includes(searchString.toLowerCase());
-            }).map(bind => {
-                const modsStr = bind.mods.join(" + ");
-                const keyStr  = modsStr.length > 0 ? `${modsStr} + ${bind.key}` : bind.key;
-                return resultComp.createObject(null, {
+            const searchString = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.keybinds ?? "<").toLowerCase();
+            const matched = [];
+            const binds = root.flatKeybinds;
+            for (let i = 0; i < binds.length && matched.length < 80; i++) {
+                const bind = binds[i];
+                if (searchString.length > 0 && !bind.commentLower.includes(searchString) && !bind.keyLower.includes(searchString))
+                    continue;
+                matched.push(root.makeResult({
+                    key: `bind:${bind.keyStr}:${bind.comment}`,
                     name: bind.comment,
                     iconName: "keyboard",
                     iconType: LauncherSearchResult.IconType.Material,
-                    verb: keyStr,
+                    verb: bind.keyStr,
                     type: Translation.tr("Keybind"),
-                    comment: keyStr,
+                    comment: bind.keyStr,
                     execute: () => {
-                        Quickshell.clipboardText = keyStr;
+                        Quickshell.clipboardText = bind.keyStr;
                     }
-                });
-            }).filter(Boolean);
+                }));
+            }
+            return matched;
         } else if (root.query.startsWith(Config.options.search.prefix.symbols)) {
             // Material Symbols
             const searchString = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.symbols);
-            return MaterialSymbolsSearch.fuzzyQuery(searchString).map(entry => {
+            return MaterialSymbolsSearch.fuzzyQuery(searchString, 60).map(entry => {
                 const tabIdx = entry.indexOf("\t");
                 const symName = tabIdx >= 0 ? entry.slice(0, tabIdx) : entry;
                 const symTags = tabIdx >= 0 ? entry.slice(tabIdx + 1) : "";
-                return resultComp.createObject(null, {
+                return root.makeResult({
+                    key: `sym:${symName}`,
                     rawValue: entry,
                     name: symName,
                     iconName: symName,
@@ -514,7 +640,8 @@ Singleton {
             const prompt = firstSpace !== -1 ? fullTrimmed.slice(firstSpace + 1).trim() : "";
 
             if (prefix === "claude") {
-                return [resultComp.createObject(null, {
+                return [root.makeResult({
+                    key: `ai:claude:${prompt}`,
                     name: prompt || "Claude",
                     comment: prompt ? Translation.tr("Ask in Claude") : Translation.tr("Open Claude"),
                     verb: Translation.tr("Open"),
@@ -528,7 +655,8 @@ Singleton {
                     }
                 })];
             } else if (prefix === "gpt" || prefix === "chatgpt") {
-                return [resultComp.createObject(null, {
+                return [root.makeResult({
+                    key: `ai:chatgpt:${prompt}`,
                     name: prompt || "ChatGPT",
                     comment: prompt ? Translation.tr("Ask in ChatGPT (prompt copied)") : Translation.tr("Open ChatGPT"),
                     verb: Translation.tr("Open"),
@@ -543,7 +671,8 @@ Singleton {
                 })];
             }
 
-            return [resultComp.createObject(null, {
+            return [root.makeResult({
+                key: `ai:sidebar:${prompt}`,
                 name: prompt || Translation.tr("ai [your question]"),
                 comment: prompt ? Translation.tr("Send to sidebar AI chat") : Translation.tr("Open sidebar AI chat"),
                 verb: Translation.tr("Ask"),
@@ -567,7 +696,8 @@ Singleton {
             let historyItems = [];
             if (root.lastSpotifyHistoryQuery === songQuery.toLowerCase() && root.spotifyHistoryResults.length > 0) {
                 historyItems = root.spotifyHistoryResults.map(h => {
-                    return resultComp.createObject(null, {
+                    return root.makeResult({
+                        key: `sp:hist:${isPlay ? "p" : "q"}:${h.text}`,
                         name: `${isPlay ? "p" : "q"} ${h.text}`,
                         comment: (isPlay ? Translation.tr("Previously played") : Translation.tr("Previously queued")) + ` (${h.count || 1})`,
                         verb: isPlay ? Translation.tr("Play") : Translation.tr("Queue"),
@@ -586,7 +716,8 @@ Singleton {
             }
 
             if (songQuery.length === 0) {
-                const promptItem = resultComp.createObject(null, {
+                const promptItem = root.makeResult({
+                    key: `sp:prompt:${isPlay ? "p" : "q"}`,
                     name: isPlay ? Translation.tr("Type a track to play on Spotify...") : Translation.tr("Type a track to queue on Spotify..."),
                     comment: isPlay ? Translation.tr("Example: p bohemian rhapsody") : Translation.tr("Example: q stairway to heaven"),
                     verb: isPlay ? Translation.tr("Play") : Translation.tr("Queue"),
@@ -598,7 +729,8 @@ Singleton {
                 return historyItems.length > 0 ? historyItems.concat([promptItem]) : [promptItem];
             }
 
-            const directItem = resultComp.createObject(null, {
+            const directItem = root.makeResult({
+                key: `sp:direct:${isPlay ? "p" : "q"}:${songQuery}`,
                 name: songQuery,
                 comment: isPlay ? Translation.tr("Search and play immediately on Spotify") : Translation.tr("Search and add to Spotify queue"),
                 verb: isPlay ? Translation.tr("Play") : Translation.tr("Queue"),
@@ -612,7 +744,8 @@ Singleton {
 
             if (root.lastSpotifyQuery === songQuery.toLowerCase() && root.spotifySearchResults.length > 0) {
                 const trackItems = root.spotifySearchResults.map(track => {
-                    return resultComp.createObject(null, {
+                    return root.makeResult({
+                        key: `sp:track:${isPlay ? "p" : "q"}:${track.uri ?? track.display}`,
                         name: track.display,
                         comment: (isPlay ? Translation.tr("Play on Spotify") : Translation.tr("Add to Spotify queue")) + (track.album ? ` • ${track.album}` : ""),
                         verb: isPlay ? Translation.tr("Play") : Translation.tr("Queue"),
@@ -623,7 +756,8 @@ Singleton {
                             Quickshell.execDetached([...root.helperCommand, isPlay ? "spotify-play" : "spotify-queue", track.uri, track.display]);
                         },
                         actions: [
-                            resultComp.createObject(null, {
+                            root.makeResult({
+                                key: `sp:act:${track.uri ?? track.display}`,
                                 name: isPlay ? Translation.tr("Add to Queue") : Translation.tr("Play Now"),
                                 iconName: isPlay ? "queue_music" : "play_arrow",
                                 iconType: LauncherSearchResult.IconType.Material,
@@ -641,9 +775,16 @@ Singleton {
         }
 
         ////////////////// Init ///////////////////
-        nonAppResultsTimer.restart();
-        const mathResultObject = resultComp.createObject(null, {
-            name: root.mathResult,
+        const startsWithNumber = /^\d/.test(root.query);
+        const startsWithAppPrefix = root.query.startsWith(Config.options.search.prefix.app);
+        const startsWithMathPrefix = root.query.startsWith(Config.options.search.prefix.math);
+        const startsWithShellCommandPrefix = root.query.startsWith(Config.options.search.prefix.shellCommand);
+        const startsWithWebSearchPrefix = root.query.startsWith(Config.options.search.prefix.webSearch);
+
+        const mathResultObject = root.makeResult({
+            key: "math",
+            isMath: true,
+            name: "",
             verb: Translation.tr("Copy"),
             type: Translation.tr("Math result"),
             fontType: LauncherSearchResult.FontType.Monospace,
@@ -653,8 +794,12 @@ Singleton {
                 Quickshell.clipboardText = root.mathResult;
             }
         });
-        const appResultObjects = AppSearch.fuzzyQuery(StringUtils.cleanPrefix(root.query, Config.options.search.prefix.app)).map(entry => {
-            return resultComp.createObject(null, {
+        const shouldSearchAppsAndSettings = !(startsWithMathPrefix || startsWithShellCommandPrefix || startsWithWebSearchPrefix);
+        const appQuery = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.app);
+        const appLimit = (startsWithAppPrefix && appQuery === "") ? 60 : 40;
+        const appResultObjects = shouldSearchAppsAndSettings ? AppSearch.fuzzyQuery(appQuery, appLimit).map(entry => {
+            return root.makeResult({
+                key: `app:${entry.id}`,
                 type: Translation.tr("App"),
                 id: entry.id,
                 name: entry.name,
@@ -674,7 +819,8 @@ Singleton {
                 genericName: entry.genericName,
                 keywords: entry.keywords,
                 actions: entry.actions.map(action => {
-                    return resultComp.createObject(null, {
+                    return root.makeResult({
+                        key: `appact:${entry.id}:${action.name}`,
                         name: action.name,
                         iconName: action.icon,
                         iconType: LauncherSearchResult.IconType.System,
@@ -688,12 +834,13 @@ Singleton {
                     });
                 })
             });
-        });
+        }) : [];
         ////////////////// Settings search //////////////////
-        const settingsEntries = Config.options.settings.style === "dashboard" ? [] : SettingsSearchIndex.search(root.query, 8);
+        const settingsEntries = (!shouldSearchAppsAndSettings || Config.options.settings.style === "dashboard") ? [] : SettingsSearchIndex.search(root.query, 8);
         const settingsResults = settingsEntries.map(entry => {
             const breadcrumb = entry.kind === "page" ? Translation.tr("Settings") : [entry.pageName, entry.kind === "option" ? entry.section : "", entry.kind === "option" ? entry.subsection : ""].filter(part => part).join(" › ");
-            return resultComp.createObject(null, {
+            return root.makeResult({
+                key: `set:${entry.pageId}:${entry.kind}:${entry.rawSection ?? ""}:${entry.rawSubsection ?? ""}:${entry.rawLabel ?? entry.label}`,
                 control: entry.kind === "option" ? SettingsQuickControls.find(entry.pageId, entry.rawSection, entry.rawSubsection, entry.rawLabel) : null,
                 name: entry.label,
                 comment: breadcrumb,
@@ -707,8 +854,10 @@ Singleton {
                 }
             });
         });
-        const commandResultObject = resultComp.createObject(null, {
-            name: StringUtils.cleanPrefix(root.query, Config.options.search.prefix.shellCommand).replace("file://", ""),
+        const commandName = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.shellCommand).replace("file://", "");
+        const commandResultObject = root.makeResult({
+            key: `cmd:${commandName}`,
+            name: commandName,
             verb: Translation.tr("Run"),
             type: Translation.tr("Command"),
             fontType: LauncherSearchResult.FontType.Monospace,
@@ -723,8 +872,10 @@ Singleton {
                 Quickshell.execDetached(["bash", "-c", root.query.startsWith('sudo') ? `${Config.options.apps.terminal} fish -C '${cleanedCommand}'` : cleanedCommand]);
             }
         });
-        const webSearchResultObject = resultComp.createObject(null, {
-            name: StringUtils.cleanPrefix(root.query, Config.options.search.prefix.webSearch),
+        const webSearchName = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.webSearch);
+        const webSearchResultObject = root.makeResult({
+            key: `web:${webSearchName}`,
+            name: webSearchName,
             verb: Translation.tr("Search"),
             type: Translation.tr("Web search"),
             iconName: 'travel_explore',
@@ -741,8 +892,10 @@ Singleton {
         const launcherActionObjects = root.allActions.map(action => {
             const actionString = `${Config.options.search.prefix.action}${action.action}`;
             if (actionString.startsWith(root.query) || root.query.startsWith(actionString)) {
-                return resultComp.createObject(null, {
-                    name: root.query.startsWith(actionString) ? root.query : actionString,
+                const actionName = root.query.startsWith(actionString) ? root.query : actionString;
+                return root.makeResult({
+                    key: `act:${actionName}`,
+                    name: actionName,
                     verb: Translation.tr("Run"),
                     type: Translation.tr("Action"),
                     iconName: 'settings_suggest',
@@ -760,7 +913,8 @@ Singleton {
             let fileItems = [];
             if (root.lastFileQuery === root.query && root.fileSearchResults.length > 0) {
                 fileItems = root.fileSearchResults.map(item => {
-                    return resultComp.createObject(null, {
+                    return root.makeResult({
+                        key: `file:${item.path}`,
                         name: item.path,
                         comment: item.comment,
                         verb: Translation.tr(item.verb),
@@ -773,7 +927,8 @@ Singleton {
                     });
                 });
             } else {
-                fileItems = [resultComp.createObject(null, {
+                fileItems = [root.makeResult({
+                    key: `file:${root.query}`,
                     name: root.query,
                     comment: `${root.query} — ${Translation.tr("Open in file manager")}`,
                     verb: Translation.tr("Open"),
@@ -804,7 +959,8 @@ Singleton {
             const isDomain = domainMatch !== null && (hasScheme || !fileExtLike.includes(domainMatch[1].toLowerCase()));
             if (isDomain) {
                 const targetUrl = hasScheme ? trimmedQuery : "https://" + trimmedQuery;
-                domainResultObject = resultComp.createObject(null, {
+                domainResultObject = root.makeResult({
+                    key: `url:${trimmedQuery}`,
                     name: trimmedQuery,
                     comment: Translation.tr("Open directly in browser"),
                     verb: Translation.tr("Open"),
@@ -823,10 +979,6 @@ Singleton {
         if (domainResultObject)
             result.push(domainResultObject);
 
-        const startsWithNumber = /^\d/.test(root.query);
-        const startsWithMathPrefix = root.query.startsWith(Config.options.search.prefix.math);
-        const startsWithShellCommandPrefix = root.query.startsWith(Config.options.search.prefix.shellCommand);
-        const startsWithWebSearchPrefix = root.query.startsWith(Config.options.search.prefix.webSearch);
         if (startsWithNumber || startsWithMathPrefix) {
             result.push(mathResultObject);
         } else if (startsWithShellCommandPrefix) {
@@ -847,7 +999,8 @@ Singleton {
             for (let i = 0; i < root.smartSuggestions.length; i++) {
                 const s = root.smartSuggestions[i];
                 if (s.type === "browser_url" || s.type === "url") {
-                    result.push(resultComp.createObject(null, {
+                    result.push(root.makeResult({
+                        key: `sug:url:${s.text}`,
                         name: s.text,
                         comment: (s.data ? `${s.data} • ` : "") + `${Translation.tr("Browser history")} (${s.count || 1})`,
                         verb: Translation.tr("Open"),
@@ -859,7 +1012,8 @@ Singleton {
                         }
                     }));
                 } else if (Config.options.search.omni.enableSpotify && s.type === "spotify_play") {
-                    result.push(resultComp.createObject(null, {
+                    result.push(root.makeResult({
+                        key: `sug:sp:${s.text}`,
                         name: `p ${s.text}`,
                         comment: `${Translation.tr("Recent track")}: ${s.text} (${s.count || 1})`,
                         verb: Translation.tr("Play"),
@@ -875,7 +1029,8 @@ Singleton {
                         }
                     }));
                 } else if (Config.options.search.omni.enableSpotify && s.type === "spotify_queue") {
-                    result.push(resultComp.createObject(null, {
+                    result.push(root.makeResult({
+                        key: `sug:sq:${s.text}`,
                         name: `q ${s.text}`,
                         comment: `${Translation.tr("Recent queued track")}: ${s.text} (${s.count || 1})`,
                         verb: Translation.tr("Queue"),
@@ -891,7 +1046,8 @@ Singleton {
                         }
                     }));
                 } else if (s.type === "search") {
-                    result.push(resultComp.createObject(null, {
+                    result.push(root.makeResult({
+                        key: `sug:search:${s.text}`,
                         name: s.text,
                         comment: `${Translation.tr("Recent search")}: "${s.text}" (${s.count || 1})`,
                         verb: Translation.tr("Search"),
@@ -903,7 +1059,8 @@ Singleton {
                         }
                     }));
                 } else if (s.type === "command") {
-                    result.push(resultComp.createObject(null, {
+                    result.push(root.makeResult({
+                        key: `sug:cmd:${s.text}`,
                         name: s.text,
                         comment: `${Translation.tr("Recent command")}: ${s.text} (${s.count || 1})`,
                         verb: Translation.tr("Run"),
@@ -930,10 +1087,5 @@ Singleton {
         }
         
         return result;
-    }
-
-    Component {
-        id: resultComp
-        LauncherSearchResult {}
     }
 }

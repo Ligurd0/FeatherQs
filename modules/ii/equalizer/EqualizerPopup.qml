@@ -87,6 +87,8 @@ Scope {
     property string colorSourceFilePath: ""
 
     function syncArt() {
+        if (!GlobalStates.equalizerOpen)
+            return
         if (!root.artUrl || root.artUrl.length === 0) {
             root.displayedArtFilePath = ""
             root.colorSourceFilePath = ""
@@ -120,6 +122,14 @@ Scope {
     Component.onCompleted: root.syncArt()
     onArtFilePathChanged: root.syncArt()
 
+    Connections {
+        target: GlobalStates
+        function onEqualizerOpenChanged() {
+            if (GlobalStates.equalizerOpen)
+                root.syncArt()
+        }
+    }
+
     Process {
         id: coverArtDownloader
         property string targetFile: root.artUrl
@@ -138,7 +148,7 @@ Scope {
 
     ColorQuantizer {
         id: colorQuantizer
-        source: root.colorSourceFilePath
+        source: GlobalStates.equalizerOpen ? root.colorSourceFilePath : ""
         depth: 0
         rescaleSize: 1
     }

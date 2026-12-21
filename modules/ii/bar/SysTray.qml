@@ -13,6 +13,7 @@ Item {
     property bool contentColorOverridden: false
     signal styleEditorRequested()
     property bool vertical: false
+    property bool compact: false
     property bool invertSide: false
     property bool trayOverflowOpen: false
     property bool showSeparator: true
@@ -76,7 +77,7 @@ Item {
         columns: root.vertical ? 1 : -1
         anchors.centerIn: parent
         rowSpacing: 4
-        columnSpacing: -6
+        columnSpacing: root.compact ? -4 : -6
 
         RippleButton {
             id: trayOverflowButton
@@ -106,6 +107,7 @@ Item {
 
             StyledPopup {
                 id: overflowPopup
+                touchToggleEnabled: false
                 hoverTarget: trayOverflowButton
                 active: root.trayOverflowOpen && root.unpinnedItems.length > 0
 
@@ -140,8 +142,8 @@ Item {
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
                 Layout.fillHeight: !root.vertical
                 Layout.fillWidth: root.vertical
-                Layout.leftMargin:  6
-                Layout.rightMargin: 6
+                Layout.leftMargin:  root.compact ? 3 : 6
+                Layout.rightMargin: root.compact ? 3 : 6
                 onMenuClosed: root.releaseFocus()
                 onMenuOpened: (qsWindow) => root.setExtraWindowAndGrabFocus(qsWindow)
                 onStyleEditorRequested: root.styleEditorRequested()

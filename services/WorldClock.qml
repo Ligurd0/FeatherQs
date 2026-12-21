@@ -73,9 +73,24 @@ Singleton {
         return root.fallbackTimezones
     }
 
+    property bool _timezoneListLoaded: false
+
+    function ensureTimezoneList() {
+        if (root._timezoneListLoaded || timezoneListProc.running) return
+        root._timezoneListLoaded = true
+        timezoneListProc.running = true
+    }
+
+    Connections {
+        target: GlobalStates
+        function onSettingsOpenChanged() {
+            if (GlobalStates.settingsOpen) root.ensureTimezoneList()
+        }
+    }
+
     Process {
         id: timezoneListProc
-        running: true
+        running: false
         command: ["bash", "-c", "timedatectl list-timezones 2>/dev/null || (cd /usr/share/zoneinfo && find Africa America Antarctica Arctic Asia Atlantic Australia Europe Indian Pacific -type f | sort)"]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -108,8 +123,17 @@ Singleton {
     readonly property bool active: Config.options?.background?.widgets?.worldClock?.enable ?? false
 
     onTimezonesChanged: root.refreshOffsets()
-    onActiveChanged: root.refreshOffsets()
-    Component.onCompleted: root.refreshOffsets()
+    onActiveChanged: {
+        if (root.active) {
+            root.ensureTimezoneList()
+            root.now = new Date()
+        }
+        root.refreshOffsets()
+    }
+    Component.onCompleted: {
+        if (root.active || GlobalStates.settingsOpen) root.ensureTimezoneList()
+        root.refreshOffsets()
+    }
 
     readonly property string ampmToken: {
         const fmt = Config.options?.time.format ?? "HH:mm"
@@ -120,8 +144,15 @@ Singleton {
     readonly property bool use24h: root.ampmToken === ""
 
     property var now: new Date()
+    Connections {
+        target: DateTime
+        enabled: root.active
+        function onTimeChanged() {
+            root.now = new Date()
+        }
+    }
     Timer {
-        interval: 1000
+        interval: 15000
         running: root.active
         repeat: true
         triggeredOnStart: true
@@ -241,6 +272,7 @@ Singleton {
         name: root.labelFor(tz).split(" (")[0],
         time: root.timeStringFor(i),
         offset: root.offsetLabelFor(i),
-        isDay: root.isDaytimeFor(i)
+        isDay: root.isDaytimeFor(i),
+        loaded: root.offsetCache[tz] !== undefined && root.offsetCache[tz] !== null
     }))
 }

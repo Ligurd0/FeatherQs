@@ -1,5 +1,6 @@
 pragma Singleton
 
+import QtQuick
 import qs.modules.common
 import qs.modules.common.functions
 import Quickshell
@@ -41,12 +42,27 @@ Singleton {
     ]
 
     // Deduped list to fix double icons
-    readonly property list<DesktopEntry> list: Array.from(DesktopEntries.applications.values)
-        .filter((app, index, self) => 
-            index === self.findIndex((t) => (
-                t.id === app.id
-            ))
-    )
+    readonly property list<DesktopEntry> list: {
+        const seen = new Set();
+        const result = [];
+        for (const app of DesktopEntries.applications.values) {
+            if (!seen.has(app.id)) {
+                seen.add(app.id);
+                result.push(app);
+            }
+        }
+        return result;
+    }
+
+    property var _iconGuessCache: ({})
+    onListChanged: root._iconGuessCache = ({})
+
+    Connections {
+        target: SystemAppearance
+        function onIconRevisionChanged() {
+            root._iconGuessCache = ({});
+        }
+    }
     
     readonly property var preppedNames: list.map(a => ({
         name: Fuzzy.prepare(`${a.name} `),
@@ -58,21 +74,23 @@ Singleton {
         entry: a
     }))
 
-    function fuzzyQuery(search: string): var { // Idk why list<DesktopEntry> doesn't work
+    function fuzzyQuery(search: string, limit = 0): var { // Idk why list<DesktopEntry> doesn't work
+        if (!search || search.length === 0) {
+            return limit > 0 ? list.slice(0, limit) : list;
+        }
         if (root.sloppySearch) {
+            const searchLower = search.toLowerCase();
             const results = list.map(obj => ({
                 entry: obj,
-                score: Levendist.computeScore(obj.name.toLowerCase(), search.toLowerCase())
+                score: Levendist.computeScore(obj.name.toLowerCase(), searchLower)
             })).filter(item => item.score > root.scoreThreshold)
                 .sort((a, b) => b.score - a.score)
-            return results
-                .map(item => item.entry)
+            const sliced = limit > 0 ? results.slice(0, limit) : results;
+            return sliced.map(item => item.entry)
         }
 
-        return Fuzzy.go(search, preppedNames, {
-            all: true,
-            key: "name"
-        }).map(r => {
+        const options = limit > 0 ? { limit: limit, key: "name" } : { all: true, key: "name" };
+        return Fuzzy.go(search, preppedNames, options).map(r => {
             return r.obj.entry
         });
     }
@@ -98,6 +116,14 @@ Singleton {
     function guessIcon(str) {
         if (!str || str.length == 0) return "image-missing";
 
+        if (str in root._iconGuessCache) return root._iconGuessCache[str];
+
+        const computed = root._computeGuessIcon(str);
+        root._iconGuessCache[str] = computed;
+        return computed;
+    }
+
+    function _computeGuessIcon(str) {
         // Quickshell's desktop entry lookup
         const entry = DesktopEntries.byId(str);
         if (entry) return entry.icon;

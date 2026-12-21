@@ -20,6 +20,8 @@ Item {
     signal styleEditorRequested()
     
     property bool vertical: false
+    property bool compact: false
+    property real availableWidth: 0
     property bool borderless: Config.options.bar.borderless
     property bool isMaterial: Config.options.bar.cornerStyle === 3 || Config.options.bar.cornerStyle === 4
     readonly property MprisPlayer activePlayer: MprisController.activePlayer
@@ -79,14 +81,16 @@ Item {
         ? Appearance.sizes.verticalBarWidth 
         : (isMaterial 
             ? materialRow.implicitWidth 
-            : Math.max(
-                Config.options.bar.media.minWidth,
-                Math.min(rowLayout.implicitWidth + 8, Config.options.bar.media.maxWidth)
-            ))
+            : (root.compact
+                ? rowLayout.implicitWidth + 8
+                : Math.max(
+                    Config.options.bar.media.minWidth,
+                    Math.min(rowLayout.implicitWidth + 8, Config.options.bar.media.maxWidth)
+                )))
     implicitHeight: vertical ? (isMaterial ? 32 : mediaCircProg.implicitHeight + 12) : Appearance.sizes.barHeight
 
     Timer {
-        running: activePlayer?.playbackState == MprisPlaybackState.Playing
+        running: !root.isMaterial && activePlayer?.playbackState == MprisPlaybackState.Playing
         interval: Config.options.resources.updateInterval
         repeat: true
         onTriggered: activePlayer.positionChanged()
@@ -185,7 +189,7 @@ Item {
                 }
             }
             StyledText {
-                visible: Config.options.bar.verbose
+                visible: Config.options.bar.verbose && !root.compact
                 Layout.alignment: Qt.AlignVCenter
                 Layout.fillWidth: true
                 Layout.rightMargin: 0
@@ -226,20 +230,22 @@ Item {
                     }
 
                     ColumnLayout {
+                        visible: !root.compact || root.availableWidth >= 260
                         spacing: -3
                         Layout.alignment: Qt.AlignVCenter
-                        Layout.topMargin: 2
+                        Layout.topMargin: root.compact ? 0 : 2
 
                         StyledText {
                             text: Config.options.profile.displayName === "" ? SystemInfo.username : Config.options.profile.displayName
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: root.contentColor
                             elide: Text.ElideRight
-                            Layout.maximumWidth: 120
+                            Layout.maximumWidth: root.compact ? Math.max(48, Math.min(84, Math.floor(root.availableWidth - 205))) : 120
                         }
 
                         StyledText {
                             id: distroLabel
+                            visible: !root.compact
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: root.contentColor
                             opacity: 0.7
@@ -302,12 +308,14 @@ Item {
 
                     // Title + Artist
                     ColumnLayout {
+                        visible: !root.compact || root.availableWidth >= 290
                         spacing: -4
                         Layout.alignment: Qt.AlignVCenter
-                        Layout.topMargin: 2
+                        Layout.topMargin: root.compact ? 0 : 2
 
                         StyledText {
                             id: artistText
+                            visible: !root.compact
                             text: root.trackArtist
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: root.contentColor
@@ -323,13 +331,13 @@ Item {
                         }
                         StyledText {
                             id: titleText
-                            Layout.topMargin: (!root.activePlayer || root.trackArtist.length === 0) ? -13 : 0
+                            Layout.topMargin: root.compact ? 0 : ((!root.activePlayer || root.trackArtist.length === 0) ? -13 : 0)
                             text: StringUtils.cleanMusicTitle(root.trackTitle) || Translation.tr("No media")
                             font.pixelSize: Appearance.font.pixelSize.smallie
                             color: root.contentColor
                             elide: Text.ElideRight
-                            opacity: 0.7
-                            Layout.maximumWidth: 120
+                            opacity: root.compact ? 0.95 : 0.7
+                            Layout.maximumWidth: root.compact ? Math.max(48, Math.min(105, Math.floor(root.availableWidth - 235))) : 120
                             Behavior on text {
                                 SequentialAnimation {
                                     NumberAnimation { target: titleText; property: "x"; to: -artistText.width; duration: 150; easing.type: Easing.InQuad }
@@ -342,8 +350,8 @@ Item {
 
                     // Play/Pause
                     RippleButton {
-                        implicitWidth: 40
-                        implicitHeight: 23
+                        implicitWidth: root.compact ? 36 : 40
+                        implicitHeight: root.compact ? 26 : 23
                         buttonRadius: root.isPlaying ? Appearance.rounding.normal : 13
                         colBackground: root.isPlaying ? Appearance.colors.colPrimary : Appearance.colors.colSurfaceContainerLow
                         colBackgroundHover: root.isPlaying ? Appearance.colors.colPrimaryHover : Appearance.colors.colPrimaryContainerHover
@@ -361,6 +369,7 @@ Item {
 
                     // Next
                     RippleButton {
+                        visible: !root.compact
                         implicitWidth: 26
                         implicitHeight: 26
                         Layout.leftMargin: -4

@@ -23,8 +23,8 @@ Item {
     property bool autoTime: true
 
     Timer {
-        interval: 1000
-        running:  root.autoTime
+        interval: 15000
+        running:  root.autoTime && root.visible
         repeat:   true
         triggeredOnStart: true
         onTriggered: {

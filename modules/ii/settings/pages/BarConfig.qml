@@ -86,9 +86,18 @@ ContentPage {
         utilButtons: Translation.tr("Utility buttons"),
         workspaces: Translation.tr("Workspaces"),
         resources: Translation.tr("Resources"),
+        clockWidget: Translation.tr("Clock"),
         media: Translation.tr("Media"),
         aiUsage: Translation.tr("AI Usage")
     })
+
+    readonly property var allResourcePopupCards: [
+        { id: "ram",     name: Translation.tr("RAM"),     icon: "memory" },
+        { id: "swap",    name: Translation.tr("Swap"),    icon: "swap_horiz" },
+        { id: "cpu",     name: Translation.tr("CPU"),     icon: "planner_review" },
+        { id: "disk",    name: Translation.tr("Disk"),    icon: "hard_drive" },
+        { id: "network", name: Translation.tr("Network"), icon: "network_check" }
+    ]
 
     function openWidgetSettings(id) {
         const title = page.widgetSections[id]
@@ -825,6 +834,12 @@ ContentPage {
                         checked: Config.options.bar.resources.alwaysShowSwap
                         onCheckedChanged: { Config.options.bar.resources.alwaysShowSwap = checked }
                     }
+                    ConfigSwitch {
+                        buttonIcon: "network_check"
+                        text: Translation.tr("Network")
+                        checked: Config.options.bar.resources.alwaysShowNetwork
+                        onCheckedChanged: { Config.options.bar.resources.alwaysShowNetwork = checked }
+                    }
                 }
                 ConfigSelectionArray {
                     text: Translation.tr("Style")
@@ -851,6 +866,175 @@ ContentPage {
                     stepSize: 100
                     onValueChanged: {
                         Config.options.resources.updateInterval = value;
+                    }
+                }
+            }
+
+            ContentSubsection {
+                Layout.topMargin: 10
+                title: Translation.tr("Popup cards")
+
+                GroupedList {
+                    LayoutSection {
+                        sectionTitle: Translation.tr("Drag to reorder · Click to hide · + to add")
+                        layout: Config.options.bar.resources.popupCards
+                        availableWidgets: page.allResourcePopupCards.filter(c => !(Config.options.bar.resources.popupCards ?? []).includes(c.id))
+                        getWidgetName: id => page.allResourcePopupCards.find(c => c.id === id)?.name ?? id
+                        onUpdate: list => Config.options.bar.resources.popupCards = list
+                    }
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "schedule"
+            shape: MaterialShape.Shape.Bun
+            title: Translation.tr("Clock")
+            visible: page.isUsed("clockWidget")
+
+            GroupedList {
+                ConfigSelectionArray {
+                    text: Translation.tr("Clock style")
+                    icon: "nest_clock_farsight_analog"
+                    currentValue: Config.options.bar.clock.style
+                    onSelected: newValue => { Config.options.bar.clock.style = newValue }
+                    options: [
+                        { displayName: Translation.tr("Default"), icon: "schedule",   value: "default" },
+                        { displayName: Translation.tr("Digital"), icon: "timer_10",   value: "digital" },
+                        { displayName: Translation.tr("Pill"),    icon: "pill",       value: "pill" },
+                        { displayName: Translation.tr("Pixel"),   icon: "grid_view",  value: "pixel" }
+                    ]
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "date_range"
+                        text: Translation.tr("Show date")
+                        checked: Config.options.time.showDate
+                        onCheckedChanged: { Config.options.time.showDate = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "today"
+                        text: Translation.tr("Show weekday")
+                        enabled: Config.options.time.showDate
+                        checked: Config.options.bar.clock.showWeekday
+                        onCheckedChanged: { Config.options.bar.clock.showWeekday = checked }
+                    }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "pace"
+                        text: Translation.tr("Show seconds")
+                        checked: Config.options.bar.clock.showSeconds
+                        onCheckedChanged: { Config.options.bar.clock.showSeconds = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "animation"
+                        text: Translation.tr("Animate time change")
+                        checked: Config.options.bar.clock.animateChange
+                        onCheckedChanged: { Config.options.bar.clock.animateChange = checked }
+                    }
+                }
+                ConfigSelectionArray {
+                    text: Translation.tr("Format")
+                    icon: "schedule"
+                    currentValue: Config.options.time.format
+                    onSelected: newValue => { Config.options.time.format = newValue }
+                    options: [
+                        { displayName: Translation.tr("24h"),       value: "hh:mm" },
+                        { displayName: Translation.tr("12h am/pm"), value: "h:mm ap" },
+                        { displayName: Translation.tr("12h AM/PM"), value: "h:mm AP" }
+                    ]
+                }
+            }
+
+            GroupedList {
+                ConfigSwitch {
+                    id: barClockAutoColorSwitch
+                    buttonIcon: "auto_awesome"
+                    text: Translation.tr("Automatic colors")
+                    checked: Config.options.bar.clock.color === ""
+                    onCheckedChanged: {
+                        if (checked) {
+                            Config.options.bar.clock.color = ""
+                        } else if (Config.options.bar.clock.color === "") {
+                            Config.options.bar.clock.color = "primary"
+                        }
+                    }
+                }
+                ColorSelectionArray {
+                    icon: "palette"
+                    text: Translation.tr("Color")
+                    currentValue: Config.options.bar.clock.color
+                    onSelected: newValue => {
+                        Config.options.bar.clock.color = newValue
+                        barClockAutoColorSwitch.checked = false
+                    }
+                }
+            }
+
+            GroupedList {
+                ConfigComboBox {
+                    Layout.fillWidth: true
+                    buttonIcon: "font_download"
+                    text: Translation.tr("Font family")
+                    fieldWidth: 260
+                    fixedWidth: true
+                    searchable: true
+                    model: [{ displayName: Translation.tr("Default"), value: "" }].concat(SystemAppearance.fontOptions(Config.options.bar.clock.font.family))
+                    currentValue: Config.options.bar.clock.font.family
+                    onSelected: newValue => { Config.options.bar.clock.font.family = newValue }
+                }
+                ConfigSlider {
+                    text: Translation.tr("Font weight")
+                    value: Config.options.bar.clock.font.weight
+                    usePercentTooltip: false
+                    buttonIcon: "format_bold"
+                    from: 100
+                    to: 900
+                    stepSize: 50
+                    stopIndicatorValues: [450]
+                    onValueChanged: {
+                        Config.options.bar.clock.font.weight = value;
+                    }
+                }
+                ConfigSlider {
+                    text: Translation.tr("Font size")
+                    value: Config.options.bar.clock.font.size
+                    usePercentTooltip: false
+                    buttonIcon: "format_size"
+                    from: 10
+                    to: 24
+                    stepSize: 1
+                    stopIndicatorValues: [15]
+                    onValueChanged: {
+                        Config.options.bar.clock.font.size = value;
+                    }
+                }
+                ConfigSlider {
+                    text: Translation.tr("Font width")
+                    value: Config.options.bar.clock.font.width
+                    usePercentTooltip: false
+                    buttonIcon: "fit_width"
+                    from: 25
+                    to: 125
+                    stepSize: 5
+                    stopIndicatorValues: [100]
+                    onValueChanged: {
+                        Config.options.bar.clock.font.width = value;
+                    }
+                }
+                ConfigSlider {
+                    text: Translation.tr("Font roundness")
+                    value: Config.options.bar.clock.font.roundness
+                    usePercentTooltip: false
+                    buttonIcon: "line_curve"
+                    from: 0
+                    to: 100
+                    stepSize: 5
+                    onValueChanged: {
+                        Config.options.bar.clock.font.roundness = value;
                     }
                 }
             }

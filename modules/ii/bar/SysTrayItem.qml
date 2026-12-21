@@ -3,7 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
-import Qt5Compat.GraphicalEffects
+import QtQuick.Effects
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -20,15 +20,53 @@ MouseArea {
 
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.RightButton
-    implicitWidth: 20
-    implicitHeight: 20
+    implicitWidth: 26
+    implicitHeight: 28
+    property bool _touchMenuPending: false
+    property bool _touchLongPressed: false
+
+    Timer {
+        id: touchMenuTimer
+        interval: 500
+        repeat: false
+        onTriggered: {
+            if (root._touchMenuPending && root.item.hasMenu) {
+                root._touchMenuPending = false;
+                root._touchLongPressed = true;
+                if (menu.active && menu.item && typeof menu.item.close === "function")
+                    menu.item.close();
+                else
+                    menu.open();
+            }
+        }
+    }
+
     onPressed: (event) => {
-        switch (event.button) {
-        case Qt.LeftButton:
-            item.activate();
-            break;
+        if (event.button === Qt.LeftButton) {
+            if (TouchOsk.wasRecentTouch(700) && root.item.hasMenu) {
+                root._touchMenuPending = true;
+                root._touchLongPressed = false;
+                touchMenuTimer.restart();
+            } else {
+                item.activate();
+            }
         }
         event.accepted = true;
+    }
+    onReleased: (event) => {
+        if (event.button === Qt.LeftButton && root._touchMenuPending) {
+            touchMenuTimer.stop();
+            root._touchMenuPending = false;
+            if (!root._touchLongPressed) {
+                item.activate();
+            }
+            root._touchLongPressed = false;
+        }
+    }
+    onCanceled: {
+        touchMenuTimer.stop();
+        root._touchMenuPending = false;
+        root._touchLongPressed = false;
     }
     onClicked: (event) => {
         if (event.button !== Qt.RightButton || !item.hasMenu) return;
@@ -77,26 +115,18 @@ MouseArea {
         visible: !Config.options.tray.monochromeIcons
         source: root.item.icon
         anchors.centerIn: parent
-        width: parent.width
-        height: parent.height
+        width: 20
+        height: 20
     }
 
     Loader {
         active: Config.options.tray.monochromeIcons
         anchors.fill: trayIcon
-        sourceComponent: Item {
-            Desaturate {
-                id: desaturatedIcon
-                visible: false // There's already color overlay
-                anchors.fill: parent
-                source: trayIcon
-                desaturation: 0.8 // 1.0 means fully grayscale
-            }
-            ColorOverlay {
-                anchors.fill: desaturatedIcon
-                source: desaturatedIcon
-                color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.9)
-            }
+        sourceComponent: MultiEffect {
+            source: trayIcon
+            saturation: -0.8
+            colorization: 0.1
+            colorizationColor: Appearance.colors.colOnLayer0
         }
     }
 

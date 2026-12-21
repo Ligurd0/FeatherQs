@@ -14,6 +14,7 @@ Singleton {
     id: root
     property var filePath: Directories.todoPath
     property var list: []
+    property bool loaded: false
     
     function addItem(item) {
         list.push(item)
@@ -71,6 +72,7 @@ Singleton {
         onLoaded: {
             const fileContents = todoFileView.text()
             root.list = JSON.parse(fileContents)
+            root.loaded = true
         }
         onLoadFailed: (error) => {
             if(error == FileViewError.FileNotFound) {
@@ -80,6 +82,7 @@ Singleton {
             } else {
                 console.log("[To Do] Error loading file: " + error)
             }
+            root.loaded = true
         }
     }
 }

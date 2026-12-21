@@ -1,14 +1,31 @@
 import QtQuick
 import qs.modules.common
+import qs.services
 import qs
 
 MouseArea {
     id: root
+    signal desktopLongPressed(real x, real y)
     focus: true 
     property int gridSize: 24
     property bool showGrid: false
     readonly property bool isWidgetCanvas: true
     readonly property bool gridVisible: showGrid && Config.options.background.showGrid
+    property point _touchPressOrigin: Qt.point(0, 0)
+    property bool _touchLongPressPending: false
+
+    Timer {
+        id: touchLongPressTimer
+        interval: 550
+        repeat: false
+        onTriggered: {
+            if (root._touchLongPressPending) {
+                root._touchLongPressPending = false
+                root.selecting = false
+                root.desktopLongPressed(root._touchPressOrigin.x, root._touchPressOrigin.y)
+            }
+        }
+    }
 
     property bool centerXActive: false
     property bool centerYActive: false
@@ -113,6 +130,17 @@ MouseArea {
     }
 
     onPressed: (mouse) => {
+        if (TouchOsk.wasRecentTouch(700)) {
+            root._touchPressOrigin = Qt.point(mouse.x, mouse.y)
+            root._touchLongPressPending = true
+            touchLongPressTimer.restart()
+            if (!Config.options.background.widgetsLocked) {
+                GlobalStates.desktopWidgetKeyboardFocus = true
+                root.forceActiveFocus()
+                if (!(mouse.modifiers & Qt.ControlModifier)) root.clearSelection()
+            }
+            return
+        }
         if (Config.options.background.widgetsLocked) return
         GlobalStates.desktopWidgetKeyboardFocus = true 
         root.forceActiveFocus() 
@@ -127,6 +155,19 @@ MouseArea {
     }
 
     onPositionChanged: (mouse) => {
+        if (root._touchLongPressPending) {
+            if (Math.hypot(mouse.x - root._touchPressOrigin.x, mouse.y - root._touchPressOrigin.y) > 12) {
+                touchLongPressTimer.stop()
+                root._touchLongPressPending = false
+                if (!Config.options.background.widgetsLocked) {
+                    root.selecting = true
+                    root.selectionStartPoint = root._touchPressOrigin
+                    root.selectionRect = Qt.rect(root._touchPressOrigin.x, root._touchPressOrigin.y, 0, 0)
+                }
+            } else {
+                return
+            }
+        }
         if (!root.selecting) return
         const startX = root.selectionStartPoint.x
         const startY = root.selectionStartPoint.y
@@ -139,6 +180,14 @@ MouseArea {
     }
 
     onReleased: {
+        touchLongPressTimer.stop()
+        root._touchLongPressPending = false
+        root.selecting = false
+    }
+
+    onCanceled: {
+        touchLongPressTimer.stop()
+        root._touchLongPressPending = false
         root.selecting = false
     }
 

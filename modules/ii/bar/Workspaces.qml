@@ -16,15 +16,17 @@ ButtonMouseArea {
     property bool contentColorOverridden: false
     signal styleEditorRequested()
 
+    property bool compact: false
     WorkspaceModel {
         id: wsModel
         screen: root.QsWindow.window?.screen
+        maxShownOverride: (!root.vertical && (root.QsWindow.window?.width ?? 1600) < 760) ? 5 : 0
     }
 
     property bool vertical: Config.options.bar.vertical
     property bool superPressAndHeld: false // Relevant modifications at bottom of file
 
-    property real workspaceButtonWidth: (Config.options.bar.cornerStyle === 3 || Config.options.bar.cornerStyle === 4) ? 30 : 26
+    property real workspaceButtonWidth: (!root.vertical && root.compact) ? 26 : ((Config.options.bar.cornerStyle === 3 || Config.options.bar.cornerStyle === 4) ? 30 : 26)
     property real activeWorkspaceMargin: 2
     property real activeWorkspaceSize: workspaceButtonWidth - activeWorkspaceMargin * 2
     property real workspaceIconSize: workspaceButtonWidth * 0.69
@@ -52,18 +54,90 @@ ButtonMouseArea {
     // Interactions
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     hoverEnabled: true
-    property int hoverIndex: {
-        const position = root.vertical ? mouseY : mouseX;
-        if (root.altStyle && altLoader.item) return altLoader.item.indexAt(position);
-        return Math.floor(position / root.slotLength);
+    property bool _leftPressed: false
+    property bool _hasDragged: false
+    property bool _longPressTriggered: false
+    property real _pressAxisPos: 0
+    property int _dragIndex: 0
+    property int _pendingTargetIndex: -1
+    readonly property int displayActiveIndex: root._leftPressed
+        ? root._dragIndex
+        : (root._pendingTargetIndex >= 0 ? root._pendingTargetIndex : root.workspaceIndexInGroup)
+
+    function clampIndex(idx) {
+        const maxIdx = Math.max(0, wsModel.shownCount - 1);
+        return Math.max(0, Math.min(maxIdx, idx));
     }
 
-    function switchWorkspaceToHovered() {
-        WM.switchWorkspace(wsModel.getWorkspaceIdAt(hoverIndex));
+    function indexAtPosition(position) {
+        const raw = (root.altStyle && altLoader.item)
+            ? altLoader.item.indexAt(position)
+            : Math.floor(position / root.slotLength);
+        return root.clampIndex(raw);
     }
+
+    property int hoverIndex: root.indexAtPosition(root.vertical ? mouseY : mouseX)
+
+    Timer {
+        id: commitResetTimer
+        interval: 250
+        repeat: false
+        onTriggered: root._pendingTargetIndex = -1
+    }
+
+    Connections {
+        target: wsModel
+        function onActiveNumberChanged() {
+            commitResetTimer.stop();
+            root._pendingTargetIndex = -1;
+        }
+    }
+
     onPressed: mouse => {
-        if (mouse.button == Qt.LeftButton)
-            switchWorkspaceToHovered();
+        if (mouse.button == Qt.LeftButton) {
+            const pos = root.vertical ? mouse.y : mouse.x;
+            root._leftPressed = true;
+            root._hasDragged = false;
+            root._longPressTriggered = false;
+            root._pressAxisPos = pos;
+            root._dragIndex = root.indexAtPosition(pos);
+            root._pendingTargetIndex = -1;
+            commitResetTimer.stop();
+        }
+    }
+    onPositionChanged: mouse => {
+        if (root._leftPressed) {
+            const pos = root.vertical ? mouse.y : mouse.x;
+            if (Math.abs(pos - root._pressAxisPos) >= 8) {
+                root._hasDragged = true;
+            }
+            root._dragIndex = root.indexAtPosition(pos);
+        }
+    }
+    onReleased: mouse => {
+        if (mouse.button == Qt.LeftButton) {
+            const wasPressed = root._leftPressed;
+            const wasLong = root._longPressTriggered;
+            const wasDragged = root._hasDragged;
+            const targetIdx = root._dragIndex;
+            root._leftPressed = false;
+            root._hasDragged = false;
+            root._longPressTriggered = false;
+            if (wasPressed && !wasLong) {
+                if (!wasDragged || targetIdx !== root.workspaceIndexInGroup) {
+                    if (targetIdx !== root.workspaceIndexInGroup) {
+                        root._pendingTargetIndex = targetIdx;
+                        commitResetTimer.restart();
+                    }
+                    WM.switchWorkspace(wsModel.getWorkspaceIdAt(targetIdx));
+                }
+            }
+        }
+    }
+    onCanceled: {
+        root._leftPressed = false;
+        root._hasDragged = false;
+        root._longPressTriggered = false;
     }
     onClicked: mouse => {
         if (mouse.button == Qt.RightButton)
@@ -78,6 +152,21 @@ ButtonMouseArea {
             WM.switchWorkspaceRelative("next");
         else if (event.angleDelta.y > 0)
             WM.switchWorkspaceRelative("prev");
+    }
+
+    TapHandler {
+        enabled: TabletMode.enabled
+        acceptedDevices: PointerDevice.TouchScreen
+        gesturePolicy: TapHandler.DragThreshold
+        longPressThreshold: 0.65
+        onLongPressed: {
+            root._longPressTriggered = true;
+            root._leftPressed = false;
+            root._hasDragged = false;
+            root._pendingTargetIndex = -1;
+            commitResetTimer.stop();
+            GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
+        }
     }
 
     Loader {
@@ -137,9 +226,9 @@ ButtonMouseArea {
                     id: wsBg
                     required property int index
                     readonly property int wsId: wsModel.getWorkspaceIdAt(index)
-                    property bool currentOccupied: wsModel.occupied[index] && wsId != wsModel.fakeWorkspace
-                    property bool previousOccupied: index > 0 && wsModel.occupied[index - 1] && (wsId - 1) != wsModel.fakeWorkspace
-                    property bool nextOccupied: index < wsModel.shownCount - 1 && wsModel.occupied[index + 1] && (wsId + 1) != wsModel.fakeWorkspace
+                    property bool currentOccupied: Boolean(wsModel.occupied[index]) && wsId != wsModel.fakeWorkspace
+                    property bool previousOccupied: index > 0 && Boolean(wsModel.occupied[index - 1]) && (wsId - 1) != wsModel.fakeWorkspace
+                    property bool nextOccupied: index < wsModel.shownCount - 1 && Boolean(wsModel.occupied[index + 1]) && (wsId + 1) != wsModel.fakeWorkspace
                     implicitWidth: root.workspaceButtonWidth
                     implicitHeight: root.workspaceButtonWidth
 
@@ -186,21 +275,21 @@ ButtonMouseArea {
             anchors.fill: parent
             z: 2
 
-            index: root.workspaceIndexInGroup
+            index: root.displayActiveIndex
         }
 
         /////////////////// Hover ///////////////////
         TrailingIndicator {
             id: interactionIndicator
             z: 3
-            index: root.containsMouse ? root.hoverIndex : root.workspaceIndexInGroup
+            index: root._leftPressed ? root._dragIndex : (root.containsMouse ? root.hoverIndex : root.displayActiveIndex)
             color: "transparent"
             StateOverlay {
                 id: hoverOverlay
                 anchors.fill: interactionIndicator.indicatorRectangle
                 radius: root.activeWorkspaceSize / 2
-                hover: root.containsMouse
-                press: root.containsPress
+                hover: root.containsMouse || root._leftPressed
+                press: root.containsPress || root._leftPressed
                 drag: true // There are too many layers so we need to force this to be a lil more opaque
                 contentColor: Appearance.colors.colPrimary
             }
@@ -232,6 +321,13 @@ ButtonMouseArea {
         }
 
         /////////////////// App icons ///////////////////
+        Circle {
+            id: sharedIconMask
+            visible: false
+            layer.enabled: Config.options?.bar.workspaces.showAppIcons ?? false
+            diameter: NumberUtils.roundToEven(root.workspaceIconSize)
+        }
+
         WorkspaceLayout {
             id: appsGrid
             z: 6
@@ -241,7 +337,9 @@ ButtonMouseArea {
                 delegate: WorkspaceItem {
                     id: wsApp
                     property var biggestWindow: wsModel.biggestWindow[index]
-                    property var mainAppIconSource: SystemAppearance.iconPath(AppSearch.guessIcon(biggestWindow?.class), "image-missing")
+                    property var mainAppIconSource: biggestWindow
+                        ? SystemAppearance.iconPath(AppSearch.guessIcon(biggestWindow.class), "image-missing")
+                        : ""
 
                     AppIcon {
                         id: appIcon
@@ -267,15 +365,9 @@ ButtonMouseArea {
                         }
                     }
 
-                    Circle {
-                        id: iconMask
-                        visible: false
-                        layer.enabled: true
-                        diameter: appIcon.implicitSize
-                    }
-
                     Loader { // Somehow putting this multieffect in a loader prevents it from not showing up
                         id: colorizer
+                        active: Boolean(wsApp.biggestWindow) && (Config.options?.bar.workspaces.showAppIcons ?? false)
                         anchors.fill: appIcon
                         sourceComponent: Colorizer {
                             implicitWidth: appIcon.implicitWidth
@@ -297,7 +389,7 @@ ButtonMouseArea {
                             }
 
                             maskEnabled: true
-                            maskSource: iconMask
+                            maskSource: sharedIconMask
                             maskThresholdMin: 0.5
                             maskSpreadAtMin: 1
                         }

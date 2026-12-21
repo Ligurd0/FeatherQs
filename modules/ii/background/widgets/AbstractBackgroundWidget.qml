@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs
+import qs.services
 import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets.widgetCanvas
@@ -17,6 +18,8 @@ AbstractWidget {
     required property real wallpaperScale
 
     property Item wallpaperItem: null
+    property bool wallpaperSafetyTriggered: false
+    property string screenName: ""
 
     property bool visibleWhenLocked: Config.options.lock.showWidgets
     property var configEntry: Config.options.background.widgets[configEntryName]
@@ -61,17 +64,70 @@ AbstractWidget {
     onReleased: root.commitPosition()
 
     property bool needsColText: false
-    property color dominantColor: Appearance.colors.colPrimary
-    property bool dominantColorIsDark: dominantColor.hslLightness < 0.5
-    property color colText: {
-        const onNormalBackground = (GlobalStates.screenLocked && Config.options.lock.blur.enable)
-        const adaptiveColor = ColorUtils.colorWithLightness(Appearance.colors.colPrimary, (dominantColorIsDark ? 0.8 : 0.12))
-        return onNormalBackground ? Appearance.colors.colOnLayer0 : adaptiveColor;
+
+    readonly property string effectiveWallpaperPath: {
+        if (GlobalStates.screenLocked && Config.options.background.lockWall !== "")
+            return Config.options.background.lockWall;
+        return Wallpapers.previewPath || Wallpapers.confirmedPath || Config.options.background.wallpaperPath;
+    }
+    property bool wallpaperIsVideo: /\.(mp4|webm|mkv|avi|mov)$/i.test(root.effectiveWallpaperPath)
+    property string wallpaperPath: root.wallpaperIsVideo ? Config.options.background.thumbnailPath : root.effectiveWallpaperPath
+
+    function sampleBackgroundColor(regionX, regionY, regionW, regionH) {
+        if (root.wallpaperSafetyTriggered)
+            return ColorUtils.mix(Appearance.colors.colLayer0, Appearance.colors.colPrimary, 0.75);
+        if (Collage.enabled) {
+            const layout = Collage.layout(root.scaledScreenWidth, root.scaledScreenHeight, Collage.barInsets(root.screenName));
+            const cx = regionX + regionW / 2;
+            const cy = regionY + regionH / 2;
+            for (let i = 0; i < layout.leaves.length; i++) {
+                const leaf = layout.leaves[i];
+                if (cx >= leaf.x && cx <= leaf.x + leaf.w && cy >= leaf.y && cy <= leaf.y + leaf.h) {
+                    return WallpaperColorSampler.sampleRegion(
+                        leaf.src, leaf.w, leaf.h,
+                        regionX - leaf.x, regionY - leaf.y, regionW, regionH,
+                        Appearance.wallpaperAverageColor
+                    );
+                }
+            }
+        }
+        return WallpaperColorSampler.sampleRegion(
+            root.wallpaperPath, root.scaledScreenWidth, root.scaledScreenHeight,
+            regionX, regionY, regionW, regionH,
+            Appearance.wallpaperAverageColor
+        );
     }
 
-    property bool wallpaperIsVideo: Config.options.background.wallpaperPath.endsWith(".mp4") || Config.options.background.wallpaperPath.endsWith(".webm") || Config.options.background.wallpaperPath.endsWith(".mkv") || Config.options.background.wallpaperPath.endsWith(".avi") || Config.options.background.wallpaperPath.endsWith(".mov")
-    property string wallpaperPath: wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath
-    
+    readonly property color localWallpaperColor: root.needsColText
+        ? root.sampleBackgroundColor(root.x, root.y, root.width, root.height)
+        : Appearance.colors.colLayer0
+
+    readonly property color effectiveBackdropColor: {
+        if (!root.needsColText) return Appearance.colors.colLayer0;
+        let base = root.localWallpaperColor;
+        if (GlobalStates.screenLocked && Config.options.lock.blur.enable) {
+            base = ColorUtils.compositeOver(Appearance.colors.colLayer0, base, 0.3);
+        }
+        return base;
+    }
+
+    property color dominantColor: root.needsColText ? root.effectiveBackdropColor : Appearance.colors.colLayer0
+    property bool dominantColorIsDark: root.needsColText
+        ? ColorUtils.relativeLuminance(root.effectiveBackdropColor) < 0.24
+        : true
+    property color colText: root.needsColText
+        ? ColorUtils.ensureContrast(
+            ColorUtils.colorWithHsl(Appearance.colors.colPrimary, 0.35, root.dominantColorIsDark ? 0.88 : 0.12, 1.0),
+            root.effectiveBackdropColor,
+            5.5,
+            root.dominantColorIsDark
+        )
+        : Appearance.colors.colOnLayer0
+    Behavior on colText {
+        enabled: root.needsColText
+        ColorAnimation { duration: Appearance.animation.elementMoveFast.duration; easing.type: Easing.OutCubic }
+    }
+
     onWallpaperPathChanged: refreshPlacementIfNeeded()
     onPlacementStrategyChanged: refreshPlacementIfNeeded()
     Connections {
@@ -80,7 +136,7 @@ AbstractWidget {
     }
     function refreshPlacementIfNeeded() {
         if (!Config.ready) return;
-        if (root.placementStrategy === "free" && !root.needsColText) return;
+        if (root.placementStrategy === "free") return;
         leastBusyRegionProc.wallpaperPath = root.wallpaperPath;
         leastBusyRegionProc.running = false;
         leastBusyRegionProc.running = true;
@@ -109,7 +165,6 @@ AbstractWidget {
                 const output = leastBusyRegionOutputCollector.text;
                 if (output.length === 0) return;
                 const parsedContent = JSON.parse(output);
-                root.dominantColor = parsedContent.dominant_color || Appearance.colors.colPrimary;
                 if (root.placementStrategy === "free") return;
                 root.targetX = parsedContent.center_x * root.wallpaperScale - root.width / 2;
                 root.targetY  = parsedContent.center_y * root.wallpaperScale - root.height / 2;

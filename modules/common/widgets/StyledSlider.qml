@@ -29,7 +29,7 @@ Slider {
 
     property var configuration: StyledSlider.Configuration.S
 
-    property real handleDefaultWidth: 3
+    property real handleDefaultWidth: 4
     property real handlePressedWidth: 1.5
     property color highlightColor: Appearance.colors.colPrimary
     property color trackColor: Appearance.colors.colSecondaryContainer
@@ -61,6 +61,7 @@ Slider {
     property real effectiveDraggingWidth: width - leftPadding - rightPadding
 
     Layout.fillWidth: true
+    implicitHeight: Math.max(38, handleHeight + 6)
     from: 0
     to: 1
 

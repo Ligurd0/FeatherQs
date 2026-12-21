@@ -12,13 +12,40 @@ Singleton {
     id: root
 
     // 10 minute
+    readonly property bool enabled: Config.ready && (
+        (Config.options?.bar?.weather?.enable ?? false)
+        || (Config.options?.background?.widgets?.weather?.enable ?? false)
+    )
     readonly property int fetchInterval: Config.options.bar.weather.fetchInterval * 60 * 1000
     readonly property string city: Config.options.bar.weather.city
     readonly property bool useUSCS: Config.options.bar.weather.useUSCS
     property bool gpsActive: Config.options.bar.weather.enableGPS
+    property bool loaded: false
+    property bool _fetching: false
+    property int _retryAttempt: 0
+    readonly property bool _sleeping: (SleepTransition.isDimmed ?? false) || (SleepTransition.awaitingResume ?? false)
+    readonly property bool loadingActive: root.enabled && !root.loaded && (
+        root._fetching
+        || retryTimer.running
+        || gpsFallbackTimer.running
+        || (root.gpsActive && positionSource.active && (Network.wifi || Network.ethernet))
+    )
 
-    onUseUSCSChanged: root.getData()
-    onCityChanged: root.getData()
+    onEnabledChanged: {
+        if (!root.enabled) return
+        if (!root.gpsActive || root.location.valid) root.getData()
+    }
+    onUseUSCSChanged: if (root.enabled && (!root.gpsActive || root.location.valid)) root.getData()
+    onCityChanged: if (root.enabled && root.city.trim() !== "") root.getData(true)
+
+    function _scheduleRetry() {
+        if (!root.enabled || root.loaded || root._sleeping || (!Network.wifi && !Network.ethernet)) return
+        const delays = [5000, 15000, 30000, 60000]
+        if (root._retryAttempt >= delays.length) return
+        retryTimer.interval = delays[root._retryAttempt]
+        root._retryAttempt++
+        retryTimer.restart()
+    }
 
     property var location: ({
         valid: false,
@@ -90,9 +117,17 @@ Singleton {
         temp.lastRefresh = DateTime.time + " • " + DateTime.date
 
         root.data = temp
+        root.loaded = true
+        root._retryAttempt = 0
+        retryTimer.stop()
+        gpsFallbackTimer.stop()
     }
 
-    function getData() {
+    function getData(allowCityFallback = false) {
+        if (!root.enabled || root._sleeping || root._fetching) return
+        const canUseGps = root.gpsActive && root.location.valid
+        const hasCity = root.city.trim() !== ""
+        if (!canUseGps && !(hasCity && (!root.gpsActive || allowCityFallback))) return
         const defaultApiKey = "8b05d62206f459e1d298cbe5844d7d87"
         let apiKey = KeyringStorage.keyringData?.apiKeys?.openweather || defaultApiKey
 
@@ -104,19 +139,48 @@ Singleton {
         let units = root.useUSCS ? "imperial" : "metric"
         let url = "https://api.openweathermap.org/data/2.5/weather?"
 
-        if (root.gpsActive && root.location.valid) {
+        if (canUseGps) {
             url += `lat=${root.location.lat}&lon=${root.location.lon}`
         } else {
-            url += `q=${formatCityName(root.city)}`
+            url += `q=${encodeURIComponent(root.city.trim())}`
         }
 
         url += `&units=${units}`
         url += `&appid=${apiKey}`
 
-        let command = `curl -s "${url}"`
-
-        fetcher.command[2] = command
-        fetcher.running = true
+        root._fetching = true
+        const xhr = new XMLHttpRequest()
+        xhr.timeout = 10000
+        xhr.ontimeout = function() {
+            root._fetching = false
+            root._scheduleRetry()
+        }
+        xhr.onerror = function() {
+            root._fetching = false
+            root._scheduleRetry()
+        }
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            root._fetching = false
+            if (xhr.status !== 200 || !xhr.responseText || xhr.responseText.length === 0) {
+                root._scheduleRetry()
+                return
+            }
+            try {
+                const parsedData = JSON.parse(xhr.responseText)
+                if (parsedData.cod && parsedData.cod !== 200) {
+                    console.error("[WeatherService] API error:", parsedData.message)
+                    root._scheduleRetry()
+                    return
+                }
+                root.refineData(parsedData)
+            } catch (e) {
+                console.error("[WeatherService] JSON parse error:", e.message)
+                root._scheduleRetry()
+            }
+        }
+        xhr.open("GET", url)
+        xhr.send()
     }
 
     function formatCityName(cityName) {
@@ -124,37 +188,13 @@ Singleton {
     }
 
     Component.onCompleted: {
-        if (!root.gpsActive) return
-        console.info("[WeatherService] Starting GPS service.")
-        positionSource.start()
-    }
-
-    Process {
-        id: fetcher
-        command: ["bash", "-c", ""]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (text.length === 0)
-                    return
-
-                try {
-                    const parsedData = JSON.parse(text)
-
-                    if (parsedData.cod && parsedData.cod !== 200) {
-                        console.error("[WeatherService] API error:", parsedData.message)
-                        return
-                    }
-
-                    root.refineData(parsedData)
-                } catch (e) {
-                    console.error("[WeatherService] JSON parse error:", e.message)
-                }
-            }
-        }
+        if (!root.enabled || !root.gpsActive) return
+        console.info("[WeatherService] GPS service active.")
     }
 
     PositionSource {
         id: positionSource
+        active: root.enabled && root.gpsActive && !root._sleeping
         updateInterval: root.fetchInterval
 
         onPositionChanged: {
@@ -180,10 +220,41 @@ Singleton {
     }
 
     Timer {
-        running: !root.gpsActive
+        id: retryTimer
+        interval: 5000
+        repeat: false
+        onTriggered: root.getData(true)
+    }
+
+    Timer {
+        id: gpsFallbackTimer
+        interval: 6000
+        repeat: false
+        running: root.enabled && root.gpsActive && !root.location.valid && !root.loaded && root.city.trim() !== "" && !root._sleeping && (Network.wifi || Network.ethernet)
+        onTriggered: root.getData(true)
+    }
+
+    Connections {
+        target: Network
+        function onWifiChanged() {
+            if (Network.wifi && root.enabled && !root.loaded) {
+                root._retryAttempt = 0
+                root.getData(true)
+            }
+        }
+        function onEthernetChanged() {
+            if (Network.ethernet && root.enabled && !root.loaded) {
+                root._retryAttempt = 0
+                root.getData(true)
+            }
+        }
+    }
+
+    Timer {
+        running: root.enabled && (!root.gpsActive || !root.location.valid) && !root._sleeping
         repeat: true
         interval: root.fetchInterval
-        triggeredOnStart: !root.gpsActive
-        onTriggered: root.getData()
+        triggeredOnStart: root.enabled && !root.gpsActive
+        onTriggered: root.getData(true)
     }
 }

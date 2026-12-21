@@ -50,7 +50,7 @@ LockScreen {
 
         var saved = {}
         var targets = {}
-        var batch = "keyword animation workspaces,1,7,menu_decel,slidevert; "
+        var batch = ""
         for (var name in currents) {
             if (root.pushedTargets[name] === currents[name]) {
                 saved[name] = root.savedWorkspaces[name]
@@ -65,7 +65,9 @@ LockScreen {
         }
         root.savedWorkspaces = saved
         root.pushedTargets = targets
-        Quickshell.execDetached(["bash", "-c", batch])
+        if (batch.length > 0) {
+            Quickshell.execDetached(["bash", "-c", batch])
+        }
     }
 
     Timer {
@@ -111,6 +113,7 @@ LockScreen {
             var modeChanged = Appearance.m3colors.darkmode !== root.lastProcessedDarkmode
 
             if (GlobalStates.screenLocked) {
+                restoreTimer.stop()
                 if (Config.options.background.lockWall !== "" && (wallChanged || modeChanged)) {
                     lockThemeProc.running = true
                 } else if (Config.options.background.lockWall !== "") {

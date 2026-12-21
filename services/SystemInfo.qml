@@ -13,6 +13,8 @@ Singleton {
     property string distroIcon: ""
     property string username: "user"
     property string hostname: ""
+    property bool usernameLoaded: false
+    property bool hostnameLoaded: false
     property string homeUrl: ""
     property string documentationUrl: ""
     property string supportUrl: ""
@@ -106,13 +108,25 @@ Singleton {
     Process {
         id: getUsername
         command: ["whoami"]
-        stdout: SplitParser { onRead: data => root.username = data.trim() }
+        stdout: SplitParser {
+            onRead: data => {
+                root.username = data.trim()
+                root.usernameLoaded = true
+            }
+        }
+        onExited: root.usernameLoaded = true
     }
 
     Process {
         id: getHostname
         command: ["cat", "/etc/hostname"]
-        stdout: SplitParser { onRead: data => root.hostname = data.trim() }
+        stdout: SplitParser {
+            onRead: data => {
+                root.hostname = data.trim()
+                root.hostnameLoaded = true
+            }
+        }
+        onExited: root.hostnameLoaded = true
     }
 
     Process {

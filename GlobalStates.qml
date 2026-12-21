@@ -10,6 +10,7 @@ pragma ComponentBehavior: Bound
 Singleton {
     id: root
     signal requestBluetoothDialog()
+    signal dismissTouchPopups(var exceptPopup)
     property bool barOpen: true
     property bool barStyleEditorOpen: false
     property bool crosshairOpen: false
@@ -26,6 +27,7 @@ Singleton {
     property bool regionSelectorOpen: false
     property bool searchOpen: false
     property bool screenLocked: false
+    property bool sessionLockSecure: false
     property bool screenLockContainsCharacters: false
     property bool screenUnlockFailed: false
     property bool screenTranslatorOpen: false

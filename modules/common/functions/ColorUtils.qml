@@ -171,4 +171,74 @@ Singleton {
 
         return Qt.rgba(clamp01(r), clamp01(g), clamp01(b), overlayOpacity);
     }
+
+    /**
+     * WCAG relative luminance in [0, 1] for an sRGB color.
+     */
+    function relativeLuminance(color) {
+        const c = Qt.color(color);
+        const toLin = (ch) => (ch <= 0.04045 ? ch / 12.92 : Math.pow((ch + 0.055) / 1.055, 2.4));
+        return 0.2126 * toLin(c.r) + 0.7152 * toLin(c.g) + 0.0722 * toLin(c.b);
+    }
+
+    /**
+     * WCAG contrast ratio between two colors (1 to 21).
+     */
+    function contrastRatio(color1, color2) {
+        const l1 = relativeLuminance(color1);
+        const l2 = relativeLuminance(color2);
+        const hi = Math.max(l1, l2);
+        const lo = Math.min(l1, l2);
+        return (hi + 0.05) / (lo + 0.05);
+    }
+
+    /**
+     * Alpha-composites fg (with optional extra opacity) over opaque bg.
+     */
+    function compositeOver(fg, bg, opacity = 1.0) {
+        const f = Qt.color(fg);
+        const b = Qt.color(bg);
+        const a = clamp01(f.a * opacity);
+        return Qt.rgba(
+            f.r * a + b.r * (1.0 - a),
+            f.g * a + b.g * (1.0 - a),
+            f.b * a + b.b * (1.0 - a),
+            1.0
+        );
+    }
+
+    /**
+     * Returns a color keeping hue (safe for achromatic colors), clamping saturation,
+     * and applying target lightness and alpha.
+     */
+    function colorWithHsl(color, saturationMax, lightness, alpha = 1.0) {
+        const c = Qt.color(color);
+        const h = c.hslHue < 0 ? 0 : c.hslHue;
+        const s = clamp01(Math.min(c.hslSaturation, saturationMax));
+        const l = clamp01(lightness);
+        return Qt.hsla(h, s, l, clamp01(alpha));
+    }
+
+    /**
+     * Nudges candidate lightness toward light (preferLight=true) or dark (false)
+     * until it reaches at least minRatio contrast against bg.
+     */
+    function ensureContrast(candidate, bg, minRatio, preferLight) {
+        let c = Qt.color(candidate);
+        if (contrastRatio(c, bg) >= minRatio) return c;
+        const h = c.hslHue < 0 ? 0 : c.hslHue;
+        let s = c.hslSaturation;
+        let l = c.hslLightness;
+        const a = c.a;
+        const targetL = preferLight ? 0.98 : 0.03;
+
+        for (let i = 0; i < 8; i++) {
+            l = l + (targetL - l) * 0.42;
+            if (i >= 4) s = s * 0.72;
+            const next = Qt.hsla(h, clamp01(s), clamp01(l), a);
+            if (contrastRatio(next, bg) >= minRatio) return next;
+            c = next;
+        }
+        return Qt.hsla(h, 0, targetL, a);
+    }
 }

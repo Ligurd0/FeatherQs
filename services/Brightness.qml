@@ -6,6 +6,7 @@ pragma ComponentBehavior: Bound
 
 import qs.modules.common
 import qs.modules.common.functions
+import qs.services
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
@@ -28,6 +29,7 @@ Singleton {
     }
 
     function increaseBrightness(): void {
+        if (SleepTransition.isDimmed && !SleepTransition.fadingOut) SleepTransition.wakeNow();
         // if gamma is not yet 100, first increase gamma
         if (Hyprsunset.gamma !== 100) {
             Hyprsunset.setGamma(Hyprsunset.gamma + 5);
@@ -41,6 +43,7 @@ Singleton {
     }
 
     function decreaseBrightness(): void {
+        if (SleepTransition.isDimmed && !SleepTransition.fadingOut) SleepTransition.wakeNow();
         const focusedName = Hyprland.focusedMonitor.name;
         const monitor = monitors.find(m => focusedName === m.screen.name);
         if (monitor && monitor.brightness > 0) 
@@ -51,11 +54,31 @@ Singleton {
         }
     }
 
+    function syncBacklightSilent(value: real): void {
+        if (value === undefined || value === null || isNaN(value)) return;
+        const clamped = Math.max(0, Math.min(1, value));
+        for (let i = 0; i < monitors.length; ++i) {
+            const mon = monitors[i];
+            if (mon && !mon.isDdc) {
+                mon.suppressSync = true;
+                mon.ready = false;
+                mon.brightness = clamped;
+                mon.ready = true;
+                mon.suppressSync = false;
+            }
+        }
+    }
+
     reloadableId: "brightness"
 
     onMonitorsChanged: {
         ddcMonitors = [];
-        ddcProc.running = true;
+        const hasPotentialExternal = monitors.some(m => !/^(eDP|LVDS|DSI)/i.test(m.screen.name));
+        if (hasPotentialExternal) {
+            ddcProc.running = true;
+        } else {
+            root.ddcDetectFinished();
+        }
     }
 
     function initializeMonitor(i: int): void {
@@ -102,7 +125,9 @@ Singleton {
         property real brightnessMultiplier: 1.0
         property real multipliedBrightness: Math.max(0, Math.min(1, brightness * (Config.options.light.antiFlashbang.enable ? brightnessMultiplier : 1)))
         property bool ready: false
+        property bool suppressSync: false
         property bool animateChanges: !monitor.isDdc
+        property string _lastAppliedArg: ""
 
         onBrightnessChanged: {
             if (!monitor.ready) return;
@@ -118,7 +143,8 @@ Singleton {
             }
         }
         onMultipliedBrightnessChanged: {
-            if (monitor.animationEnabled) syncBrightness();
+            if (monitor.suppressSync) return;
+            if (monitor.animateChanges) syncBrightness();
             else setTimer.restart();
         }
 
@@ -148,7 +174,7 @@ Singleton {
         // We need a delay for DDC monitors because they can be quite slow and might act weird with rapid changes
         property var setTimer: Timer {
             id: setTimer
-            interval: monitor.isDdc ? 300 : 0
+            interval: monitor.isDdc ? 300 : 16
             onTriggered: {
                 syncBrightness();
             }
@@ -158,11 +184,16 @@ Singleton {
             const brightnessValue = Math.max(monitor.multipliedBrightness, 0);
             if (isDdc) {
                 const rawValueRounded = Math.max(Math.floor(brightnessValue * monitor.rawMaxBrightness), 1);
+                const arg = `${busNum}:${rawValueRounded}`;
+                if (arg === monitor._lastAppliedArg) return;
+                monitor._lastAppliedArg = arg;
                 setProc.exec(["ddcutil", "-b", busNum, "setvcp", "10", rawValueRounded]);
             } else {
                 const valuePercentNumber = Math.floor(brightnessValue * 100);
                 let valuePercent = `${valuePercentNumber}%`;
                 if (valuePercentNumber == 0) valuePercent = "1"; // Prevent fully black
+                if (valuePercent === monitor._lastAppliedArg) return;
+                monitor._lastAppliedArg = valuePercent;
                 setProc.exec(["brightnessctl", "--class", "backlight", "s", valuePercent, "--quiet"])
             }
         }
@@ -201,7 +232,7 @@ Singleton {
             property string screenName: modelData.name
             property string screenshotPath: `${root.screenshotDir}/screenshot-${screenName}.png`
             Connections {
-                enabled: Config.options.light.antiFlashbang.enable && Appearance.m3colors.darkmode
+                enabled: Config.options.light.antiFlashbang.enable && Appearance.m3colors.darkmode && !SleepTransition.active
                 target: Hyprland
                 function onRawEvent(event) {
                     if (["activewindowv2", "windowtitlev2"].includes(event.name)) {

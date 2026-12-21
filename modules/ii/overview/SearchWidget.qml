@@ -21,6 +21,9 @@ Item { // Wrapper
 
     property string searchingText: LauncherSearch.query
     property bool showResults: searchingText != ""
+    property bool animateHeight: true
+    readonly property string cleanQuery: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.symbols, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
+    readonly property real collapsedHeight: searchBar.implicitHeight + searchBar.verticalPadding * 4 + Appearance.sizes.elevationMargin * 2
     implicitWidth: searchWidgetContent.implicitWidth + Appearance.sizes.elevationMargin * 2
     implicitHeight: searchWidgetContent.implicitHeight + searchBar.verticalPadding * 2 + Appearance.sizes.elevationMargin * 2
 
@@ -107,12 +110,19 @@ Item { // Wrapper
 
     function disableExpandAnimation() {
         searchBar.animateWidth = false;
+        root.animateHeight = false;
+    }
+
+    function enableExpandAnimation() {
+        searchBar.animateWidth = true;
+        root.animateHeight = true;
     }
 
     function cancelSearch() {
         searchBar.searchInput.text = ""; 
         LauncherSearch.query = "";
         searchBar.animateWidth = true;
+        root.animateHeight = true;
     }
 
     function setSearchingText(text) {
@@ -204,8 +214,12 @@ Item { // Wrapper
 
         Behavior on implicitHeight {
             id: searchHeightBehavior
-            enabled: GlobalStates.overviewOpen && root.showResults
-            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
+            enabled: GlobalStates.overviewOpen && root.animateHeight
+            NumberAnimation {
+                duration: 240
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+            }
         }
 
         ColumnLayout {
@@ -217,11 +231,11 @@ Item { // Wrapper
             spacing: 0
 
             // clip: true
-            layer.enabled: true
+            layer.enabled: root.showResults && searchWidgetContent.height > searchBar.height + searchBar.verticalPadding * 2 + 4
             layer.effect: OpacityMask {
                 maskSource: Rectangle {
                     width: searchWidgetContent.width
-                    height: searchWidgetContent.width
+                    height: searchWidgetContent.height
                     radius: searchWidgetContent.radius
                 }
             }
@@ -241,23 +255,34 @@ Item { // Wrapper
 
             Rectangle {
                 // Separator
-                visible: root.showResults
+                opacity: root.showResults ? 1 : 0
+                visible: opacity > 0
                 Layout.fillWidth: true
                 height: 1
                 color: Appearance.colors.colOutlineVariant
+
+                Behavior on opacity {
+                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                }
             }
 
             ListView { // App results
                 id: appResults
-                visible: root.showResults
+                opacity: root.showResults ? 1 : 0
+                visible: root.showResults || opacity > 0.005
                 Layout.fillWidth: true
                 implicitHeight: Math.min(600, appResults.contentHeight + topMargin + bottomMargin)
                 clip: true
+                cacheBuffer: 160
                 topMargin: 10
                 bottomMargin: 10
                 spacing: 2
                 KeyNavigation.up: searchBar
                 highlightMoveDuration: 100
+
+                Behavior on opacity {
+                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                }
 
                 onFocusChanged: {
                     if (focus)
@@ -275,20 +300,13 @@ Item { // Wrapper
                     }
                 }
 
-                Timer {
-                    id: debounceTimer
-                    interval: root.typingDebounceInterval
-                    onTriggered: {
-                        resultModel.values = LauncherSearch.results ?? [];
-                    }
-                }
-
                 Connections {
                     target: LauncherSearch
                     function onResultsChanged() {
-                        resultModel.values = LauncherSearch.results.slice(0, root.typingResultLimit);
-                        root.focusFirstItem();
-                        debounceTimer.restart();
+                        const res = LauncherSearch.results ?? [];
+                        resultModel.values = res;
+                        if (res.length > 0)
+                            root.focusFirstItem();
                     }
                 }
 
@@ -306,13 +324,13 @@ Item { // Wrapper
                     entry: modelData
                     onSelectedChanged: root.setPreviewItem(searchItem, selected)
                     Component.onDestruction: root.setPreviewItem(searchItem, false)
-                    query: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.symbols, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
+                    query: root.cleanQuery
 
                     Keys.onPressed: event => {
                         if (event.key === Qt.Key_Tab) {
                             if (LauncherSearch.results.length === 0)
                                 return;
-                            const tabbedText = searchItem.modelData.name;
+                            const tabbedText = searchItem.modelData.isMath ? LauncherSearch.mathResult : searchItem.modelData.name;
                             LauncherSearch.query = tabbedText;
                             searchBar.searchInput.text = tabbedText;
                             event.accepted = true;

@@ -162,7 +162,10 @@ Scope { // Scope
             }
 
             property bool extend: false
-            property real sidebarWidth: panelWindow.extend ? Appearance.sizes.sidebarWidthExtended : Appearance.sizes.sidebarWidth
+            property real sidebarWidth: Math.min(
+                panelWindow.extend ? Appearance.sizes.sidebarWidthExtended : Appearance.sizes.sidebarWidth,
+                Math.max(320, (panelWindow.screen?.width ?? 460) - 16)
+            )
             property var contentParent: sidebarLeftBackground
 
             function hide() {
@@ -171,7 +174,7 @@ Scope { // Scope
 
             exclusionMode: ExclusionMode.Normal
             exclusiveZone: root.pin ? sidebarWidth : 0
-            implicitWidth: Appearance.sizes.sidebarWidthExtended + Appearance.sizes.elevationMargin
+            implicitWidth: Math.min(Appearance.sizes.sidebarWidthExtended, Math.max(320, (panelWindow.screen?.width ?? 750) - 16)) + Appearance.sizes.elevationMargin
             WlrLayershell.namespace: "quickshell:sidebarLeft"
             // Hyprland 0.49: OnDemand is Exclusive, Exclusive just breaks click-outside-to-close
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand

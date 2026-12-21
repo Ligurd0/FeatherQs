@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
+import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 
 Rectangle {
@@ -8,6 +10,7 @@ Rectangle {
     property alias title: title.text
     property alias value: value.text
     property alias symbol: symbolShape.text
+    property bool loading: false
     property var shape: MaterialShape.Shape.Cookie4Sided
     property color shapeColor: Appearance.colors.colSecondaryContainer
     property color symbolColor: Appearance.colors.colOnSecondaryContainer
@@ -45,11 +48,20 @@ Rectangle {
 
             StyledText {
                 id: value
+                visible: !root.loading
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 font.pixelSize: Appearance.font.pixelSize.normal
                 font.weight: Font.DemiBold
                 color: Appearance.colors.colOnSurface
+            }
+
+            TextPlaceholder {
+                target: value
+                visible: root.loading
+                animated: Weather.loadingActive
+                placeholderWidth: 56
+                color: ColorUtils.applyAlpha(Appearance.colors.colOnSurface, 0.22)
             }
 
             StyledText {

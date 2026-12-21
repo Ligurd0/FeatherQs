@@ -51,72 +51,84 @@ Scope {
             id: frameGroup
             required property var modelData
 
-            PanelWindow { // top
-                screen: frameGroup.modelData
-                exclusionMode: ExclusionMode.Normal
-                exclusiveZone: root.frameVisibleFor("top") ? root.frameThickness : 0
-                WlrLayershell.namespace: "quickshell:screenframe"
-                WlrLayershell.layer: WlrLayer.Top
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                color: "transparent"
-                implicitHeight: root.frameThickness
-                anchors { top: true; left: true; right: true }
-                mask: Region { item: root.edgeNeedsInput("top") ? topRect : null }
+            Loader {
+                active: root.frameVisibleFor("top")
+                sourceComponent: PanelWindow { // top
+                    screen: frameGroup.modelData
+                    exclusionMode: ExclusionMode.Normal
+                    exclusiveZone: root.frameThickness
+                    WlrLayershell.namespace: "quickshell:screenframe"
+                    WlrLayershell.layer: WlrLayer.Top
+                    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                    color: "transparent"
+                    implicitHeight: root.frameThickness
+                    anchors { top: true; left: true; right: true }
+                    mask: Region { item: root.edgeNeedsInput("top") ? topRect : null }
 
-                Rectangle { id: topRect; anchors.fill: parent; color: root.frameColor; visible: root.frameVisibleFor("top") }
+                    Rectangle { id: topRect; anchors.fill: parent; color: root.frameColor }
 
-                FrameHoverArea { side: "top"; screenName: frameGroup.modelData.name }
+                    FrameHoverArea { side: "top"; screenName: frameGroup.modelData.name }
+                }
             }
 
-            PanelWindow { // bottom
-                screen: frameGroup.modelData
-                exclusionMode: ExclusionMode.Normal
-                exclusiveZone: root.frameVisibleFor("bottom") ? root.frameThickness : 0
-                WlrLayershell.namespace: "quickshell:screenframe"
-                WlrLayershell.layer: WlrLayer.Top
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                color: "transparent"
-                implicitHeight: root.frameThickness
-                anchors { bottom: true; left: true; right: true }
-                mask: Region { item: root.edgeNeedsInput("bottom") ? bottomRect : null }
+            Loader {
+                active: root.frameVisibleFor("bottom")
+                sourceComponent: PanelWindow { // bottom
+                    screen: frameGroup.modelData
+                    exclusionMode: ExclusionMode.Normal
+                    exclusiveZone: root.frameThickness
+                    WlrLayershell.namespace: "quickshell:screenframe"
+                    WlrLayershell.layer: WlrLayer.Top
+                    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                    color: "transparent"
+                    implicitHeight: root.frameThickness
+                    anchors { bottom: true; left: true; right: true }
+                    mask: Region { item: root.edgeNeedsInput("bottom") ? bottomRect : null }
 
-                Rectangle { id: bottomRect; anchors.fill: parent; color: root.frameColor; visible: root.frameVisibleFor("bottom") }
+                    Rectangle { id: bottomRect; anchors.fill: parent; color: root.frameColor }
 
-                FrameHoverArea { side: "bottom"; screenName: frameGroup.modelData.name }
+                    FrameHoverArea { side: "bottom"; screenName: frameGroup.modelData.name }
+                }
             }
 
-            PanelWindow { // left
-                screen: frameGroup.modelData
-                exclusionMode: ExclusionMode.Normal
-                exclusiveZone: root.frameVisibleFor("left") ? root.frameThickness : 0
-                WlrLayershell.namespace: "quickshell:screenframe"
-                WlrLayershell.layer: WlrLayer.Top
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                color: "transparent"
-                implicitWidth: root.frameThickness
-                anchors { left: true; top: true; bottom: true }
-                mask: Region { item: root.edgeNeedsInput("left") ? leftRect : null }
+            Loader {
+                active: root.frameVisibleFor("left")
+                sourceComponent: PanelWindow { // left
+                    screen: frameGroup.modelData
+                    exclusionMode: ExclusionMode.Normal
+                    exclusiveZone: root.frameThickness
+                    WlrLayershell.namespace: "quickshell:screenframe"
+                    WlrLayershell.layer: WlrLayer.Top
+                    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                    color: "transparent"
+                    implicitWidth: root.frameThickness
+                    anchors { left: true; top: true; bottom: true }
+                    mask: Region { item: root.edgeNeedsInput("left") ? leftRect : null }
 
-                Rectangle { id: leftRect; anchors.fill: parent; color: root.frameColor; visible: root.frameVisibleFor("left") }
+                    Rectangle { id: leftRect; anchors.fill: parent; color: root.frameColor }
 
-                FrameHoverArea { side: "left"; screenName: frameGroup.modelData.name }
+                    FrameHoverArea { side: "left"; screenName: frameGroup.modelData.name }
+                }
             }
 
-            PanelWindow { // right
-                screen: frameGroup.modelData
-                exclusionMode: ExclusionMode.Normal
-                exclusiveZone: root.frameVisibleFor("right") ? root.frameThickness : 0
-                WlrLayershell.namespace: "quickshell:screenframe"
-                WlrLayershell.layer: WlrLayer.Top
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                color: "transparent"
-                implicitWidth: root.frameThickness
-                anchors { right: true; top: true; bottom: true }
-                mask: Region { item: root.edgeNeedsInput("right") ? rightRect : null }
+            Loader {
+                active: root.frameVisibleFor("right")
+                sourceComponent: PanelWindow { // right
+                    screen: frameGroup.modelData
+                    exclusionMode: ExclusionMode.Normal
+                    exclusiveZone: root.frameThickness
+                    WlrLayershell.namespace: "quickshell:screenframe"
+                    WlrLayershell.layer: WlrLayer.Top
+                    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                    color: "transparent"
+                    implicitWidth: root.frameThickness
+                    anchors { right: true; top: true; bottom: true }
+                    mask: Region { item: root.edgeNeedsInput("right") ? rightRect : null }
 
-                Rectangle { id: rightRect; anchors.fill: parent; color: root.frameColor; visible: root.frameVisibleFor("right") }
+                    Rectangle { id: rightRect; anchors.fill: parent; color: root.frameColor }
 
-                FrameHoverArea { side: "right"; screenName: frameGroup.modelData.name }
+                    FrameHoverArea { side: "right"; screenName: frameGroup.modelData.name }
+                }
             }
         }
     }

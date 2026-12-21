@@ -38,19 +38,26 @@ ShellRoot {
                 Config.options.hyprland.autostartApps.apps.length > 0) {
                 autostartProc.running = true
             }
+
+            if (Config.options?.sidebar?.football?.enable ?? false) {
+                Football.load()
+            }
+            if (Config.options?.updates?.enableCheck ?? false) {
+                Updates.load()
+            }
         }
     }
 
     Component.onCompleted: {
         MaterialThemeLoader.reapplyTheme()
         Hyprsunset.load()
+        SleepTransition.init()
+        TouchOsk.init()
+        TabletMode.init()
         FirstRunExperience.load()
         ConflictKiller.load()
         Cliphist.refresh()
         Wallpapers.load()
-        Football.load()
-        Updates.load()
-        LyricsService.restartLyrics()
     }
     
     PanelFamilyLoader {

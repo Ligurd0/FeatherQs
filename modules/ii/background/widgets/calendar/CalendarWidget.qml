@@ -4,7 +4,7 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
-;import qs.modules.common.functions
+import qs.modules.common.functions
 import qs.modules.common.widgets.widgetCanvas
 import qs.modules.ii.background.widgets
 
@@ -57,7 +57,14 @@ AbstractBackgroundWidget {
     }
 
     property int monthShift: 0
-    readonly property var today: new Date()
+    property var today: new Date()
+
+    Connections {
+        target: DateTime
+        function onDateChanged() {
+            root.today = new Date()
+        }
+    }
 
     property var viewingDate: {
         let d = new Date()
@@ -119,11 +126,14 @@ AbstractBackgroundWidget {
         property bool currentMonth: true
         property bool isToday: false
         property bool bold: false
+        property color textColor: card.colOnSubSurface
+        property color todayBgColor: card.colBadgeBg
+        property color todayTextColor: card.colBadgeFg
 
         implicitWidth: 28
         implicitHeight: 28
         radius: 14
-        color: isToday ? Appearance.colors.colPrimary : "transparent"
+        color: isToday ? todayBgColor : "transparent"
 
         StyledText {
             anchors.centerIn: parent
@@ -131,9 +141,9 @@ AbstractBackgroundWidget {
             font.pixelSize: Appearance.font.pixelSize.smaller
             font.weight: parent.bold || parent.isToday ? Font.Bold : Font.Normal
             color: parent.isToday
-                ? Appearance.colors.colOnPrimary
-                : Appearance.colors.colOnLayer0
-            opacity: parent.currentMonth ? 1.0 : 0.3
+                ? parent.todayTextColor
+                : parent.textColor
+            opacity: parent.currentMonth ? 1.0 : 0.35
         }
     }
 
@@ -170,7 +180,7 @@ AbstractBackgroundWidget {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: parent.height * 0.35
-                        color: Appearance.colors.colPrimary
+                        color: card.colBadgeBg
                         topLeftRadius: card.radius
                         topRightRadius: card.radius
 
@@ -181,13 +191,13 @@ AbstractBackgroundWidget {
                                 text: root.today.toLocaleDateString(Qt.locale(), "MMM").toUpperCase()
                                 font.pixelSize: Appearance.font.pixelSize.normal
                                 font.weight: Font.Bold
-                                color: Appearance.colors.colOnPrimary
+                                color: card.colBadgeFg
                             }
                             StyledText {
                                 text: root.today.toLocaleDateString(Qt.locale(), "ddd").toUpperCase()
                                 font.pixelSize: Appearance.font.pixelSize.normal
                                 font.weight: Font.Bold
-                                color: Appearance.colors.colOnPrimary
+                                color: card.colBadgeFg
                                 opacity: 0.7
                             }
                         }
@@ -202,7 +212,7 @@ AbstractBackgroundWidget {
                             text: root.today.getDate()
                             font.pixelSize: 60
                             font.weight: Font.Bold
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: card.colText
                         }
                     }
                 }
@@ -221,7 +231,7 @@ AbstractBackgroundWidget {
                     implicitHeight: 28
                     implicitWidth: monthText.implicitWidth + 20
                     radius: Appearance.rounding.full
-                    color: Appearance.colors.colPrimary
+                    color: card.colBadgeBg
 
                     StyledText {
                         id: monthText
@@ -229,7 +239,7 @@ AbstractBackgroundWidget {
                         text: root.today.toLocaleDateString(Qt.locale(), "MMMM yyyy")
                         font.pixelSize: Appearance.font.pixelSize.small
                         font.weight: Font.Bold
-                        color: Appearance.colors.colOnPrimary
+                        color: card.colBadgeFg
                     }
                 }
 
@@ -250,8 +260,7 @@ AbstractBackgroundWidget {
                                 text: modelData
                                 font.pixelSize: Appearance.font.pixelSize.smaller
                                 font.weight: Font.Bold
-                                color: Appearance.colors.colOnPrimaryContainer
-                                opacity: 0.5
+                                color: card.colTextMuted
                             }
                         }
                     }
@@ -267,7 +276,7 @@ AbstractBackgroundWidget {
                                 anchors.centerIn: parent
                                 width: 28; height: 28
                                 radius: 14
-                                color: modelData.isToday ? Appearance.colors.colPrimary : "transparent"
+                                color: modelData.isToday ? card.colBadgeBg : "transparent"
 
                                 StyledText {
                                     anchors.centerIn: parent
@@ -275,9 +284,9 @@ AbstractBackgroundWidget {
                                     font.pixelSize: Appearance.font.pixelSize.smaller
                                     font.weight: modelData.isToday ? Font.Bold : Font.Normal
                                     color: modelData.isToday
-                                        ? Appearance.colors.colOnPrimary
-                                        : Appearance.colors.colOnPrimaryContainer
-                                    opacity: modelData.currentMonth ? 1.0 : 0.3
+                                        ? card.colBadgeFg
+                                        : card.colText
+                                    opacity: modelData.currentMonth ? 1.0 : 0.35
                                 }
                             }
                         }
@@ -303,7 +312,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         font.pixelSize: Appearance.font.pixelSize.normal
                         font.weight: Font.Medium
-                        color: Appearance.colors.colOnPrimaryContainer
+                        color: card.colText
                         text: root.viewingDate.toLocaleDateString(Qt.locale(), "MMMM yyyy")
                     }
 
@@ -311,12 +320,12 @@ AbstractBackgroundWidget {
                         implicitWidth: 26; implicitHeight: 26; radius: 13
                         color: "transparent"
                         border.width: 1
-                        border.color: Appearance.colors.colPrimary
+                        border.color: card.colOutline
                         MaterialSymbol {
                             anchors.centerIn: parent
                             text: "chevron_left"
                             iconSize: Appearance.font.pixelSize.normal
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: card.colText
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -329,12 +338,12 @@ AbstractBackgroundWidget {
                         implicitWidth: 26; implicitHeight: 26; radius: 13
                         color: "transparent"
                         border.width: 1
-                        border.color: Appearance.colors.colPrimary
+                        border.color: card.colOutline
                         MaterialSymbol {
                             anchors.centerIn: parent
                             text: "chevron_right"
                             iconSize: Appearance.font.pixelSize.normal
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: card.colText
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -354,8 +363,7 @@ AbstractBackgroundWidget {
                             horizontalAlignment: Text.AlignHCenter
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             font.weight: Font.Bold
-                            color: Appearance.colors.colOnPrimaryContainer
-                            opacity: 0.6
+                            color: card.colTextMuted
                             text: modelData
                         }
                     }
@@ -364,7 +372,7 @@ AbstractBackgroundWidget {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    color: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                    color: card.colSubSurface
                     radius: (Appearance.rounding?.verylarge ?? 30) - 8
 
                     ColumnLayout {
@@ -383,6 +391,9 @@ AbstractBackgroundWidget {
                                         day: modelData.day
                                         currentMonth: modelData.currentMonth
                                         isToday: modelData.isToday
+                                        textColor: card.colOnSubSurface
+                                        todayBgColor: card.colBadgeBg
+                                        todayTextColor: card.colBadgeFg
                                     }
                                 }
                             }
@@ -406,8 +417,8 @@ AbstractBackgroundWidget {
 
                     MaterialShapeWrappedMaterialSymbol {
                         shape: MaterialShape.Shape.Gem
-                        color: Appearance.colors.colPrimary
-                        colSymbol: Appearance.colors.colOnPrimary
+                        color: card.colBadgeBg
+                        colSymbol: card.colBadgeFg
                         text: "calendar_month"
                         iconSize: 22
                         fill: 1
@@ -422,29 +433,27 @@ AbstractBackgroundWidget {
                         text: root.today.toLocaleDateString(Qt.locale(), "MMMM").toUpperCase()
                         font.pixelSize: Appearance.font.pixelSize.normal
                         font.weight: Font.Bold
-                        color: Appearance.colors.colOnPrimaryContainer
-                        opacity: 0.6
+                        color: card.colTextMuted
                     }
                     StyledText {
                         text: root.today.toLocaleDateString(Qt.locale(), "dddd")
                         font.pixelSize: Appearance.font.pixelSize.larger
                         font.weight: Font.DemiBold
-                        color: Appearance.colors.colOnPrimaryContainer
-                        opacity: 0.8
+                        color: card.colText
                     }
 
                     StyledText {
                         text: root.today.getDate()
                         font.pixelSize: 66
                         font.weight: Font.Bold
-                        color: Appearance.colors.colPrimary
+                        color: card.colAccent
                     }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    color: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                    color: card.colSubSurface
                     radius: (Appearance.rounding?.verylarge ?? 30) - 8
 
                     ColumnLayout {
@@ -462,8 +471,7 @@ AbstractBackgroundWidget {
                                     horizontalAlignment: Text.AlignHCenter
                                     font.pixelSize: Appearance.font.pixelSize.smaller
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                     text: modelData
                                 }
                             }
@@ -486,6 +494,9 @@ AbstractBackgroundWidget {
                                             day: modelData.day
                                             currentMonth: modelData.currentMonth
                                             isToday: modelData.currentMonth && modelData.day === root.today.getDate()
+                                            textColor: card.colOnSubSurface
+                                            todayBgColor: card.colBadgeBg
+                                            todayTextColor: card.colBadgeFg
                                         }
                                     }
                                 }

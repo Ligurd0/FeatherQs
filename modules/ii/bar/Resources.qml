@@ -5,16 +5,126 @@ import QtQuick
 import QtQuick.Layouts
 
 BarWidgetSwitcherArea {
-    Component.onCompleted: ResourceUsage.consumers++
-    Component.onDestruction: ResourceUsage.consumers--
     id: root
     property color contentColor: Appearance.colors.colOnSecondaryContainer
     property bool contentColorOverridden: false
     property bool alwaysShowAllResources: false
-    horizontalExtraPadding: 12
+    property bool compact: false
+    horizontalExtraPadding: root.compact ? 4 : 12
     leftExtraPadding: Config.options.bar.resources.style === "text" ? 4 : 0
 
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
+
+    readonly property bool needsNetwork: (Config.options.bar.resources.alwaysShowNetwork && !root.compact)
+        || (resourcesPopup.active && (Config.options.bar.resources.popupCards ?? []).includes("network"))
+    property bool _netClaimed: false
+
+    Connections {
+        target: resourcesPopup
+        function onActiveChanged() {
+            if (resourcesPopup.active) {
+                ResourceUsage.refreshDiskIfNeeded();
+            }
+        }
+    }
+
+    function syncNetworkClaim() {
+        if (root.needsNetwork && !root._netClaimed) {
+            ResourceUsage.networkConsumers++;
+            root._netClaimed = true;
+        } else if (!root.needsNetwork && root._netClaimed) {
+            ResourceUsage.networkConsumers = Math.max(0, ResourceUsage.networkConsumers - 1);
+            root._netClaimed = false;
+        }
+    }
+
+    onNeedsNetworkChanged: syncNetworkClaim()
+    Component.onCompleted: {
+        ResourceUsage.consumers++;
+        syncNetworkClaim();
+    }
+    Component.onDestruction: {
+        ResourceUsage.consumers = Math.max(0, ResourceUsage.consumers - 1);
+        if (root._netClaimed) {
+            ResourceUsage.networkConsumers = Math.max(0, ResourceUsage.networkConsumers - 1);
+            root._netClaimed = false;
+        }
+    }
+
+    TextMetrics {
+        id: netRateMetrics
+        text: "99.9 MB/s"
+        font.pixelSize: Appearance.font.pixelSize.smallest
+        font.weight: Font.Medium
+    }
+
+    component BarNetSpeed: ColumnLayout {
+        id: barNet
+        property bool vertical: false
+        spacing: -3
+
+        RowLayout {
+            spacing: barNet.vertical ? 1 : 3
+
+            MaterialSymbol {
+                text: "arrow_upward"
+                iconSize: barNet.vertical
+                    ? Appearance.font.pixelSize.smallest
+                    : Appearance.font.pixelSize.smaller
+                color: root.contentColorOverridden ? root.contentColor : Appearance.colors.colTertiary
+                opacity: ResourceUsage.netUploadSpeed > 0 ? 1 : 0.45
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
+                }
+            }
+
+            StyledText {
+                Layout.preferredWidth: barNet.vertical ? -1 : netRateMetrics.width
+                horizontalAlignment: Text.AlignRight
+                text: ResourceUsage.formatNetRate(ResourceUsage.netUploadSpeed, barNet.vertical)
+                color: root.contentColor
+                font.pixelSize: Appearance.font.pixelSize.smallest
+                font.weight: Font.Medium
+                font.features: { "tnum": 1 }
+            }
+        }
+
+        RowLayout {
+            spacing: barNet.vertical ? 1 : 3
+
+            MaterialSymbol {
+                text: "arrow_downward"
+                iconSize: barNet.vertical
+                    ? Appearance.font.pixelSize.smallest
+                    : Appearance.font.pixelSize.smaller
+                color: root.contentColorOverridden ? root.contentColor : Appearance.colors.colPrimary
+                opacity: ResourceUsage.netDownloadSpeed > 0 ? 1 : 0.45
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
+                }
+            }
+
+            StyledText {
+                Layout.preferredWidth: barNet.vertical ? -1 : netRateMetrics.width
+                horizontalAlignment: Text.AlignRight
+                text: ResourceUsage.formatNetRate(ResourceUsage.netDownloadSpeed, barNet.vertical)
+                color: root.contentColor
+                font.pixelSize: Appearance.font.pixelSize.smallest
+                font.weight: Font.Medium
+                font.features: { "tnum": 1 }
+            }
+        }
+    }
 
     rowDefault: Component {
         RowLayout {
@@ -35,7 +145,7 @@ BarWidgetSwitcherArea {
                 label: "CPU"
                 shown: Config.options.bar.resources.alwaysShowCpu
                 percentage: ResourceUsage.cpuUsage
-                Layout.leftMargin: shown ? 6 : 0
+                Layout.leftMargin: shown ? (root.compact ? 3 : 6) : 0
                 warningThreshold: Config.options.bar.resources.cpuWarningThreshold
             }
             Resource {
@@ -45,7 +155,7 @@ BarWidgetSwitcherArea {
                 label: "TMP"
                 shown: Config.options.bar.resources.alwaysShowCpuTemp
                 percentage: ResourceUsage.cpuTemp / 100
-                Layout.leftMargin: shown ? 6 : 0
+                Layout.leftMargin: shown ? (root.compact ? 3 : 6) : 0
             }
             Resource {
                 contentColor: root.contentColor
@@ -54,7 +164,7 @@ BarWidgetSwitcherArea {
                 label: "DSK"
                 shown: Config.options.bar.resources.alwaysShowDisk
                 percentage: ResourceUsage.diskUsedPercentage
-                Layout.leftMargin: shown ? 6 : 0
+                Layout.leftMargin: shown ? (root.compact ? 3 : 6) : 0
             }
             Resource {
                 contentColor: root.contentColor
@@ -63,8 +173,13 @@ BarWidgetSwitcherArea {
                 label: "SWP"
                 shown: Config.options.bar.resources.alwaysShowSwap
                 percentage: ResourceUsage.swapUsedPercentage
-                Layout.leftMargin: shown ? 6 : 0
+                Layout.leftMargin: shown ? (root.compact ? 3 : 6) : 0
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
+            }
+            BarNetSpeed {
+                visible: Config.options.bar.resources.alwaysShowNetwork && !root.compact
+                Layout.leftMargin: visible ? (root.compact ? 3 : 6) : 0
+                Layout.alignment: Qt.AlignVCenter
             }
         }
     }
@@ -88,7 +203,7 @@ BarWidgetSwitcherArea {
                 label: "CPU"
                 shown: Config.options.bar.resources.alwaysShowCpu
                 percentage: ResourceUsage.cpuUsage
-                Layout.leftMargin: shown ? 6 : 0
+                Layout.leftMargin: shown ? (root.compact ? 3 : 6) : 0
                 warningThreshold: Config.options.bar.resources.cpuWarningThreshold
             }
             Resource {
@@ -98,7 +213,7 @@ BarWidgetSwitcherArea {
                 label: "TMP"
                 shown: Config.options.bar.resources.alwaysShowCpuTemp
                 percentage: ResourceUsage.cpuTemp / 100
-                Layout.leftMargin: shown ? 6 : 0
+                Layout.leftMargin: shown ? (root.compact ? 3 : 6) : 0
             }
             Resource {
                 contentColor: root.contentColor
@@ -107,7 +222,7 @@ BarWidgetSwitcherArea {
                 label: "DSK"
                 shown: Config.options.bar.resources.alwaysShowDisk
                 percentage: ResourceUsage.diskUsedPercentage
-                Layout.leftMargin: shown ? 6 : 0
+                Layout.leftMargin: shown ? (root.compact ? 3 : 6) : 0
             }
             Resource {
                 contentColor: root.contentColor
@@ -116,8 +231,13 @@ BarWidgetSwitcherArea {
                 label: "SWP"
                 shown: Config.options.bar.resources.alwaysShowSwap
                 percentage: ResourceUsage.swapUsedPercentage
-                Layout.leftMargin: shown ? 6 : 0
+                Layout.leftMargin: shown ? (root.compact ? 3 : 6) : 0
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
+            }
+            BarNetSpeed {
+                visible: Config.options.bar.resources.alwaysShowNetwork && !root.compact
+                Layout.leftMargin: visible ? (root.compact ? 3 : 6) : 0
+                Layout.alignment: Qt.AlignVCenter
             }
         }
     }
@@ -178,6 +298,11 @@ BarWidgetSwitcherArea {
                 percentage: ResourceUsage.swapUsedPercentage
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
             }
+            BarNetSpeed {
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowNetwork
+                Layout.alignment: Qt.AlignHCenter
+            }
         }
     }
 
@@ -237,10 +362,16 @@ BarWidgetSwitcherArea {
                 percentage: ResourceUsage.swapUsedPercentage
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
             }
+            BarNetSpeed {
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowNetwork
+                Layout.alignment: Qt.AlignHCenter
+            }
         }
     }
 
     ResourcesPopup {
-        hoverTarget: root
+        id: resourcesPopup
+        hoverTarget: (Config.options.bar.resources.popupCards ?? ["ram", "swap", "cpu", "disk"]).length > 0 ? root : null
     }
 }

@@ -71,7 +71,6 @@ Singleton {
                 return;
             }
             const notifObject = root.list[index];
-            print("[Notifications] Notification timer triggered for ID: " + notificationId + ", transient: " + notifObject?.isTransient);
             if (notifObject.isTransient) root.discardNotification(notificationId);
             else root.timeoutNotification(notificationId);
             destroy()
@@ -152,7 +151,14 @@ Singleton {
     signal discardAll();
     signal timeout(id: var);
 
-	NotificationServer {
+    Timer {
+        id: saveNotifsTimer
+        interval: 400
+        repeat: false
+        onTriggered: notifFileView.setText(root.stringifyList(root.list))
+    }
+
+    NotificationServer {
         id: notifServer
         // actionIconsSupported: true
         actionsSupported: true
@@ -185,8 +191,7 @@ Singleton {
                 root.unread++;
             }
             root.notify(newNotifObject);
-            // console.log(notifToString(newNotifObject));
-            notifFileView.setText(stringifyList(root.list));
+            saveNotifsTimer.restart();
         }
     }
 
@@ -199,15 +204,23 @@ Singleton {
     }
 
     function discardNotifications(ids) {
-        console.log("[Notifications] Discarding notifications with IDs: " + ids.join(", "));
         const idSet = new Set(ids);
         // Assign a new array instead of splicing: on a list<> property, splice()
         // shifts the following elements one by one and emits listChanged for each,
         // re-running the grouping and every model bound to the list each time.
+        const removed = root.list.filter((notif) => idSet.has(notif.notificationId));
         const remaining = root.list.filter((notif) => !idSet.has(notif.notificationId));
-        if (remaining.length !== root.list.length) {
+        if (removed.length > 0) {
             root.list = remaining;
-            notifFileView.setText(stringifyList(root.list));
+            removed.forEach((notif) => {
+                if (notif.timer) {
+                    notif.timer.stop();
+                    notif.timer.destroy();
+                    notif.timer = null;
+                }
+                notif.destroy();
+            });
+            saveNotifsTimer.restart();
         }
         notifServer.trackedNotifications.values
             .filter((notif) => idSet.has(notif.id + root.idOffset))
@@ -216,9 +229,17 @@ Singleton {
     }
 
     function discardAllNotifications() {
+        const oldList = root.list.slice();
         root.list = []
-        triggerListChange()
-        notifFileView.setText(stringifyList(root.list));
+        oldList.forEach((notif) => {
+            if (notif.timer) {
+                notif.timer.stop();
+                notif.timer.destroy();
+                notif.timer = null;
+            }
+            notif.destroy();
+        });
+        saveNotifsTimer.restart();
         notifServer.trackedNotifications.values.forEach((notif) => {
             notif.dismiss()
         })
@@ -248,21 +269,15 @@ Singleton {
     }
 
     function attemptInvokeAction(id, notifIdentifier) {
-        console.log("[Notifications] Attempting to invoke action with identifier: " + notifIdentifier + " for notification ID: " + id);
         const notifServerIndex = notifServer.trackedNotifications.values.findIndex((notif) => notif.id + root.idOffset === id);
-        console.log("Notification server index: " + notifServerIndex);
         if (notifServerIndex !== -1) {
             const notifServerNotif = notifServer.trackedNotifications.values[notifServerIndex];
             const action = notifServerNotif.actions.find((action) => action.identifier === notifIdentifier);
-            // console.log("Action found: " + JSON.stringify(action));
             if (action) {
                 action.invoke();
             } else {
                 console.warn("[Notifications] Action not found:", notifIdentifier);
             }
-        } 
-        else {
-            console.log("Notification not found in server: " + id)
         }
         root.discardNotification(id);
     }
@@ -316,11 +331,10 @@ Singleton {
         }
         onLoadFailed: (error) => {
             if(error == FileViewError.FileNotFound) {
-                console.log("[Notifications] File not found, creating new file.")
                 root.list = []
                 notifFileView.setText(stringifyList(root.list));
             } else {
-                console.log("[Notifications] Error loading file: " + error)
+                console.warn("[Notifications] Error loading file: " + error)
             }
         }
     }

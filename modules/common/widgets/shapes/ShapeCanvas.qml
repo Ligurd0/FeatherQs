@@ -13,14 +13,20 @@ Canvas {
     property real yOffset: 0
 
     // Internals: size
-    property var bounds: roundedPolygon.calculateBounds()
+    property var bounds: {
+        if (!roundedPolygon)
+            return [0, 0, 0, 0];
+        if (!roundedPolygon._cachedBounds)
+            roundedPolygon._cachedBounds = roundedPolygon.calculateBounds();
+        return roundedPolygon._cachedBounds;
+    }
     implicitWidth: bounds[2] - bounds[0]
     implicitHeight: bounds[3] - bounds[1]
 
     // Internals: anim
     property var prevRoundedPolygon: null
     property double progress: 1
-    property var morph: new Morph.Morph(roundedPolygon, roundedPolygon)
+    property var morph: null
     property Animation animation: NumberAnimation {
         duration: 350
         easing.type: Easing.BezierSpline
@@ -28,8 +34,18 @@ Canvas {
     }
 
     onRoundedPolygonChanged: {
-        delete root.morph;
-        root.morph = new Morph.Morph(root.prevRoundedPolygon ?? root.roundedPolygon, root.roundedPolygon);
+        if (!root.roundedPolygon)
+            return;
+        if (!root.prevRoundedPolygon || root.prevRoundedPolygon === root.roundedPolygon) {
+            root.prevRoundedPolygon = root.roundedPolygon;
+            root.morph = null;
+            morphBehavior.enabled = false;
+            root.progress = 1;
+            morphBehavior.enabled = true;
+            requestPaint();
+            return;
+        }
+        root.morph = new Morph.Morph(root.prevRoundedPolygon, root.roundedPolygon);
         morphBehavior.enabled = false;
         root.progress = 0;
         morphBehavior.enabled = true;
@@ -54,10 +70,12 @@ Canvas {
         var ctx = getContext("2d");
         ctx.fillStyle = root.color;
         ctx.clearRect(0, 0, width, height);
-        if (!root.morph)
+        if (!root.roundedPolygon)
             return;
-        const cubics = root.morph.asCubics(root.progress);
-        if (cubics.length === 0)
+        const cubics = (root.morph && root.progress < 1)
+            ? root.morph.asCubics(root.progress)
+            : root.roundedPolygon.cubics;
+        if (!cubics || cubics.length === 0)
             return;
         const size = Math.min(root.width, root.height);
 

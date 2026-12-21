@@ -37,7 +37,20 @@ Scope {
         }
         WlrLayershell.namespace: "quickshell:screenCorners"
         WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         color: "transparent"
+
+        readonly property bool _interactiveCorner: cornerPanelWindow.visible && (sidebarCornerOpenInteractionLoader?.active ?? false)
+        on_InteractiveCornerChanged: {
+            if (_interactiveCorner) GlobalFocusGrab.addPersistent(cornerPanelWindow)
+            else GlobalFocusGrab.removePersistent(cornerPanelWindow)
+        }
+        Component.onCompleted: {
+            if (_interactiveCorner) GlobalFocusGrab.addPersistent(cornerPanelWindow)
+        }
+        Component.onDestruction: {
+            GlobalFocusGrab.removePersistent(cornerPanelWindow)
+        }
 
         anchors {
             top: cornerWidget.isTopLeft || cornerWidget.isTopRight
@@ -81,7 +94,8 @@ Scope {
 
                 sourceComponent: FocusedScrollMouseArea {
                     id: mouseArea
-                    implicitWidth: Config.options.sidebar.cornerOpen.cornerRegionWidth
+                    readonly property bool isPortrait: (cornerPanelWindow.screen?.height ?? 0) > (cornerPanelWindow.screen?.width ?? 0)
+                    implicitWidth: isPortrait ? Math.min(Config.options.sidebar.cornerOpen.cornerRegionWidth, 90) : Config.options.sidebar.cornerOpen.cornerRegionWidth
                     implicitHeight: Config.options.sidebar.cornerOpen.cornerRegionHeight
                     hoverEnabled: true
                     onPositionChanged: {
@@ -99,6 +113,8 @@ Scope {
                             screenCorners.actionForCorner[cornerPanelWindow.corner]();
                     }
                     onPressed: {
+                        if (TabletMode.enabled && Config.options.osk.edgeGestures && TouchOsk.wasRecentTouch(700))
+                            return;
                         screenCorners.actionForCorner[cornerPanelWindow.corner]();
                     }
                     onScrollDown: {

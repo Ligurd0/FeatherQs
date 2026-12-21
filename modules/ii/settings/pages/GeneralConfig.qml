@@ -180,7 +180,7 @@ ContentPage {
 
                 Timer {
                     interval: Config.options.time.secondPrecision ? 1000 : 15000
-                    running: true
+                    running: previewCard.visible
                     repeat: true
                     triggeredOnStart: true
                     onTriggered: previewCard.now = new Date()
@@ -603,6 +603,53 @@ ContentPage {
                             translationProc.locale = localeField.value.trim();
                             translationProc.running = false;
                             translationProc.running = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "touch_app"
+            shape: MaterialShape.Shape.Cookie6Sided
+            title: Translation.tr("Touchscreen & Keyboard")
+
+            GroupedList {
+                ConfigSwitch {
+                    buttonIcon: "keyboard"
+                    text: Translation.tr("Auto-show on-screen keyboard on touch")
+                    checked: Config.options.osk.autoShowOnTouch
+                    onCheckedChanged: {
+                        Config.options.osk.autoShowOnTouch = checked
+                    }
+                }
+                ConfigSwitch {
+                    buttonIcon: "swipe"
+                    text: Translation.tr("Touch edge gestures")
+                    checked: Config.options.osk.edgeGestures
+                    onCheckedChanged: {
+                        Config.options.osk.edgeGestures = checked
+                    }
+                }
+                ConfigSwitch {
+                    buttonIcon: "keyboard_command_key"
+                    text: Translation.tr("Show function keys row (F1–F12)")
+                    checked: Config.options.osk.showFnRow
+                    onCheckedChanged: {
+                        Config.options.osk.showFnRow = checked
+                    }
+                }
+                ConfigSpinBox {
+                    icon: "zoom_in"
+                    text: Translation.tr("On-screen keyboard scale (%)")
+                    value: Math.round((Config.options.osk.scale ?? 1.0) * 100)
+                    from: 80
+                    to: 130
+                    stepSize: 5
+                    onValueChanged: {
+                        const next = Math.round(value) / 100
+                        if (Math.abs((Config.options.osk.scale ?? 1.0) - next) > 0.001) {
+                            Config.options.osk.scale = next
                         }
                     }
                 }

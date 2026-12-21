@@ -161,8 +161,7 @@ AbstractBackgroundWidget {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: Appearance.font.pixelSize.smaller
-                color: Appearance.colors.colOnPrimaryContainer
-                opacity: 0.4
+                color: contentItem.colTextMuted
                 text: "PNG · JPG · WEBP · AVIF · BMP · PDF · TIFF"
             }
 
@@ -180,16 +179,16 @@ AbstractBackgroundWidget {
                                                 Appearance.colors.colError.r,
                                                 Appearance.colors.colError.g,
                                                 Appearance.colors.colError.b, 0.15)
-                        default:           return ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        default:           return contentItem.colSubSurface
                     }
                 }
                 border.color: {
                     switch (root.dropStatus) {
-                        case "hover":      return Appearance.colors.colPrimary
+                        case "hover":      return contentItem.colAccent
                         case "converting": return Appearance.colors.colSecondary
                         case "done":       return Appearance.colors.colTertiary
                         case "error":      return Appearance.colors.colError
-                        default:           return Appearance.colors.colOnPrimaryContainer
+                        default:           return contentItem.colOutline
                     }
                 }
                 border.width: root.dropStatus === "hover" ? 2 : 1
@@ -218,7 +217,7 @@ AbstractBackgroundWidget {
                             case "hover": return Appearance.colors.colPrimary
                             case "done":  return Appearance.colors.colTertiary
                             case "error": return Appearance.colors.colError
-                            default:      return Appearance.colors.colOnLayer1
+                            default:      return contentItem.colOnSubSurface
                         }
                     }
                     text: {
@@ -243,10 +242,10 @@ AbstractBackgroundWidget {
                             case "hover":  return Appearance.colors.colPrimary
                             case "done":   return Appearance.colors.colTertiary
                             case "error":  return Appearance.colors.colError
-                            default:       return Appearance.colors.colOnLayer1
+                            default:       return contentItem.colOnSubSurface
                         }
                     }
-                    opacity: root.dropStatus === "idle" ? 0.6 : 1.0
+                    opacity: root.dropStatus === "idle" ? 0.72 : 1.0
                     text: {
                         switch (root.dropStatus) {
                             case "idle":       return "Drop image(s) here\nto convert to ." + root.selectedFormat.toUpperCase()
@@ -291,8 +290,7 @@ AbstractBackgroundWidget {
                     Layout.leftMargin: 3
                     text: "Convert to:"
                     font.pixelSize: Appearance.font.pixelSize.small
-                    color: Appearance.colors.colOnLayer1
-                    opacity: 0.7
+                    color: contentItem.colTextMuted
                     Layout.alignment: Qt.AlignVCenter
                 }
 

@@ -370,6 +370,33 @@ Item {
                     }
                 }
             }
+
+            RippleButton {
+                id: backupButton
+                glass: true
+                visible: root.source !== "online"
+                enabled: !Backup.running
+                implicitWidth: 44
+                implicitHeight: 44
+                buttonRadius: 22
+                colBackground: Appearance.colors.colSecondaryContainer
+                colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                downAction: () => Qt.callLater(() => Backup.createBackup())
+                contentItem: Item {
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        text: Backup.running ? "hourglass_top" : "backup"
+                        iconSize: 22
+                        color: Appearance.colors.colOnSecondaryContainer
+                    }
+
+                    StyledToolTip {
+                        extraVisibleCondition: false
+                        alternativeVisibleCondition: backupButton.hovered
+                        text: Translation.tr("Create full backup")
+                    }
+                }
+            }
         }
 
         StyledGridView {

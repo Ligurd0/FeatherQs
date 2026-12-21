@@ -25,7 +25,7 @@ Singleton {
     }
 
     function suspend() {
-        Quickshell.execDetached(["bash", "-c", "systemctl suspend || loginctl suspend"]);
+        SleepTransition.suspend();
     }
 
     function logout() {

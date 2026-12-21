@@ -34,6 +34,7 @@ AbstractQuickPanel {
         LiveWallpaperToggle {}
         GameMode {}
         IdleInhibitor {}
+        TabletModeButton {}
         EasyEffectsToggle {}
         CloudflareWarp {}
     }

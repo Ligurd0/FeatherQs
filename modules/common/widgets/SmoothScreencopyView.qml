@@ -60,7 +60,7 @@ Item {
         id: viewTexture
         sourceItem: root.filtered ? view : null
         hideSource: root.filtered
-        live: true
+        live: root.live || !view.hasContent
         smooth: true
         visible: false
         textureSize: Qt.size(Math.max(1, Math.round(view.width / root.prescale)),

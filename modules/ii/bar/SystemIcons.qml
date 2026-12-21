@@ -15,13 +15,18 @@ Item {
     property bool borderless: Config.options.bar.borderless
     property bool showDate: Config.options.bar.verbose
     property bool vertical: Config.options.bar.vertical
+    property bool compact: false
     property bool isMaterial: Config.options.bar.cornerStyle === 3 || Config.options.bar.cornerStyle === 4
     property bool isDi: GlobalStates.dynamicIslandEnabled && Config.options.bar.dynamicIsland.rightWidget === "systemIcons" 
 
     readonly property color iconColor: root.contentColorOverridden ? root.contentColor : (root.isDi ? Appearance.colors.colOnLayer1 : (root.isMaterial ? (Config.options.background.widgets.glass.enable ? Appearance.colors.colOnLayer0 : Appearance.colors.colOnPrimary) : Appearance.colors.colOnLayer1))
+    readonly property bool hasStandaloneXkb:
+        (Config.options.bar.layouts.leftLayout ?? []).includes("hyprlandXkbIndicator")
+        || (Config.options.bar.layouts.middleLayout ?? []).includes("hyprlandXkbIndicator")
+        || (Config.options.bar.layouts.rightLayout ?? []).includes("hyprlandXkbIndicator")
 
-    implicitWidth: root.vertical ? 32 : flow.implicitWidth + (root.isMaterial ? 12 : 4)
-    implicitHeight: root.vertical ? flow.implicitHeight + 4 : 32
+    implicitWidth: root.vertical ? 32 : flow.implicitWidth + (root.isMaterial ? (root.compact ? 8 : 12) : 4)
+    implicitHeight: root.vertical ? flow.implicitHeight + 4 : Math.max(32, Appearance.sizes.barHeight - 8)
 
     MouseArea {
         anchors.fill: parent
@@ -124,8 +129,14 @@ Item {
             }
         }
         Loader {
+            active: !root.hasStandaloneXkb
+            visible: active
             source: "HyprlandXkbIndicator.qml"
-            onLoaded: item.color = root.iconColor
+            onLoaded: {
+                item.interactive = false;
+                item.contentColor = Qt.binding(() => root.iconColor);
+                item.contentColorOverridden = true;
+            }
         }
         MaterialSymbol {
             text: Network.materialSymbol
@@ -179,8 +190,6 @@ Item {
             id: notifLoader
             active: Notifications.silent || Notifications.unread > 0
             visible: active
-            width: active ? item?.implicitWidth ?? 0 : 0
-            height: active ? item?.implicitHeight ?? 0 : 0
             source: "NotificationUnreadCount.qml"
         }
     }

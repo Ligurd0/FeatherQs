@@ -12,7 +12,7 @@ import qs.modules.common.models
 Item {
     id: root
 
-    property LauncherSearchResult entry: null
+    property var entry: null
     property real anchorY: 0
     property real anchorX: 0
     property bool pointLeft: true

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.widgets
 import qs.modules.common.functions
 import QtQuick
 import Quickshell
@@ -14,6 +15,48 @@ Scope {
 
     required property Component lockSurface
     property alias context: lockContext
+    property bool _startupInitDone: false
+    property bool _sessionLockActive: GlobalStates.screenLocked
+    readonly property string lockFlagPath: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/quickshell-screen-locked"
+    readonly property string autoRotateScript: FileUtils.trimFileProtocol(Directories.config) + "/hypr/custom/scripts/auto-rotate.sh"
+
+    function setLockFlag(locked) {
+        if (locked) {
+            Quickshell.execDetached(["sh", "-c", "touch \"$1\"", "_", root.lockFlagPath]);
+        } else {
+            Quickshell.execDetached(["sh", "-c", "rm -f \"$1\"", "_", root.lockFlagPath]);
+        }
+    }
+
+    Timer {
+        id: sessionUnlockTimer
+        interval: 32
+        repeat: false
+        onTriggered: {
+            if (!GlobalStates.screenLocked) {
+                root._sessionLockActive = false;
+            }
+        }
+    }
+
+    Timer {
+        id: applyPendingRotationTimer
+        interval: 350
+        repeat: false
+        onTriggered: {
+            if (TabletMode.enabled && !GlobalStates.screenLocked && WM.compositor === "hyprland") {
+                Quickshell.execDetached([root.autoRotateScript, "--apply-pending"]);
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        root.setLockFlag(GlobalStates.screenLocked);
+        root.initIfReady();
+    }
+    Component.onDestruction: {
+        GlobalStates.sessionLockSecure = false;
+    }
     property Component sessionLockSurface: WlSessionLockSurface {
         id: sessionLockSurface
         color: "transparent"
@@ -22,9 +65,62 @@ Scope {
             anchors.fill: parent
             opacity: active ? 1 : 0
             Behavior on opacity {
-                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                NumberAnimation {
+                    duration: 180
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+                }
             }
             sourceComponent: root.lockSurface
+        }
+
+        Item {
+            anchors.fill: parent
+            z: 9
+            visible: Config.options.bar.showFrame
+            readonly property real t: Config.options.bar.frameThickness
+            readonly property color c: Appearance.getColorFromName(Config.options.bar.frameColor)
+            readonly property real innerSize: Math.max(0, Appearance.rounding.screenRounding - t)
+
+            Rectangle { anchors { top: parent.top; left: parent.left; right: parent.right } height: parent.t; color: parent.c }
+            Rectangle { anchors { bottom: parent.bottom; left: parent.left; right: parent.right } height: parent.t; color: parent.c }
+            Rectangle { anchors { left: parent.left; top: parent.top; bottom: parent.bottom } width: parent.t; color: parent.c }
+            Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: parent.t; color: parent.c }
+
+            RoundCorner { corner: RoundCorner.CornerEnum.TopLeft; implicitSize: parent.innerSize; color: parent.c; anchors { top: parent.top; left: parent.left; topMargin: parent.t; leftMargin: parent.t } }
+            RoundCorner { corner: RoundCorner.CornerEnum.TopRight; implicitSize: parent.innerSize; color: parent.c; anchors { top: parent.top; right: parent.right; topMargin: parent.t; rightMargin: parent.t } }
+            RoundCorner { corner: RoundCorner.CornerEnum.BottomLeft; implicitSize: parent.innerSize; color: parent.c; anchors { bottom: parent.bottom; left: parent.left; bottomMargin: parent.t; leftMargin: parent.t } }
+            RoundCorner { corner: RoundCorner.CornerEnum.BottomRight; implicitSize: parent.innerSize; color: parent.c; anchors { bottom: parent.bottom; right: parent.right; bottomMargin: parent.t; rightMargin: parent.t } }
+        }
+
+        Item {
+            anchors.fill: parent
+            z: 10
+            visible: Config.options.bar.cornerStyle !== 5 && Config.options.appearance.fakeScreenRounding > 0
+            RoundCorner {
+                corner: RoundCorner.CornerEnum.TopLeft
+                implicitSize: Appearance.rounding.screenRounding
+                color: "#000000"
+                anchors { top: parent.top; left: parent.left }
+            }
+            RoundCorner {
+                corner: RoundCorner.CornerEnum.TopRight
+                implicitSize: Appearance.rounding.screenRounding
+                color: "#000000"
+                anchors { top: parent.top; right: parent.right }
+            }
+            RoundCorner {
+                corner: RoundCorner.CornerEnum.BottomLeft
+                implicitSize: Appearance.rounding.screenRounding
+                color: "#000000"
+                anchors { bottom: parent.bottom; left: parent.left }
+            }
+            RoundCorner {
+                corner: RoundCorner.CornerEnum.BottomRight
+                implicitSize: Appearance.rounding.screenRounding
+                color: "#000000"
+                anchors { bottom: parent.bottom; right: parent.right }
+            }
         }
     }
 
@@ -51,9 +147,39 @@ Scope {
         Connections {
             target: GlobalStates
             function onScreenLockedChanged() {
+                root.setLockFlag(GlobalStates.screenLocked);
                 if (GlobalStates.screenLocked) {
+                    sessionUnlockTimer.stop();
+                    root._sessionLockActive = true;
+                    applyPendingRotationTimer.stop();
                     lockContext.reset();
                     lockContext.tryFingerUnlock();
+                } else {
+                    sessionUnlockTimer.restart();
+                    applyPendingRotationTimer.restart();
+                }
+            }
+        }
+
+        Connections {
+            target: SleepTransition
+            function onAboutToSleep() {
+                root.setLockFlag(true);
+                lockContext.prepareForSleep();
+            }
+            function onWokeFromSleep() {
+                if (GlobalStates.screenLocked) {
+                    lockContext.handleWakeFromSleep();
+                }
+            }
+        }
+
+        Connections {
+            target: Hyprland
+            enabled: GlobalStates.screenLocked
+            function onRawEvent(event) {
+                if (["monitoradded", "monitoraddedv2", "focusedmon", "focusedmonv2"].includes(event.name)) {
+                    lockContext.shouldReFocus();
                 }
             }
         }
@@ -88,9 +214,10 @@ Scope {
 
     WlSessionLock {
         id: lock
-        locked: GlobalStates.screenLocked
+        locked: root._sessionLockActive
         surface: root.sessionLockSurface
         onSecureChanged: {
+            GlobalStates.sessionLockSecure = lock.secure;
             if (lock.secure) GlobalStates.startupLockPending = false;
         }
     }
@@ -100,6 +227,7 @@ Scope {
             Quickshell.execDetached(["bash", "-c", "pidof hyprlock || hyprlock"]);
             return;
         }
+        root.setLockFlag(true);
         GlobalStates.screenLocked = true;
     }
 
@@ -134,7 +262,8 @@ Scope {
     }
 
     function initIfReady() {
-        if (!Config.ready || !Persistent.ready) return;
+        if (root._startupInitDone || !Config.ready || !Persistent.ready) return;
+        root._startupInitDone = true;
         if (Config.options.lock.launchOnStartup && Persistent.isNewHyprlandInstance) {
             root.lock();
         } else {

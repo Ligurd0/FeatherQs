@@ -23,9 +23,9 @@ Scope {
                 tint: Appearance.colors.colUiBackground
             }
 
-            implicitWidth: 1100
-            implicitHeight: 680
-            minimumSize: Qt.size(900, 600)
+            implicitWidth: Math.min(1100, (Quickshell.screens[0]?.width ?? 1100) - 40)
+            implicitHeight: Math.min(680, (Quickshell.screens[0]?.height ?? 680) - 60)
+            minimumSize: Qt.size(640, 500)
 
             property bool settled: false
 
@@ -33,18 +33,19 @@ Scope {
             onVisibleChanged: {
                 if (!visible) GlobalStates.settingsOpen = false;
             }
-            onWidthChanged: settleTimer.restart()
-            onHeightChanged: settleTimer.restart()
+            onWidthChanged: if (!window.settled) settleTimer.restart()
+            onHeightChanged: if (!window.settled) settleTimer.restart()
 
             Timer {
                 id: settleTimer
-                interval: 70
+                interval: 50
                 running: true
                 onTriggered: window.settled = true
             }
 
             Loader {
                 anchors.fill: parent
+                asynchronous: true
                 active: window.settled
 
                 sourceComponent: DashboardContent {}

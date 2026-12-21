@@ -107,7 +107,7 @@ Scope {
                 }
 
                 GridLayout {
-                    columns: 4
+                    columns: (sessionRoot.width < 760) ? 2 : 4
                     columnSpacing: 15
                     rowSpacing: 15
 
@@ -313,6 +313,10 @@ Scope {
 
         function open(): void {
             GlobalStates.sessionOpen = true;
+        }
+
+        function suspend(): void {
+            Session.suspend();
         }
     }
 

@@ -17,6 +17,9 @@ Item {
     readonly property real slot: root.host.slotLength
     readonly property int count: root.model.shownCount
     readonly property bool hovering: root.host.containsMouse
+    readonly property bool dragging: root.host._leftPressed
+    readonly property int shownActiveIndex: root.style === "gnome" ? root.host.workspaceIndexInGroup : root.host.displayActiveIndex
+    readonly property int pointerIndex: root.dragging ? root.host._dragIndex : root.host.hoverIndex
     readonly property color activeColor: Appearance.colors.colPrimary
     readonly property color occupiedColor: root.host.contentColorOverridden ? root.host.contentColor : Appearance.colors.colOnLayer1
     readonly property color emptyColor: root.host.contentColorOverridden ? Qt.alpha(root.host.contentColor, 0.35) : Appearance.colors.colOnLayer1Inactive
@@ -46,12 +49,12 @@ Item {
             id: cell
 
             required property int index
-            readonly property bool active: cell.index === root.host.workspaceIndexInGroup
+            readonly property bool active: cell.index === root.shownActiveIndex
             readonly property bool isOccupied: root.occupied(cell.index)
-            readonly property bool hovered: root.hovering && root.host.hoverIndex === cell.index
+            readonly property bool hovered: (root.hovering || root.dragging) && root.pointerIndex === cell.index
             readonly property color tone: cell.active ? root.activeColor : (cell.isOccupied ? root.occupiedColor : root.emptyColor)
 
-            property real cellStart: cell.index * root.slot + (cell.index > root.host.workspaceIndexInGroup ? root.gnomeExtra : 0)
+            property real cellStart: cell.index * root.slot + (cell.index > root.shownActiveIndex ? root.gnomeExtra : 0)
             property real cellLength: root.slot + (cell.active ? root.gnomeExtra : 0)
 
             Behavior on cellStart {
@@ -161,7 +164,7 @@ Item {
             property real pop: 1
 
             property var pair: AnimatedTabIndexPair {
-                index: root.host.workspaceIndexInGroup
+                index: root.host.displayActiveIndex
                 idx1Duration: 90
                 idx2Duration: 330
             }

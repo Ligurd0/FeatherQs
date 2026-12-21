@@ -29,6 +29,13 @@ Singleton {
 
     readonly property bool pauseOnBattery: Config.options?.background.liveWallpaper.pauseOnBattery ?? false
     readonly property real pauseBelowPercent: Config.options?.background.liveWallpaper.pauseBelowPercent ?? 0
+    readonly property bool hasVideoWallpaper: /\.(mp4|webm|mkv|avi|mov)$/i.test(Config.options?.background?.wallpaperPath ?? "")
+
+    onHasVideoWallpaperChanged: {
+        if (root.hasVideoWallpaper && !pollProc.running) {
+            pollProc.running = true;
+        }
+    }
 
     function sendCommand(json) {
         if (!root.available) return;
@@ -53,7 +60,7 @@ Singleton {
     // leave the button lying about what is playing.
     Process {
         id: pollProc
-        running: true
+        running: false
         command: ["bash", "-c",
             `for s in ${root.socketPrefix}*.sock; do [ -S "$s" ] || continue; `
             + `printf '%s\\n' '{"command":["get_property","pause"]}' | socat -T1 - UNIX-CONNECT:"$s" 2>/dev/null | head -1; exit 0; done`]
@@ -76,10 +83,12 @@ Singleton {
     }
 
     Timer {
-        running: true
+        running: root.hasVideoWallpaper || root.available
         repeat: true
         interval: 4000
-        onTriggered: pollProc.running = true
+        onTriggered: {
+            if (!pollProc.running) pollProc.running = true;
+        }
     }
 
     // Policies: a laptop on battery has better things to do than loop a video

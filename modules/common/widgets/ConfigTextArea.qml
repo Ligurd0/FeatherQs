@@ -1,3 +1,4 @@
+import qs.services
 import qs.modules.common.widgets
 import qs.modules.common
 import QtQuick
@@ -17,6 +18,7 @@ RowLayout {
     property bool showBorder: !filled
     property bool rounded: false
     property bool multiline: false
+    property bool autoOsk: true
     property real fieldWidth: 220
     property real fieldHeight: 40
     property color colBackground: filled ? Appearance.colors.colLayer1 : "transparent"
@@ -93,6 +95,17 @@ RowLayout {
         TextArea {
             id: textArea
             ContextMenu.menu: StyledTextEditMenu { editor: textArea }
+            MouseArea {
+                anchors.fill: parent
+                z: 10
+                acceptedButtons: Qt.LeftButton
+                onPressed: mouse => {
+                    mouse.accepted = false;
+                    if (root.autoOsk && TouchOsk.wasRecentTouch(700)) {
+                        TouchOsk.requestFromTouch();
+                    }
+                }
+            }
             anchors.fill: parent
             anchors.leftMargin: 12
             anchors.rightMargin: 12

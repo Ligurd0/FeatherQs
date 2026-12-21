@@ -29,6 +29,7 @@ RippleButton {
     }
 
     Keys.onPressed: (event) => {
+        if (event.isAutoRepeat) return;
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             keyboardDown = true
             button.clicked()

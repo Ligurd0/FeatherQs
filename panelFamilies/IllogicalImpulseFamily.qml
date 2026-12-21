@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 
 import qs
+import qs.services
 import qs.modules.common
 import qs.modules.ii.background
 import qs.modules.ii.bar
@@ -27,6 +28,7 @@ import qs.modules.ii.wallpaperSelector
 import qs.modules.ii.desktopMenu
 import qs.modules.ii.dropover
 import qs.modules.ii.frame
+import qs.modules.ii.touchEdges
 
 Scope {
     PanelLoader { extraCondition: !Config.options.bar.vertical; component: Bar {} }
@@ -54,4 +56,5 @@ Scope {
     PanelLoader { extraCondition: GlobalStates.dropShelfOpen; component: DropShelfPanel {} }
     PanelLoader { component: NiriBackdrop {} }
     PanelLoader { component: ScreenFrame {} }
+    PanelLoader { extraCondition: TabletMode.enabled && Config.options.osk.edgeGestures && !GlobalStates.screenLocked && !GlobalStates.startupLockPending; component: TouchEdgeGestures {} }
 }

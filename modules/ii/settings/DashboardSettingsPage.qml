@@ -46,9 +46,11 @@ Item {
         return found ?? { container: Appearance.m3colors.m3surfaceContainerHighest, onContainer: Appearance.m3colors.m3onSurface, accent: Appearance.m3colors.m3onSurface, onAccent: Appearance.m3colors.m3surface };
     }
 
+    readonly property var matchedEntries: tokens.length > 0 ? matches(tokens) : []
+
     readonly property var matchedGroups: {
         const set = {};
-        if (tokens.length > 0) matches(tokens).forEach(e => { set[e.group] = true; });
+        if (tokens.length > 0) matchedEntries.forEach(e => { set[e.group] = true; });
         return set;
     }
 
@@ -130,7 +132,9 @@ Item {
         return list.map(e => Object.assign(e, {
             shape: shapePool[Math.floor(Math.random() * shapePool.length)],
             travelX: (Math.random() - 0.5) * 500,
-            travelY: (Math.random() - 0.5) * 400
+            travelY: (Math.random() - 0.5) * 400,
+            searchKey: e.kind === "card" ? normalized([e.title, e.section, e.kw, e.key ?? ""].join(" ")) : "",
+            sectionSearchKey: e.kind === "card" ? normalized(e.section ?? "") : ""
         }));
     }
 
@@ -163,14 +167,14 @@ Item {
 
     function matches(tokens) {
         const scored = [];
-        allEntries.forEach(e => {
-            if (e.kind !== "card" || (e.hero && e.type === "toggle" && !e.searchable) || !isVisibleEntry(e)) return;
-            const key = normalized([e.title, e.section, e.kw, e.key ?? ""].join(" "));
-            const score = Wallpapers.scoreItem(key, tokens);
-            if (score < 0) return;
-            const sectionScore = Wallpapers.scoreItem(normalized(e.section ?? ""), tokens);
+        for (let i = 0; i < allEntries.length; i++) {
+            const e = allEntries[i];
+            if (e.kind !== "card" || (e.hero && e.type === "toggle" && !e.searchable) || !isVisibleEntry(e)) continue;
+            const score = Wallpapers.scoreItem(e.searchKey, tokens);
+            if (score < 0) continue;
+            const sectionScore = Wallpapers.scoreItem(e.sectionSearchKey, tokens);
             scored.push({ entry: e, score: sectionScore >= 0 ? score + 1000 : score });
-        });
+        }
         scored.sort((a, b) => b.score - a.score);
         return scored.map(s => s.entry);
     }
@@ -258,7 +262,7 @@ Item {
         if (tokens.length > 0) {
             const groups = {};
             const order = [];
-            matches(tokens).forEach(e => {
+            matchedEntries.forEach(e => {
                 const groupId = e.sectionIndex !== undefined ? "section:" + e.sectionIndex : "hsection:" + e.section;
                 if (!groups[groupId]) {
                     groups[groupId] = [];
@@ -565,6 +569,9 @@ Item {
                 width: flick.width
                 height: root.layoutResult.total
 
+                readonly property real viewTop: Math.floor(flick.contentY / 120) * 120 - 300
+                readonly property real viewBottom: Math.ceil((flick.contentY + flick.height) / 120) * 120 + 300
+
                 Repeater {
                     model: root.allEntries
 
@@ -573,14 +580,17 @@ Item {
                         required property int index
                         required property var modelData
 
+                        readonly property var entryData: modelData
+                        readonly property int entryIndex: index
                         readonly property var place: root.layoutMap[modelData.id] ?? null
                         property var lastPlace: null
                         property bool ready: false
                         readonly property var shown: place ?? lastPlace
                         readonly property real colW: (canvas.width - root.gap * 3) / 4
                         readonly property bool inView: place !== null
-                            && place.y + place.height > flick.contentY - 240
-                            && place.y < flick.contentY + flick.height + 240
+                            && place.y + place.height > canvas.viewTop
+                            && place.y < canvas.viewBottom
+                        readonly property bool animateSlot: slot.ready && (slot.inView || slot.item !== null)
 
                         onPlaceChanged: {
                             if (place) lastPlace = place;
@@ -595,14 +605,15 @@ Item {
                         scale: place ? 1 : 0.6
                         visible: opacity > 0.01
 
-                        Behavior on x { enabled: slot.ready; SpringAnimation { spring: 3.2; damping: 0.28 } }
-                        Behavior on y { enabled: slot.ready; SpringAnimation { spring: 3.2; damping: 0.28 } }
-                        Behavior on width { enabled: slot.ready; SpringAnimation { spring: 3.2; damping: 0.28 } }
-                        Behavior on height { enabled: slot.ready; SpringAnimation { spring: 3.2; damping: 0.28 } }
-                        Behavior on opacity { enabled: slot.ready; NumberAnimation { duration: 180 } }
-                        Behavior on scale { enabled: slot.ready; SpringAnimation { spring: 3.2; damping: 0.3 } }
+                        Behavior on x { enabled: slot.animateSlot; SpringAnimation { spring: 3.2; damping: 0.28 } }
+                        Behavior on y { enabled: slot.animateSlot; SpringAnimation { spring: 3.2; damping: 0.28 } }
+                        Behavior on width { enabled: slot.animateSlot; SpringAnimation { spring: 3.2; damping: 0.28 } }
+                        Behavior on height { enabled: slot.animateSlot; SpringAnimation { spring: 3.2; damping: 0.28 } }
+                        Behavior on opacity { enabled: slot.animateSlot; NumberAnimation { duration: 180 } }
+                        Behavior on scale { enabled: slot.animateSlot; SpringAnimation { spring: 3.2; damping: 0.3 } }
 
-                        active: place !== null && (modelData.kind === "header" || inView)
+                        asynchronous: slot.ready
+                        active: inView
                         sourceComponent: modelData.kind === "header" ? headerComponent
                             : modelData.type === "style" ? styleComponent
                             : modelData.type === "schemes" ? schemesComponent
@@ -626,410 +637,434 @@ Item {
                             : modelData.type === "batterystyle" ? batteryStyleComponent
                             : modelData.type === "widgets" ? widgetsComponent
                             : selectComponent
+                    }
+                }
+            }
+        }
 
-                        Component {
-                            id: headerComponent
+        Component {
+            id: headerComponent
 
-                            RowLayout {
-                                anchors.fill: parent
-                                spacing: 10
+            RowLayout {
+                id: headerRow
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                spacing: 10
 
-                                Rectangle {
-                                    radius: height / 2
-                                    color: Appearance.colors.colPrimaryContainer
-                                    implicitHeight: 32
-                                    implicitWidth: headerChip.implicitWidth + 22
+                Rectangle {
+                    radius: height / 2
+                    color: Appearance.colors.colPrimaryContainer
+                    implicitHeight: 32
+                    implicitWidth: headerChip.implicitWidth + 22
 
-                                    RowLayout {
-                                        id: headerChip
-                                        anchors.centerIn: parent
-                                        spacing: 8
+                    RowLayout {
+                        id: headerChip
+                        anchors.centerIn: parent
+                        spacing: 8
 
-                                        MaterialSymbol {
-                                            text: slot.modelData.icon
-                                            iconSize: 18
-                                            fill: 1
-                                            color: Appearance.colors.colOnPrimaryContainer
-                                        }
-                                        StyledText {
-                                            text: slot.modelData.title
-                                            font.pixelSize: Appearance.font.pixelSize.normal
-                                            font.weight: Font.DemiBold
-                                            color: Appearance.colors.colOnPrimaryContainer
-                                        }
-                                    }
-                                }
-
-                                StyledText {
-                                    text: slot.modelData.count
-                                    font.pixelSize: Appearance.font.pixelSize.small
-                                    color: Appearance.colors.colSubtext
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 2
-                                    radius: 1
-                                    gradient: Gradient {
-                                        orientation: Gradient.Horizontal
-                                        GradientStop { position: 0; color: Appearance.colors.colPrimary }
-                                        GradientStop { position: 0.35; color: Appearance.colors.colOutlineVariant }
-                                        GradientStop { position: 1; color: "transparent" }
-                                    }
-                                }
-
-                                StyledText {
-                                    visible: slot.modelData.page !== ""
-                                    text: slot.modelData.page.toUpperCase()
-                                    font.pixelSize: Appearance.font.pixelSize.smaller
-                                    font.weight: Font.Bold
-                                    font.letterSpacing: 1.5
-                                    color: Appearance.colors.colSubtext
-                                    opacity: 0.7
-                                }
-                            }
+                        MaterialSymbol {
+                            text: headerRow.entry.icon ?? ""
+                            iconSize: 18
+                            fill: 1
+                            color: Appearance.colors.colOnPrimaryContainer
                         }
-
-                        Component {
-                            id: styleComponent
-                            DashboardStyleCard {
-                                anchors.fill: parent
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: schemesComponent
-                            DashboardSchemeCard {
-                                anchors.fill: parent
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: barposComponent
-                            DashboardBarPositionCard {
-                                anchors.fill: parent
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: toggleComponent
-                            DashboardToggleCard {
-                                anchors.fill: parent
-                                actionIcon: slot.modelData.action?.icon ?? ""
-                                actionTip: slot.modelData.action?.tip ?? ""
-                                onActionTriggered: root.openSection(slot.modelData.action.group, slot.modelData.action.section)
-                                controlKey: slot.modelData.key
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: resetComponent
-                            DashboardResetCard {
-                                anchors.fill: parent
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: sliderComponent
-                            DashboardSliderCard {
-                                anchors.fill: parent
-                                controlKey: slot.modelData.key
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                showPercent: slot.modelData.percent !== false
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: spinComponent
-                            DashboardSpinCard {
-                                anchors.fill: parent
-                                controlKey: slot.modelData.key
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: comboComponent
-                            DashboardComboCard {
-                                anchors.fill: parent
-                                controlKey: slot.modelData.key
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: textComponent
-                            DashboardTextCard {
-                                anchors.fill: parent
-                                placeholder: slot.modelData.placeholder ?? ""
-                                controlKey: slot.modelData.key
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: widgetsComponent
-                            DashboardWidgetsCard {
-                                anchors.fill: parent
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: timePreviewComponent
-                            DashboardTimeCard {
-                                anchors.fill: parent
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: collageLayoutsComponent
-                            DashboardCollageLayoutsCard {
-                                anchors.fill: parent
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: batteryStyleComponent
-                            DashboardBatteryCard {
-                                anchors.fill: parent
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: webappsComponent
-                            DashboardWebappsCard {
-                                anchors.fill: parent
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: weatherMapComponent
-                            DashboardWeatherMapCard {
-                                anchors.fill: parent
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: swatchComponent
-                            DashboardSwatchCard {
-                                anchors.fill: parent
-                                controlKey: slot.modelData.key
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: shapeComponent
-                            DashboardShapeCard {
-                                anchors.fill: parent
-                                controlKey: slot.modelData.key
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: barLayoutComponent
-                            DashboardBarLayoutCard {
-                                anchors.fill: parent
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: paletteComponent
-                            DashboardPaletteCard {
-                                anchors.fill: parent
-                                controlKey: slot.modelData.key
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: durationComponent
-                            DashboardDurationCard {
-                                anchors.fill: parent
-                                controlKey: slot.modelData.key
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: iconPickerComponent
-                            DashboardIconCard {
-                                anchors.fill: parent
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
-                        }
-
-                        Component {
-                            id: selectComponent
-                            DashboardSelectCard {
-                                anchors.fill: parent
-                                controlKey: slot.modelData.key
-                                override: catalog.controlFor(slot.modelData.key)
-                                title: slot.modelData.title
-                                icon: slot.modelData.icon
-                                tileShape: slot.modelData.shape
-                                pager: root.pager
-                                staggerMs: root.staggerMs
-                                animIndex: slot.index % 6
-                                travelX: slot.modelData.travelX
-                                travelY: slot.modelData.travelY
-                            }
+                        StyledText {
+                            text: headerRow.entry.title ?? ""
+                            font.pixelSize: Appearance.font.pixelSize.normal
+                            font.weight: Font.DemiBold
+                            color: Appearance.colors.colOnPrimaryContainer
                         }
                     }
                 }
+
+                StyledText {
+                    text: headerRow.entry.count ?? 0
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    color: Appearance.colors.colSubtext
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 2
+                    radius: 1
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: Appearance.colors.colPrimary }
+                        GradientStop { position: 0.35; color: Appearance.colors.colOutlineVariant }
+                        GradientStop { position: 1; color: "transparent" }
+                    }
+                }
+
+                StyledText {
+                    visible: (headerRow.entry.page ?? "") !== ""
+                    text: (headerRow.entry.page ?? "").toUpperCase()
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.5
+                    color: Appearance.colors.colSubtext
+                    opacity: 0.7
+                }
+            }
+        }
+
+        Component {
+            id: styleComponent
+            DashboardStyleCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: schemesComponent
+            DashboardSchemeCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: barposComponent
+            DashboardBarPositionCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: toggleComponent
+            DashboardToggleCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                actionIcon: entry.action?.icon ?? ""
+                actionTip: entry.action?.tip ?? ""
+                onActionTriggered: if (entry.action) root.openSection(entry.action.group, entry.action.section)
+                controlKey: entry.key ?? ""
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? "toggle_on"
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: resetComponent
+            DashboardResetCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: sliderComponent
+            DashboardSliderCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                controlKey: entry.key ?? ""
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                showPercent: entry.percent !== false
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: spinComponent
+            DashboardSpinCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                controlKey: entry.key ?? ""
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: comboComponent
+            DashboardComboCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                controlKey: entry.key ?? ""
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: textComponent
+            DashboardTextCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                placeholder: entry.placeholder ?? ""
+                controlKey: entry.key ?? ""
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: widgetsComponent
+            DashboardWidgetsCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: timePreviewComponent
+            DashboardTimeCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: collageLayoutsComponent
+            DashboardCollageLayoutsCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: batteryStyleComponent
+            DashboardBatteryCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: webappsComponent
+            DashboardWebappsCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: weatherMapComponent
+            DashboardWeatherMapCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: swatchComponent
+            DashboardSwatchCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                controlKey: entry.key ?? ""
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: shapeComponent
+            DashboardShapeCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                controlKey: entry.key ?? ""
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: barLayoutComponent
+            DashboardBarLayoutCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: paletteComponent
+            DashboardPaletteCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                controlKey: entry.key ?? ""
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: durationComponent
+            DashboardDurationCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                controlKey: entry.key ?? ""
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: iconPickerComponent
+            DashboardIconCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
+            }
+        }
+
+        Component {
+            id: selectComponent
+            DashboardSelectCard {
+                readonly property var entry: parent?.entryData ?? ({})
+                anchors.fill: parent
+                controlKey: entry.key ?? ""
+                override: entry.key ? catalog.controlFor(entry.key) : null
+                title: entry.title ?? ""
+                icon: entry.icon ?? ""
+                tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
+                pager: root.pager
+                staggerMs: root.staggerMs
+                animIndex: (parent?.entryIndex ?? 0) % 6
+                travelX: entry.travelX ?? 0
+                travelY: entry.travelY ?? 0
             }
         }
 }

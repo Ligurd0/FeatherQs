@@ -262,6 +262,7 @@ OverlayBackground {
     FileView {
         id: noteFile
         path: Qt.resolvedUrl(Directories.notesPath)
+        printErrors: false
         onLoaded: {
             root.content = noteFile.text();
             if (root.content !== root.content) {

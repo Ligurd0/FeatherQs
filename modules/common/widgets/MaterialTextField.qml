@@ -1,3 +1,4 @@
+import qs.services
 import qs.modules.common
 import QtQuick
 import QtQuick.Controls.Material
@@ -10,6 +11,18 @@ import QtQuick.Controls
  */
 TextField {
     id: root
+    property bool autoOsk: true
+    MouseArea {
+        anchors.fill: parent
+        z: 10
+        acceptedButtons: Qt.LeftButton
+        onPressed: mouse => {
+            mouse.accepted = false;
+            if (root.autoOsk && TouchOsk.wasRecentTouch(700)) {
+                TouchOsk.requestFromTouch();
+            }
+        }
+    }
     Material.theme: Material.System
     Material.accent: Appearance.m3colors.m3primary
     Material.primary: Appearance.m3colors.m3primary

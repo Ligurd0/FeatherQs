@@ -54,7 +54,7 @@ Singleton {
 
     Timer {
         id: eventDebounceTimer
-        interval: 60
+        interval: 80
         repeat: false
         onTriggered: {
             if (WM.compositor !== "hyprland") return;
@@ -125,9 +125,19 @@ Singleton {
         if (WM.compositor === "hyprland") {
             getClients.running = true;
             getMonitors.running = true;
-            getLayers.running = true;
             getWorkspaces.running = true;
             getActiveWorkspace.running = true;
+        }
+    }
+
+    Connections {
+        target: Quickshell.screens[0] ?? null
+        ignoreUnknownSignals: true
+        function onWidthChanged() {
+            root.updateMonitors();
+        }
+        function onHeightChanged() {
+            root.updateMonitors();
         }
     }
 
@@ -137,7 +147,29 @@ Singleton {
 
         function onRawEvent(event) {
             const name = event.name;
-            if (["openlayer", "closelayer", "screencast", "submap", "activelayout"].includes(name)) return;
+            if ([
+                "openlayer", "closelayer", "screencast", "submap", "activelayout",
+                "bell", "ignoregrouplock", "lockgroups", "togglegroup",
+                "configreloaded", "custom", "windowtitle", "activewindow"
+            ].includes(name)) return;
+
+            if (name === "windowtitlev2") {
+                const data = event.data ?? "";
+                const commaIdx = data.indexOf(",");
+                if (commaIdx > 0) {
+                    const rawAddr = data.substring(0, commaIdx);
+                    const addr = rawAddr.startsWith("0x") ? rawAddr : `0x${rawAddr}`;
+                    const title = data.substring(commaIdx + 1);
+                    const existing = root.windowByAddress[addr];
+                    if (existing && existing.title !== title) {
+                        existing.title = title;
+                        const nextMap = Object.assign({}, root.windowByAddress);
+                        nextMap[addr] = existing;
+                        root.windowByAddress = nextMap;
+                    }
+                }
+                return;
+            }
 
             if (name.startsWith("workspace") || name.startsWith("createworkspace") || name.startsWith("destroyworkspace") || name.startsWith("moveworkspace") || name === "renameworkspace") {
                 root.queueUpdate(false, true, false, false);
@@ -145,12 +177,10 @@ Singleton {
                 root.queueUpdate(false, true, true, false);
             } else if (name.startsWith("openwindow") || name.startsWith("closewindow") || name.startsWith("movewindow")) {
                 root.queueUpdate(true, true, false, false);
-            } else if (name.startsWith("window") || name.startsWith("activewindow") || name === "fullscreen" || name === "changefloatingmode" || name === "pin" || name === "urgent" || name === "minimize") {
+            } else if (name === "activewindowv2" || name === "fullscreen" || name === "changefloatingmode" || name === "pin" || name === "urgent" || name === "minimize") {
                 root.queueUpdate(true, false, false, false);
             } else if (name.startsWith("monitor") || name === "focusedmon") {
                 root.queueUpdate(false, true, true, false);
-            } else {
-                root.queueUpdate(true, true, false, false);
             }
         }
     }

@@ -19,8 +19,8 @@ AbstractBackgroundWidget {
     property real cardWidth: (widgetWidth - cardSpacing * 2) / 3
     property bool isVertical: root.configEntry.vertical ?? false
 
-    implicitWidth: row.implicitWidth
-    implicitHeight: row.implicitHeight
+    implicitWidth: root.isVertical ? root.cardWidth : root.widgetWidth
+    implicitHeight: root.isVertical ? (root.cardHeight * 3 + root.cardSpacing * 2) : root.cardHeight
 
     component TimerCard: WidgetCard {
         id: timerCard
@@ -30,7 +30,9 @@ AbstractBackgroundWidget {
         property bool running: false
         property int shape: MaterialShape.Shape.Cookie12Sided
         property color bgColor: Appearance.colors.colPrimaryContainer
+        property color onBgColor: Appearance.colors.colOnPrimaryContainer
         property color shapeColor: Appearance.colors.colPrimary
+        property color onShapeColor: Appearance.colors.colOnPrimary
         property var onToggle: () => {}
         property var onReset: () => {}
         default property alias extraContent: extraSlot.data
@@ -39,6 +41,9 @@ AbstractBackgroundWidget {
         implicitHeight: root.cardHeight
         widget: root
         color: timerCard.bgColor
+        onContainerColor: timerCard.onBgColor
+        accentColor: timerCard.shapeColor
+        onAccentColor: timerCard.onShapeColor
 
         MouseArea {
             anchors.fill: parent
@@ -62,8 +67,8 @@ AbstractBackgroundWidget {
 
                 MaterialShapeWrappedMaterialSymbol {
                     shape: timerCard.shape
-                    color: timerCard.shapeColor
-                    colSymbol: Appearance.colors.colOnPrimary
+                    color: timerCard.colBadgeBg
+                    colSymbol: timerCard.colBadgeFg
                     text: timerCard.running ? "pause" : timerCard.icon
                     iconSize: 18
                     fill: 1
@@ -90,14 +95,13 @@ AbstractBackgroundWidget {
                     font.pixelSize: Appearance.font.pixelSize.large
                     font.weight: Font.Bold
                     font.features: { "tnum": 1 }
-                    color: Appearance.colors.colOnPrimaryContainer
+                    color: timerCard.colText
                 }
 
                 StyledText {
                     text: timerCard.label
                     font.pixelSize: Appearance.font.pixelSize.small
-                    color: Appearance.colors.colOnPrimaryContainer
-                    opacity: 0.6
+                    color: timerCard.colTextMuted
                 }
             }
 
@@ -127,7 +131,9 @@ AbstractBackgroundWidget {
             label: TimerService.pomodoroBreak ? "Break" : "Focus"
             running: TimerService.pomodoroRunning
             bgColor: Appearance.colors.colTertiaryContainer
+            onBgColor: Appearance.colors.colOnTertiaryContainer
             shapeColor: Appearance.colors.colTertiary
+            onShapeColor: Appearance.colors.colOnTertiary
             shape: MaterialShape.Shape.Flower
             onToggle: () => TimerService.togglePomodoro()
             onReset: () => TimerService.resetPomodoro()
@@ -141,13 +147,16 @@ AbstractBackgroundWidget {
             running: TimerService.stopwatchRunning
             shape: MaterialShape.Shape.Sunny
             bgColor: Appearance.colors.colSecondaryContainer
+            onBgColor: Appearance.colors.colOnSecondaryContainer
             shapeColor: Appearance.colors.colSecondary
+            onShapeColor: Appearance.colors.colOnSecondary
             onToggle: () => TimerService.toggleStopwatch()
             onReset: () => TimerService.stopwatchReset()
         }
 
         // Countdown
         TimerCard {
+            id: countdownCard
             icon: "hourglass_top"
             value: TimerService.formatSeconds(TimerService.countdownSecondsLeft)
             label: "Countdown"
@@ -167,14 +176,14 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding.full
-                        color: ColorUtils.transparentize(Appearance.colors.colOnTertiaryContainer, 0.85)
+                        color: countdownCard.colSubSurface
 
                         StyledText {
                             anchors.centerIn: parent
                             text: "+" + modelData + "m"
                             font.pixelSize: Appearance.font.pixelSize.smallest
                             font.weight: Font.DemiBold
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: countdownCard.colOnSubSurface
                         }
 
                         MouseArea {

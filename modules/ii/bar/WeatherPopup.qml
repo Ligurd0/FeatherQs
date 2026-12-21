@@ -1,5 +1,6 @@
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Layouts
@@ -54,6 +55,8 @@ StyledPopup {
                             }
 
                             StyledText {
+                                id: popupCityText
+                                visible: Weather.loaded
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
                                 text: Weather.data?.city ?? ""
@@ -61,17 +64,36 @@ StyledPopup {
                                 font.weight: Font.DemiBold
                                 color: Appearance.colors.colOnPrimaryContainer
                             }
+                            TextPlaceholder {
+                                target: popupCityText
+                                visible: !Weather.loaded
+                                animated: Weather.loadingActive
+                                placeholderWidth: 96
+                                color: ColorUtils.applyAlpha(Appearance.colors.colOnPrimaryContainer, 0.26)
+                            }
                         }
 
                         StyledText {
+                            id: popupTempText
+                            visible: Weather.loaded
                             text: Weather.data?.temp ?? "--°"
                             font.family: Appearance.font.family.expressive
                             font.pixelSize: 64
                             font.weight: Font.Medium
                             color: Appearance.colors.colOnPrimaryContainer
                         }
+                        TextPlaceholder {
+                            target: popupTempText
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 120
+                            radius: 12
+                            color: ColorUtils.applyAlpha(Appearance.colors.colOnPrimaryContainer, 0.26)
+                        }
 
                         StyledText {
+                            id: popupDescText
+                            visible: Weather.loaded
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             text: root.description
@@ -79,13 +101,28 @@ StyledPopup {
                             font.weight: Font.Medium
                             color: Appearance.colors.colOnPrimaryContainer
                         }
+                        TextPlaceholder {
+                            target: popupDescText
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 130
+                            color: ColorUtils.applyAlpha(Appearance.colors.colOnPrimaryContainer, 0.26)
+                        }
 
                         StyledText {
-                            visible: (Weather.data?.tempFeelsLike ?? "") !== ""
+                            id: popupFeelsText
+                            visible: Weather.loaded && (Weather.data?.tempFeelsLike ?? "") !== ""
                             text: Translation.tr("Feels like %1").arg(Weather.data?.tempFeelsLike ?? "")
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: Appearance.colors.colOnPrimaryContainer
                             opacity: 0.75
+                        }
+                        TextPlaceholder {
+                            target: popupFeelsText
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 92
+                            color: ColorUtils.applyAlpha(Appearance.colors.colOnPrimaryContainer, 0.22)
                         }
                     }
 
@@ -108,11 +145,13 @@ StyledPopup {
                     SunChip {
                         icon: "wb_twilight"
                         label: Weather.data?.sunrise ?? "--"
+                        loading: !Weather.loaded
                     }
 
                     SunChip {
                         icon: "bedtime"
                         label: Weather.data?.sunset ?? "--"
+                        loading: !Weather.loaded
                     }
 
                     Item {
@@ -133,6 +172,7 @@ StyledPopup {
                 title: Translation.tr("Rain?")
                 symbol: "rainy"
                 value: Weather.data?.cr ?? "--"
+                loading: !Weather.loaded
                 shape: MaterialShape.Shape.Pentagon
                 shapeColor: Appearance.colors.colSecondaryContainer
                 symbolColor: Appearance.colors.colOnSecondaryContainer
@@ -141,6 +181,7 @@ StyledPopup {
                 title: Translation.tr("Wind")
                 symbol: "air"
                 value: `${Weather.data?.wind ?? "--"}`
+                loading: !Weather.loaded
                 shape: MaterialShape.Shape.Clover4Leaf
                 shapeColor: Appearance.colors.colTertiaryContainer
                 symbolColor: Appearance.colors.colOnTertiaryContainer
@@ -149,6 +190,7 @@ StyledPopup {
                 title: Translation.tr("Precipitation")
                 symbol: "rainy_light"
                 value: Weather.data?.precip ?? "--"
+                loading: !Weather.loaded
                 shape: MaterialShape.Shape.Cookie6Sided
                 shapeColor: Appearance.colors.colPrimaryContainer
                 symbolColor: Appearance.colors.colOnPrimaryContainer
@@ -157,6 +199,7 @@ StyledPopup {
                 title: Translation.tr("Humidity")
                 symbol: "humidity_low"
                 value: Weather.data?.humidity ?? "--"
+                loading: !Weather.loaded
                 shape: MaterialShape.Shape.Puffy
                 shapeColor: Appearance.colors.colSecondaryContainer
                 symbolColor: Appearance.colors.colOnSecondaryContainer
@@ -165,6 +208,7 @@ StyledPopup {
                 title: Translation.tr("Visibility")
                 symbol: "visibility"
                 value: Weather.data?.visib ?? "--"
+                loading: !Weather.loaded
                 shape: MaterialShape.Shape.Gem
                 shapeColor: Appearance.colors.colTertiaryContainer
                 symbolColor: Appearance.colors.colOnTertiaryContainer
@@ -173,6 +217,7 @@ StyledPopup {
                 title: Translation.tr("Pressure")
                 symbol: "readiness_score"
                 value: Weather.data?.press ?? "--"
+                loading: !Weather.loaded
                 shape: MaterialShape.Shape.Cookie4Sided
                 shapeColor: Appearance.colors.colPrimaryContainer
                 symbolColor: Appearance.colors.colOnPrimaryContainer
@@ -184,6 +229,7 @@ StyledPopup {
         id: chip
         required property string icon
         required property string label
+        property bool loading: false
         implicitWidth: chipRow.implicitWidth + 20
         implicitHeight: chipRow.implicitHeight + 10
         radius: Appearance.rounding.full
@@ -202,10 +248,20 @@ StyledPopup {
             }
 
             StyledText {
+                id: chipLabel
+                visible: !chip.loading
                 text: chip.label
                 font.pixelSize: Appearance.font.pixelSize.smaller
                 font.weight: Font.Medium
                 color: Appearance.colors.colOnPrimary
+            }
+
+            TextPlaceholder {
+                target: chipLabel
+                visible: chip.loading
+                animated: Weather.loadingActive
+                placeholderWidth: 52
+                color: ColorUtils.applyAlpha(Appearance.colors.colOnPrimary, 0.28)
             }
         }
     }

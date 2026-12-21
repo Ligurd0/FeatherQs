@@ -1,3 +1,4 @@
+import qs.services
 import qs.modules.common
 import QtQuick
 import QtQuick.Controls
@@ -7,6 +8,18 @@ import QtQuick.Controls
  */
 TextArea {
     id: root
+    property bool autoOsk: true
+    MouseArea {
+        anchors.fill: parent
+        z: 10
+        acceptedButtons: Qt.LeftButton
+        onPressed: mouse => {
+            mouse.accepted = false;
+            if (root.autoOsk && TouchOsk.wasRecentTouch(700)) {
+                TouchOsk.requestFromTouch();
+            }
+        }
+    }
     renderType: Text.NativeRendering
     ContextMenu.menu: StyledTextEditMenu { editor: root }
     selectedTextColor: Appearance.m3colors.m3onSecondaryContainer

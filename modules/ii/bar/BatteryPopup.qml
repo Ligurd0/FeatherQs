@@ -16,6 +16,28 @@ StyledPopup {
 
     readonly property bool healthKnown: Battery.health > 0
 
+    readonly property bool _popupVisible: root.shouldShow
+    property bool _fastClaimed: false
+
+    function _syncFastPoll() {
+        if (root._popupVisible && !root._fastClaimed) {
+            Battery.fastPollConsumers++;
+            root._fastClaimed = true;
+        } else if (!root._popupVisible && root._fastClaimed) {
+            Battery.fastPollConsumers = Math.max(0, Battery.fastPollConsumers - 1);
+            root._fastClaimed = false;
+        }
+    }
+
+    on_PopupVisibleChanged: root._syncFastPoll()
+    Component.onCompleted: root._syncFastPoll()
+    Component.onDestruction: {
+        if (root._fastClaimed) {
+            Battery.fastPollConsumers = Math.max(0, Battery.fastPollConsumers - 1);
+            root._fastClaimed = false;
+        }
+    }
+
     readonly property bool showTime: !(Battery.chargeState == 4
         || (Battery.isCharging ? Battery.timeToFull : Battery.timeToEmpty) <= 0
         || Battery.energyRate <= 0.01)

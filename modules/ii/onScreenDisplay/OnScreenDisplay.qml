@@ -51,6 +51,7 @@ Scope {
     Connections {
         target: Brightness
         function onBrightnessChanged() {
+            if (SleepTransition.suppressOsd) return;
             root.protectionMessage = "";
             root.currentIndicator = "brightness";
             root.triggerOsd();
@@ -60,6 +61,7 @@ Scope {
     Connections {
         target: Hyprsunset
         function onGammaChangeAttempt() {
+            if (SleepTransition.suppressOsd) return;
             root.protectionMessage = "";
             root.currentIndicator = "gamma";
             root.triggerOsd();

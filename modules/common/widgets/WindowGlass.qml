@@ -25,19 +25,19 @@ Item {
     readonly property bool live: glassEnabled && (Config.options?.background?.widgets?.glass?.enable ?? false)
     readonly property bool tracking: live && (win?.visible ?? true)
 
-    readonly property var win: QsWindow.window
-    readonly property var surfaceScreen: ({
+    readonly property var win: live ? QsWindow.window : null
+    readonly property var surfaceScreen: (live && fullscreenSurface) ? ({
         name: "",
         width: root.Window.width,
         height: root.Window.height,
         devicePixelRatio: root.Window.window?.devicePixelRatio ?? 1
-    })
-    readonly property var scr: win?.screen ?? (fullscreenSurface && root.Window.window ? surfaceScreen : null)
-    readonly property bool floating: !fullscreenSurface && !!win && win.anchors === undefined && win.anchor === undefined
-    readonly property bool popup: !fullscreenSurface && !!win && win.anchor !== undefined
+    }) : null
+    readonly property var scr: !live ? null : (win?.screen ?? (fullscreenSurface && root.Window.window ? surfaceScreen : null))
+    readonly property bool floating: live && !fullscreenSurface && !!win && win.anchors === undefined && win.anchor === undefined
+    readonly property bool popup: live && !fullscreenSurface && !!win && win.anchor !== undefined
 
-    readonly property var floatPos: GlassFloating.positions[win?.title ?? ""] ?? null
-    readonly property var floatMonitor: scr ? HyprlandData.monitors.find(m => m.name === scr.name) : null
+    readonly property var floatPos: (live && floating) ? (GlassFloating.positions[win?.title ?? ""] ?? null) : null
+    readonly property var floatMonitor: (live && floating && scr) ? HyprlandData.monitors.find(m => m.name === scr.name) : null
     readonly property real floatX: floatPos ? floatPos.x - (floatMonitor?.x ?? 0) : 0
     readonly property real floatY: floatPos ? floatPos.y - (floatMonitor?.y ?? 0) : 0
     readonly property bool wantsFloatTracking: live && floating && !!win?.visible
@@ -178,6 +178,7 @@ Item {
     }
 
     readonly property string wallpaper: {
+        if (!live) return ""
         const lockWall = Config.options.background.lockWall ?? ""
         const path = GlobalStates.screenLocked && lockWall !== "" ? lockWall : Config.options.background.wallpaperPath
         return /\.(mp4|webm|mkv|avi|mov)$/.test(path) ? Config.options.background.thumbnailPath : path

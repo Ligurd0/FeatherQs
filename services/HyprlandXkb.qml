@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import qs
 import qs.modules.common
 import qs.services
 
@@ -17,18 +18,79 @@ Singleton {
     property var cachedLayoutCodes: ({})
     property string currentLayoutName: ""
     property string currentLayoutCode: ""
+    property int currentLayoutIndex: 0
+    property string mainKeyboardName: ""
     // For the service
     property var baseLayoutFilePath: "/usr/share/X11/xkb/rules/base.lst"
     property bool needsLayoutRefresh: false
+    property bool _syncingVirtual: false
 
     // Update the layout code according to the layout name (Hyprland gives the name not the code)
     onCurrentLayoutNameChanged: root.updateLayoutCode()
+    onCurrentLayoutCodeChanged: {
+        const idx = root.layoutCodes.indexOf(root.currentLayoutCode);
+        if (idx >= 0) {
+            root.currentLayoutIndex = idx;
+        }
+    }
     function updateLayoutCode() {
         if (WM.compositor !== "hyprland") return;
         if (cachedLayoutCodes.hasOwnProperty(currentLayoutName)) {
             root.currentLayoutCode = cachedLayoutCodes[currentLayoutName];
         } else {
             getLayoutProc.running = true;
+        }
+    }
+
+    function switchLayout(index) {
+        if (WM.compositor !== "hyprland") return;
+        const target = Math.max(0, Math.floor(index));
+        root._syncingVirtual = true;
+        Quickshell.execDetached(["hyprctl", "switchxkblayout", "all", String(target)]);
+        syncVirtualGuardTimer.restart();
+    }
+
+    function switchNextLayout() {
+        if (WM.compositor !== "hyprland") return;
+        const count = root.layoutCodes.length;
+        if (count > 1) {
+            const cur = root.layoutCodes.indexOf(root.currentLayoutCode);
+            const base = cur >= 0 ? cur : root.currentLayoutIndex;
+            const nextIdx = (base + 1) % count;
+            root.currentLayoutIndex = nextIdx;
+            root.switchLayout(nextIdx);
+        } else {
+            Quickshell.execDetached(["hyprctl", "switchxkblayout", "current", "next"]);
+        }
+    }
+
+    function syncVirtualKeyboards() {
+        if (WM.compositor !== "hyprland" || root.layoutCodes.length <= 1) return;
+        const idx = root.layoutCodes.indexOf(root.currentLayoutCode);
+        const targetIdx = idx >= 0 ? idx : root.currentLayoutIndex;
+        root._syncingVirtual = true;
+        Quickshell.execDetached(["hyprctl", "switchxkblayout", "ydotoold-virtual-device", String(targetIdx)]);
+        syncVirtualGuardTimer.restart();
+    }
+
+    Timer {
+        id: syncVirtualGuardTimer
+        interval: 250
+        repeat: false
+        onTriggered: root._syncingVirtual = false
+    }
+
+    Timer {
+        id: syncVirtualDebounceTimer
+        interval: 80
+        repeat: false
+        onTriggered: root.syncVirtualKeyboards()
+    }
+
+    Connections {
+        target: GlobalStates
+        function onOskOpenChanged() {
+            if (GlobalStates.oskOpen) root.syncVirtualKeyboards();
         }
     }
 
@@ -80,10 +142,18 @@ Singleton {
         stdout: StdioCollector {
             id: devicesCollector
             onStreamFinished: {
-                const parsedOutput = JSON.parse(devicesCollector.text);
-                const hyprlandKeyboard = parsedOutput["keyboards"].find(kb => kb.main === true);
-                root.layoutCodes = hyprlandKeyboard["layout"].split(",");
-                root.currentLayoutName = hyprlandKeyboard["active_keymap"];
+                try {
+                    const parsedOutput = JSON.parse(devicesCollector.text);
+                    const keyboards = parsedOutput["keyboards"] ?? [];
+                    const hyprlandKeyboard = keyboards.find(kb => kb.main === true) ?? keyboards[0];
+                    if (!hyprlandKeyboard) return;
+                    root.mainKeyboardName = hyprlandKeyboard["name"] ?? "";
+                    root.layoutCodes = (hyprlandKeyboard["layout"] ?? "").split(",").filter(Boolean);
+                    root.currentLayoutIndex = hyprlandKeyboard["active_layout_index"] ?? 0;
+                    root.currentLayoutName = hyprlandKeyboard["active_keymap"] ?? "";
+                } catch (e) {
+                    console.log("[HyprlandXkb] devices parse error:", e);
+                }
             }
         }
     }
@@ -102,9 +172,14 @@ Singleton {
                 if (root.layoutCodes.length <= 1) return;
 
                 const dataString = event.data;
-                root.currentLayoutName = dataString.substring(dataString.indexOf(",") + 1);
+                const commaIdx = dataString.indexOf(",");
+                if (commaIdx < 0) return;
+                const kbName = dataString.substring(0, commaIdx);
+                root.currentLayoutName = dataString.substring(commaIdx + 1);
 
-                Config.options.osk.layout = root.currentLayoutName.split(" (")[0];
+                if (GlobalStates.oskOpen && !root._syncingVirtual && kbName !== "ydotoold-virtual-device") {
+                    syncVirtualDebounceTimer.restart();
+                }
             } else if (event.name == "configreloaded") {
                 root.needsLayoutRefresh = true;
             }

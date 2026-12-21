@@ -14,9 +14,28 @@ Item {
     property int staggerMs: 45
     property int selectedIndex: 0
     property string target: "desktop"
-    DashboardSettingsCatalog {
-        id: catalog
-    }
+    readonly property var transitionsControl: ({
+        type: "select",
+        get: () => Config.options.background.wallpaperAnimation,
+        set: v => { Config.options.background.wallpaperAnimation = v; },
+        options: [
+            { displayName: Translation.tr("None"), icon: "block", value: "" },
+            { displayName: Translation.tr("Circle"), icon: "circle", value: "circleSelect" },
+            { displayName: Translation.tr("Circle Pit"), icon: "blur_circular", value: "circlePit" },
+            { displayName: Translation.tr("Magic"), icon: "auto_awesome", value: "magic" },
+            { displayName: Translation.tr("Doom"), icon: "whatshot", value: "Doom" },
+            { displayName: Translation.tr("Peel"), icon: "layers", value: "Peel" },
+            { displayName: Translation.tr("Fade"), icon: "gradient", value: "transition" },
+            { displayName: Translation.tr("Pixelate"), icon: "grain", value: "pixelate" },
+            { displayName: Translation.tr("Stripes"), icon: "texture_minus", value: "stripes" },
+            { displayName: Translation.tr("CRT"), icon: "tv", value: "crt" },
+            { displayName: Translation.tr("Dissolve"), icon: "blur_on", value: "dissolve" },
+            { displayName: Translation.tr("Glitch"), icon: "bug_report", value: "glitch" },
+            { displayName: Translation.tr("Ripple"), icon: "water", value: "ripple" },
+            { displayName: Translation.tr("Shatter"), icon: "broken_image", value: "shatter" },
+            { displayName: Translation.tr("Random"), icon: "shuffle", value: "random" }
+        ]
+    })
 
     function randomWallpaper() {
         if (paths.length === 0) return;
@@ -189,7 +208,7 @@ Item {
                     Layout.fillHeight: true
                     Layout.preferredHeight: 1
                     controlKey: "desktop:Transitions"
-                    override: catalog.controlFor("desktop:Transitions")
+                    override: root.transitionsControl
                     title: Translation.tr("Transition")
                     icon: "animation"
                     tileShape: MaterialShape.Shape.Puffy

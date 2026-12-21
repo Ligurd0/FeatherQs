@@ -17,29 +17,38 @@ Singleton {
     property bool sloppySearch: Config.options?.search.sloppy ?? false
     property real scoreThreshold: 0.2
     property list<string> entries: []
+    property var _preparedEntries: []
+    property var _preparedEntriesSource: null
+    property bool _pendingRefresh: false
 
-    readonly property var preparedEntries: entries.map(a => ({
-        name: Fuzzy.prepare(`${a.replace(/^\s*\S+\s+/, "")}`),
-        entry: a
-    }))
+    function _getPreparedEntries() {
+        if (root._preparedEntriesSource !== root.entries) {
+            root._preparedEntries = root.entries.map(a => ({
+                name: Fuzzy.prepare(`${a.replace(/^\s*\S+\s+/, "")}`),
+                entry: a
+            }))
+            root._preparedEntriesSource = root.entries
+        }
+        return root._preparedEntries
+    }
 
-    function fuzzyQuery(search: string): var {
+    function fuzzyQuery(search: string, limit = 0): var {
         if (search.trim() === "") {
-            return entries;
+            return limit > 0 ? entries.slice(0, limit) : entries;
         }
         if (root.sloppySearch) {
+            const searchLower = search.toLowerCase();
             const results = entries.slice(0, 100).map(str => ({
                 entry: str,
-                score: Levendist.computeTextMatchScore(str.toLowerCase(), search.toLowerCase())
+                score: Levendist.computeTextMatchScore(str.toLowerCase(), searchLower)
             })).filter(item => item.score > root.scoreThreshold)
                 .sort((a, b) => b.score - a.score)
-            return results.map(item => item.entry)
+            const sliced = limit > 0 ? results.slice(0, limit) : results;
+            return sliced.map(item => item.entry)
         }
 
-        return Fuzzy.go(search, preparedEntries, {
-            all: true,
-            key: "name"
-        }).map(r => {
+        const options = limit > 0 ? { limit: limit, key: "name" } : { all: true, key: "name" };
+        return Fuzzy.go(search, root._getPreparedEntries(), options).map(r => {
             return r.obj.entry
         });
     }
@@ -130,6 +139,15 @@ Singleton {
     }
 
     function refresh() {
+        delayedUpdateTimer.restart()
+    }
+
+    function _doRefresh() {
+        if (readProc.running) {
+            root._pendingRefresh = true
+            return
+        }
+        root._pendingRefresh = false
         readProc.buffer = []
         readProc.running = true
     }
@@ -214,10 +232,10 @@ Singleton {
 
     Timer {
         id: delayedUpdateTimer
-        interval: Config.options.hacks.arbitraryRaceConditionDelay
+        interval: Math.max(150, Config.options.hacks.arbitraryRaceConditionDelay ?? 0)
         repeat: false
         onTriggered: {
-            root.refresh()
+            root._doRefresh()
         }
     }
 
@@ -240,6 +258,9 @@ Singleton {
             } else {
                 root.entries = []
                 console.error("[Cliphist] Failed to refresh with code", exitCode, "and status", exitStatus)
+            }
+            if (root._pendingRefresh) {
+                delayedUpdateTimer.restart()
             }
         }
     }

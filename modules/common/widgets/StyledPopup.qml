@@ -14,11 +14,70 @@ LazyLoader {
     property Item hoverTarget
     default property Item contentItem
     property real popupBackgroundMargin: 0
-    readonly property bool shouldShow: root.hoverTarget && root.hoverTarget.containsMouse && Config.options.bar.tooltips.enable && !GlobalStates.barStyleEditorOpen
-        && (!Config.options.bar.tooltips.clickToShow || ((root.hoverTarget.pressedButtons ?? Qt.LeftButton) & Qt.LeftButton))
+    property bool touchToggleEnabled: true
+    property bool touchPinned: false
+    property Item _touchOverlay: null
+    readonly property bool shouldShow: root.hoverTarget && (root.hoverTarget.containsMouse || root.touchPinned)
+        && Config.options.bar.tooltips.enable && !GlobalStates.barStyleEditorOpen
+        && (root.touchPinned || !Config.options.bar.tooltips.clickToShow || ((root.hoverTarget.pressedButtons ?? Qt.LeftButton) & Qt.LeftButton))
     property bool closing: false
     active: root.shouldShow || root.closing
     onShouldShowChanged: if (!root.shouldShow && root.item) root.closing = true
+
+    function _syncTouchOverlay() {
+        if (root._touchOverlay) {
+            root._touchOverlay.destroy();
+            root._touchOverlay = null;
+        }
+        if (root.touchToggleEnabled && TabletMode.enabled && root.hoverTarget) {
+            root._touchOverlay = touchTapComp.createObject(root.hoverTarget);
+        }
+    }
+    onHoverTargetChanged: root._syncTouchOverlay()
+    onTouchToggleEnabledChanged: root._syncTouchOverlay()
+    Component.onCompleted: root._syncTouchOverlay()
+    Component.onDestruction: {
+        if (root._touchOverlay) {
+            root._touchOverlay.destroy();
+            root._touchOverlay = null;
+        }
+    }
+
+    Connections {
+        target: GlobalStates
+        function onDismissTouchPopups(exceptPopup) {
+            if (exceptPopup !== root) root.touchPinned = false;
+        }
+        function onScreenLockedChanged() {
+            if (GlobalStates.screenLocked) root.touchPinned = false;
+        }
+    }
+
+    Connections {
+        target: TabletMode
+        function onEnabledChanged() {
+            if (!TabletMode.enabled) root.touchPinned = false;
+            root._syncTouchOverlay();
+        }
+    }
+
+    readonly property Component _touchTapCompRef: Component {
+        id: touchTapComp
+        Item {
+            anchors.fill: parent
+            z: 50
+            TapHandler {
+                acceptedDevices: PointerDevice.TouchScreen
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: {
+                    TouchOsk.suppressBriefly(900);
+                    const next = !root.touchPinned;
+                    if (next) GlobalStates.dismissTouchPopups(root);
+                    root.touchPinned = next;
+                }
+            }
+        }
+    }
 
     readonly property bool barVertical: Config.options.bar.vertical
     readonly property string barEdge: {
@@ -185,7 +244,27 @@ LazyLoader {
             return Math.max(margin, Math.min(base, maxTop))
         }
 
-        Component.onCompleted: HyprlandData.updateLayers()
+        Component.onCompleted: {
+            if (root.morph) HyprlandData.updateLayers();
+            if (root.touchPinned) GlobalFocusGrab.addDismissable(popupWindow);
+        }
+        Component.onDestruction: GlobalFocusGrab.removeDismissable(popupWindow)
+
+        Connections {
+            target: root
+            function onTouchPinnedChanged() {
+                TouchOsk.suppressBriefly(900);
+                if (root.touchPinned) GlobalFocusGrab.addDismissable(popupWindow);
+                else GlobalFocusGrab.removeDismissable(popupWindow);
+            }
+        }
+
+        Connections {
+            target: GlobalFocusGrab
+            function onDismissed() {
+                root.touchPinned = false;
+            }
+        }
 
         Binding {
             target: root.group

@@ -1,12 +1,26 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
+import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
 TextField {
     id: filterField
+    property bool autoOsk: true
     ContextMenu.menu: StyledTextEditMenu { editor: filterField }
+
+    MouseArea {
+        anchors.fill: parent
+        z: 10
+        acceptedButtons: Qt.LeftButton
+        onPressed: mouse => {
+            mouse.accepted = false;
+            if (filterField.autoOsk && TouchOsk.wasRecentTouch(700)) {
+                TouchOsk.requestFromTouch();
+            }
+        }
+    }
 
     property alias colBackground: background.color
 

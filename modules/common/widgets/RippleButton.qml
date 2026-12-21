@@ -20,6 +20,7 @@ Button {
     property bool rippleEnabled: true
     property var downAction // When left clicking (down)
     property var releaseAction // When left clicking (release)
+    property var cancelAction // When pointer drag/touch cancels press
     property var altAction // When right clicking
     property var middleClickAction // When middle clicking
     property var altLongPressAction
@@ -105,6 +106,7 @@ Button {
         }
         onCanceled: (event) => {
             root.down = false
+            if (root.cancelAction) root.cancelAction();
             if (!root.rippleEnabled) return;
             rippleFadeAnim.restart();
         }
@@ -159,7 +161,11 @@ Button {
         border.width: root.border ? root.borderWidth : 0
         border.color: root.colBorder
         Behavior on color {
-            animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
+            ColorAnimation {
+                duration: Appearance?.animation.elementMoveFast.duration ?? 200
+                easing.type: Appearance?.animation.elementMoveFast.type ?? Easing.BezierSpline
+                easing.bezierCurve: Appearance?.animation.elementMoveFast.bezierCurve ?? [0.34, 0.80, 0.34, 1.00, 1, 1]
+            }
         }
 
         layer.enabled: ripple.opacity > 0
@@ -171,10 +177,13 @@ Button {
             }
         }
 
-        WindowGlass {
+        Loader {
             anchors.fill: parent
-            glassEnabled: root.glassActive
-            cardRadius: root.buttonEffectiveRadius
+            active: root.glassActive
+            sourceComponent: WindowGlass {
+                glassEnabled: true
+                cardRadius: root.buttonEffectiveRadius
+            }
         }
 
         Item {
@@ -182,21 +191,29 @@ Button {
             width: ripple.implicitWidth
             height: ripple.implicitHeight
             opacity: 0
-            visible: width > 0 && height > 0
+            visible: opacity > 0 && width > 0 && height > 0
 
             property real implicitWidth: 0
             property real implicitHeight: 0
 
             Behavior on opacity {
-                animation: Appearance?.animation.elementMoveFast.colorAnimation.createObject(this)
+                NumberAnimation {
+                    duration: Appearance?.animation.elementMoveFast.duration ?? 200
+                    easing.type: Appearance?.animation.elementMoveFast.type ?? Easing.BezierSpline
+                    easing.bezierCurve: Appearance?.animation.elementMoveFast.bezierCurve ?? [0.34, 0.80, 0.34, 1.00, 1, 1]
+                }
             }
 
-            RadialGradient {
+            Loader {
                 anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: root.rippleColor }
-                    GradientStop { position: 0.3; color: root.rippleColor }
-                    GradientStop { position: 0.5; color: Qt.rgba(root.rippleColor.r, root.rippleColor.g, root.rippleColor.b, 0) }
+                active: root.rippleEnabled && (root.down || ripple.opacity > 0)
+
+                sourceComponent: RadialGradient {
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: root.rippleColor }
+                        GradientStop { position: 0.3; color: root.rippleColor }
+                        GradientStop { position: 0.5; color: Qt.rgba(root.rippleColor.r, root.rippleColor.g, root.rippleColor.b, 0) }
+                    }
                 }
             }
 

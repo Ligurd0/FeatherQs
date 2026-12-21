@@ -87,9 +87,9 @@ RowLayout {
             id: searchWidthBehavior
             enabled: root.animateWidth
             NumberAnimation {
-                duration: 300
-                easing.type: Appearance.animation.elementMove.type
-                easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
+                duration: 240
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
             }
         }
 
@@ -101,14 +101,20 @@ RowLayout {
                 let firstItem = appResults.itemAtIndex(0);
                 if (firstItem && firstItem.clicked) {
                     firstItem.clicked();
+                    return;
                 }
+            }
+            if (LauncherSearch.results.length > 0) {
+                GlobalStates.overviewOpen = false;
+                LauncherSearch.results[0].execute();
             }
         }
 
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Tab) {
                 if (LauncherSearch.results.length === 0) return;
-                const tabbedText = LauncherSearch.results[0].name;
+                const first = LauncherSearch.results[0];
+                const tabbedText = first.isMath ? LauncherSearch.mathResult : first.name;
                 LauncherSearch.query = tabbedText;
                 searchInput.text = tabbedText;
                 event.accepted = true;

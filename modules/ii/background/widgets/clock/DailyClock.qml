@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Layouts
@@ -10,6 +11,15 @@ Item {
     id: root
 
     property color colText: Appearance.colors.colOnSurface
+    property color effectiveBackdropColor: Appearance.colors.colLayer0
+    property bool surfaceIsDark: ColorUtils.relativeLuminance(root.effectiveBackdropColor) < 0.24
+    readonly property color colAccent: ColorUtils.ensureContrast(
+        ColorUtils.colorWithHsl(Appearance.colors.colPrimary, 0.65, root.surfaceIsDark ? 0.80 : 0.24, 1.0),
+        root.effectiveBackdropColor,
+        4.5,
+        root.surfaceIsDark
+    )
+    readonly property color colSkeleton: ColorUtils.applyAlpha(root.colText, 0.26)
     readonly property string variant: Config.options.background.widgets.clock.daily.variant
     readonly property date now: DateTime.clock.date
     readonly property string greeting: {
@@ -124,7 +134,7 @@ Item {
             ColumnLayout {
                 Layout.maximumWidth: 320
                 spacing: 4
-                visible: root.weatherLine.length > 0
+                visible: Weather.loaded && root.weatherLine.length > 0
                 Txt {
                     text: Weather.data?.description ?? ""
                     font {
@@ -137,6 +147,22 @@ Item {
                     text: root.weatherLine
                     wrapMode: Text.WordWrap
                     font.pixelSize: Appearance.font.pixelSize.normal
+                }
+            }
+            ColumnLayout {
+                visible: !Weather.loaded
+                spacing: 6
+                TextPlaceholder {
+                    animated: Weather.loadingActive
+                    placeholderWidth: 120
+                    placeholderHeight: 18
+                    color: root.colSkeleton
+                }
+                TextPlaceholder {
+                    animated: Weather.loadingActive
+                    placeholderWidth: 260
+                    placeholderHeight: 14
+                    color: root.colSkeleton
                 }
             }
             RowLayout {
@@ -172,7 +198,9 @@ Item {
                 Layout.preferredWidth: 300
                 Layout.fillWidth: false
                 wrapMode: Text.WordWrap
-                text: Translation.tr("Today, it's %1 %2 of %3 with %4").arg(Qt.locale().toString(root.now, "dddd")).arg(Qt.locale().toString(root.now, "d")).arg(Qt.locale().toString(root.now, "MMMM")).arg(Weather.data?.description ?? "").toUpperCase()
+                text: (Weather.loaded && (Weather.data?.description ?? "") !== "")
+                    ? Translation.tr("Today, it's %1 %2 of %3 with %4").arg(Qt.locale().toString(root.now, "dddd")).arg(Qt.locale().toString(root.now, "d")).arg(Qt.locale().toString(root.now, "MMMM")).arg(Weather.data.description).toUpperCase()
+                    : Translation.tr("Today, it's %1 %2 of %3").arg(Qt.locale().toString(root.now, "dddd")).arg(Qt.locale().toString(root.now, "d")).arg(Qt.locale().toString(root.now, "MMMM")).toUpperCase()
                 font {
                     pixelSize: 26
                     weight: 700
@@ -236,7 +264,7 @@ Item {
             }
             Txt {
                 text: Qt.locale().toString(root.now, "dddd") + "."
-                color: Appearance.colors.colPrimary
+                color: root.colAccent
                 font {
                     pixelSize: 84
                     italic: true
@@ -259,10 +287,17 @@ Item {
             Txt {
                 Layout.preferredWidth: 300
                 Layout.fillWidth: false
-                visible: root.weatherLine.length > 0
+                visible: Weather.loaded && root.weatherLine.length > 0
                 wrapMode: Text.WordWrap
                 text: root.weatherLine
                 font.pixelSize: Appearance.font.pixelSize.normal
+            }
+            TextPlaceholder {
+                visible: !Weather.loaded
+                animated: Weather.loadingActive
+                placeholderWidth: 260
+                placeholderHeight: 14
+                color: root.colSkeleton
             }
         }
     }
@@ -308,9 +343,18 @@ Item {
                     }
                 }
                 StyledText {
+                    id: boldWeatherText
+                    visible: Weather.loaded
                     text: (Weather.data?.temp ?? "") + " " + (Weather.data?.description ?? "")
                     color: Appearance.colors.colOnPrimary
                     opacity: 0.8
+                }
+                TextPlaceholder {
+                    target: boldWeatherText
+                    visible: !Weather.loaded
+                    animated: Weather.loadingActive
+                    placeholderWidth: 150
+                    color: ColorUtils.applyAlpha(Appearance.colors.colOnPrimary, 0.28)
                 }
                 RowLayout {
                     spacing: 12

@@ -14,10 +14,11 @@ Item {
     property bool contentColorOverridden: false
     property bool borderless: Config.options.bar.borderless
     property bool vertical: Config.options.bar.vertical
+    property bool compact: false
     property bool isMaterial: Config.options.bar.cornerStyle === 3 || Config.options.bar.cornerStyle === 4
 
     implicitWidth: isMaterial && !root.vertical ? flow.implicitWidth : root.vertical ? Appearance.sizes.verticalBarWidth - 14 : flow.implicitWidth + 4
-    implicitHeight: isMaterial && root.vertical ? flow.implicitHeight: isMaterial ? 32 : root.vertical ? flow.implicitHeight + 4 : Appearance.sizes.barHeight
+    implicitHeight: isMaterial && root.vertical ? flow.implicitHeight : isMaterial ? Math.max(32, Appearance.sizes.barHeight - 8) : (root.vertical ? flow.implicitHeight + 4 : Appearance.sizes.barHeight)
 
     Flow {
         id: flow
@@ -34,6 +35,7 @@ Item {
         Component {
             id: screenSnipM3
             UtilButton {
+                compact: root.compact
                 iconText: "screenshot_region"
                 onClicked: Quickshell.execDetached(["qs", "-p", Quickshell.shellPath(""), "ipc", "call", "region", "screenshot"])
             }
@@ -60,6 +62,7 @@ Item {
         Component {
             id: colorPickerM3
             UtilButton {
+                compact: root.compact
                 iconText: "colorize"
                 onClicked: Quickshell.execDetached(["hyprpicker", "-a"])
             }
@@ -153,6 +156,7 @@ Item {
         Component {
             id: screenRecordM3
             UtilButton {
+                compact: root.compact
                 iconText: Persistent.states.record.enable ? "stop_circle" : "screen_record"
                 forceHovered: Persistent.states.record.enable
                 onClicked: Quickshell.execDetached([Directories.recordScriptPath])
@@ -167,6 +171,7 @@ Item {
         Component {
             id: keyboardM3
             UtilButton {
+                compact: root.compact
                 iconText: "keyboard"
                 onClicked: GlobalStates.oskOpen = !GlobalStates.oskOpen
             }
@@ -192,6 +197,7 @@ Item {
         Component {
             id: wallpaperM3
             UtilButton {
+                compact: root.compact
                 iconText: "imagesmode"
                 onClicked: GlobalStates.wallpaperSelectorOpen = !GlobalStates.wallpaperSelectorOpen
             }
@@ -217,6 +223,7 @@ Item {
         Component {
             id: micM3
             UtilButton {
+                compact: root.compact
                 iconText: Pipewire.defaultAudioSource?.audio?.muted ? "mic_off" : "mic"
                 onClicked: Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_SOURCE@", "toggle"])
             }
@@ -243,6 +250,7 @@ Item {
         Component {
             id: darkModeM3
             UtilButton {
+                compact: root.compact
                 iconText: Appearance.m3colors.darkmode ? "light_mode" : "dark_mode"
                 onClicked: (e) => {
                     if (Appearance.m3colors.darkmode)
@@ -279,6 +287,7 @@ Item {
         Component {
             id: perfM3
             UtilButton {
+                compact: root.compact
                 iconText: switch(PowerProfiles.profile) {
                     case PowerProfile.PowerSaver: return "energy_savings_leaf"
                     case PowerProfile.Balanced: return "airwave"

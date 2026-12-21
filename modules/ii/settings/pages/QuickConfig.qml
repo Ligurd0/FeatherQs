@@ -69,6 +69,7 @@ ContentPage {
                 anchors.fill: parent
                 sourceItem: glass.backdrop
                 sourceRect: Qt.rect(glass.x, glass.y, glass.width, glass.height)
+                live: glass.visible
                 visible: false
             }
             FastBlur {
@@ -140,6 +141,7 @@ ContentPage {
                 id: popupBlurSource
                 anchors.fill: parent
                 sourceItem: glassPopup.backdrop
+                live: glassPopup.visible
                 visible: false
             }
             FastBlur {
@@ -175,8 +177,8 @@ ContentPage {
         readonly property bool hoveredAnywhere: buttonHoverHandler.hovered || popupHoverHandler.hovered
 
         onPopupVisibleChanged: {
-            if (popupVisible)
-                popupGlass.syncBackdropRect();
+            if (popupVisible && popupGlassLoader.item)
+                popupGlassLoader.item.syncBackdropRect();
         }
 
         onHoveredAnywhereChanged: {
@@ -224,7 +226,7 @@ ContentPage {
             x: (barScreenPopupButton.width - width) / 2 + barScreenPopupButton.popupXOffset
             y: -height - 8
             width: 248
-            height: popupColumn.implicitHeight + 12
+            height: (popupGlassLoader.item?.implicitContentHeight ?? 0) + 12
             opacity: barScreenPopupButton.popupVisible ? 1 : 0
             visible: opacity > 0.01
             enabled: barScreenPopupButton.popupVisible
@@ -248,111 +250,119 @@ ContentPage {
                 id: popupHoverHandler
             }
 
-            GlassPopup {
-                id: popupGlass
+            Loader {
+                id: popupGlassLoader
                 anchors.fill: parent
-                backdrop: barScreenPopupButton.backdrop
+                active: barScreenPopupButton.popupVisible || sectionPopup.visible || item !== null
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Appearance.rounding.normal
-                    color: "transparent"
-                }
+                sourceComponent: GlassPopup {
+                    id: popupGlass
+                    backdrop: barScreenPopupButton.backdrop
+                    readonly property real implicitContentHeight: popupColumn.implicitHeight
 
-                ColumnLayout {
-                    id: popupColumn
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 2
+                    Component.onCompleted: Qt.callLater(syncBackdropRect)
 
-                    StyledText {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 8
-                        Layout.topMargin: 2
-                        Layout.bottomMargin: 2
-                        text: barScreenPopupButton.popupTitle
-                        font.pixelSize: Appearance.font.pixelSize.smaller
-                        color: ColorUtils.transparentize(Appearance.colors.colOnLayer1, 0.45)
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Appearance.rounding.normal
+                        color: "transparent"
                     }
 
-                    Flickable {
-                        id: optionsFlick
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(optionsColumn.implicitHeight, barScreenPopupButton.maxVisibleRows * 30 + (barScreenPopupButton.maxVisibleRows - 1) * 2)
-                        contentWidth: width
-                        contentHeight: optionsColumn.implicitHeight
-                        clip: true
-                        interactive: contentHeight > height
-                        boundsBehavior: Flickable.StopAtBounds
+                    ColumnLayout {
+                        id: popupColumn
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        spacing: 2
 
-                        TouchpadScrollArea { flickable: optionsFlick }
+                        StyledText {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.topMargin: 2
+                            Layout.bottomMargin: 2
+                            text: barScreenPopupButton.popupTitle
+                            font.pixelSize: Appearance.font.pixelSize.smaller
+                            color: ColorUtils.transparentize(Appearance.colors.colOnLayer1, 0.45)
+                        }
 
-                        ScrollBar.vertical: StyledScrollBar {}
+                        Flickable {
+                            id: optionsFlick
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(optionsColumn.implicitHeight, barScreenPopupButton.maxVisibleRows * 30 + (barScreenPopupButton.maxVisibleRows - 1) * 2)
+                            contentWidth: width
+                            contentHeight: optionsColumn.implicitHeight
+                            clip: true
+                            interactive: contentHeight > height
+                            boundsBehavior: Flickable.StopAtBounds
 
-                        ColumnLayout {
-                            id: optionsColumn
-                            width: optionsFlick.width
-                            spacing: 2
+                            TouchpadScrollArea { flickable: optionsFlick }
 
-                        Repeater {
-                            model: barScreenPopupButton.options
+                            ScrollBar.vertical: StyledScrollBar {}
 
-                            delegate: Rectangle {
-                                id: popupOptionRow
-                                required property var modelData
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 30
-                                radius: Appearance.rounding.normal
+                            ColumnLayout {
+                                id: optionsColumn
+                                width: optionsFlick.width
+                                spacing: 2
 
-                                property bool isSelected: barScreenPopupButton.isCurrentValue(modelData.value)
-                                readonly property bool rowHovered: optionMouseArea.containsMouse
+                                Repeater {
+                                    model: barScreenPopupButton.options
 
-                                color: isSelected ? Appearance.colors.colPrimary
-                                    : rowHovered ? ColorUtils.transparentize(Appearance.colors.colOnLayer1, 0.9)
-                                    : "transparent"
-
-                                MouseArea {
-                                    id: optionMouseArea
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        barScreenPopupButton.pickValue(popupOptionRow.modelData.value);
-                                        if (barScreenPopupButton.popupHost !== null)
-                                            barScreenPopupButton.popupHost.openPopup = "";
-                                    }
-                                }
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 10
-                                    anchors.rightMargin: 10
-                                    spacing: 8
-
-                                    MaterialSymbol {
-                                        text: popupOptionRow.modelData.icon
-                                        iconSize: Appearance.font.pixelSize.larger
-                                        color: popupOptionRow.isSelected ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
-                                    }
-
-                                    StyledText {
+                                    delegate: Rectangle {
+                                        id: popupOptionRow
+                                        required property var modelData
                                         Layout.fillWidth: true
-                                        text: popupOptionRow.modelData.displayName
-                                        font.pixelSize: Appearance.font.pixelSize.small
-                                        font.weight: Font.Medium
-                                        elide: Text.ElideRight
-                                        color: popupOptionRow.isSelected ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
-                                    }
+                                        Layout.preferredHeight: 30
+                                        radius: Appearance.rounding.normal
 
-                                    MaterialSymbol {
-                                        visible: popupOptionRow.isSelected
-                                        text: "check"
-                                        iconSize: Appearance.font.pixelSize.larger
-                                        color: Appearance.colors.colOnPrimary
+                                        property bool isSelected: barScreenPopupButton.isCurrentValue(modelData.value)
+                                        readonly property bool rowHovered: optionMouseArea.containsMouse
+
+                                        color: isSelected ? Appearance.colors.colPrimary
+                                            : rowHovered ? ColorUtils.transparentize(Appearance.colors.colOnLayer1, 0.9)
+                                            : "transparent"
+
+                                        MouseArea {
+                                            id: optionMouseArea
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                barScreenPopupButton.pickValue(popupOptionRow.modelData.value);
+                                                if (barScreenPopupButton.popupHost !== null)
+                                                    barScreenPopupButton.popupHost.openPopup = "";
+                                            }
+                                        }
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 10
+                                            spacing: 8
+
+                                            MaterialSymbol {
+                                                text: popupOptionRow.modelData.icon
+                                                iconSize: Appearance.font.pixelSize.larger
+                                                color: popupOptionRow.isSelected ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
+                                            }
+
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: popupOptionRow.modelData.displayName
+                                                font.pixelSize: Appearance.font.pixelSize.small
+                                                font.weight: Font.Medium
+                                                elide: Text.ElideRight
+                                                color: popupOptionRow.isSelected ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
+                                            }
+
+                                            MaterialSymbol {
+                                                visible: popupOptionRow.isSelected
+                                                text: "check"
+                                                iconSize: Appearance.font.pixelSize.larger
+                                                color: Appearance.colors.colOnPrimary
+                                            }
+                                        }
                                     }
                                 }
                             }
-                        }
                         }
                     }
                 }
@@ -383,13 +393,15 @@ ContentPage {
 
                 StyledImage {
                     id: wallpaperImg
+                    readonly property bool isVideoWallpaper: /\.(mp4|webm|mkv|avi|mov)$/i.test(Config.options.background.wallpaperPath)
                     anchors.fill: parent
-                    sourceSize.height: 1080
+                    sourceSize.width: 960
+                    sourceSize.height: 600
                     fillMode: Image.PreserveAspectCrop
-                    source: /\.(mp4|webm|mkv|avi|mov)$/i.test(Config.options.background.wallpaperPath)
+                    source: isVideoWallpaper
                         ? Config.options.background.thumbnailPath
                         : Config.options.background.wallpaperPath
-                    cache: false
+                    cache: !isVideoWallpaper
                     layer.enabled: true
                     layer.effect: OpacityMask {
                         maskSource: Rectangle {

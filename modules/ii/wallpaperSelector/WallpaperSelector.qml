@@ -59,8 +59,8 @@ Scope {
                 item: content
             }
 
-            implicitHeight: Appearance.sizes.wallpaperSelectorHeight
-            implicitWidth: Appearance.sizes.wallpaperSelectorWidth
+            implicitHeight: Math.min(Appearance.sizes.wallpaperSelectorHeight, Math.max(360, (panelWindow.screen?.height ?? 690) - Appearance.sizes.barHeight - 40))
+            implicitWidth: Math.min(Appearance.sizes.wallpaperSelectorWidth, Math.max(360, (panelWindow.screen?.width ?? 1200) - 24))
 
             Component.onCompleted: {
                 GlobalFocusGrab.addDismissable(panelWindow);

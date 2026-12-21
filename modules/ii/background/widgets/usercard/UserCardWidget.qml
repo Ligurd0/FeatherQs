@@ -15,6 +15,7 @@ AbstractBackgroundWidget {
     id: root
     configEntryName: "userCard"
     hoverEnabled: true
+    needsColText: root.sizeMode === "2x2"
 
     readonly property real snapWidth1: 132
     readonly property real snapWidth2: 276
@@ -100,6 +101,9 @@ AbstractBackgroundWidget {
 
     // Uptime split into days / hours / minutes for the 2x3 stats row
     property int uptimeSeconds: 0
+    property bool uptimeLoaded: false
+    readonly property bool userInfoLoaded: (Config.options.profile.displayName !== "" || SystemInfo.usernameLoaded)
+        && (root.username.length > 10 || SystemInfo.hostnameLoaded)
     readonly property int uptimeDays: Math.floor(root.uptimeSeconds / 86400)
     readonly property int uptimeHours: Math.floor((root.uptimeSeconds % 86400) / 3600)
     readonly property int uptimeMinutes: Math.floor((root.uptimeSeconds % 3600) / 60)
@@ -111,6 +115,7 @@ AbstractBackgroundWidget {
             onStreamFinished: {
                 const secs = parseFloat(text.trim().split(" ")[0])
                 if (!isNaN(secs)) root.uptimeSeconds = Math.floor(secs)
+                root.uptimeLoaded = true
             }
         }
     }
@@ -170,6 +175,7 @@ AbstractBackgroundWidget {
         Component {
             id: oneByTwoContent
             WidgetCard {
+                id: oneByTwoCard
                 anchors.fill: parent
                 widget: root
                 shadowed: false
@@ -193,20 +199,28 @@ AbstractBackgroundWidget {
                         Item { Layout.fillHeight: true }
 
                         StyledText {
+                            id: hiText
+                            visible: Config.options.profile.displayName !== "" || SystemInfo.usernameLoaded
                             Layout.fillWidth: true
                             text: "Hi, " + root.username + "!"
                             font.pixelSize: Appearance.font.pixelSize.normal
                             font.weight: Font.Bold
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: oneByTwoCard.colText
                             elide: Text.ElideRight
+                        }
+                        TextPlaceholder {
+                            target: hiText
+                            visible: Config.options.profile.displayName === "" && !SystemInfo.usernameLoaded
+                            placeholderWidth: 96
+                            color: oneByTwoCard.colSkeleton
                         }
 
                         StyledText {
                             Layout.fillWidth: true
                             text: root.greetingText
                             font.pixelSize: Appearance.font.pixelSize.small
-                            color: Appearance.colors.colOnPrimaryContainer
-                            opacity: 0.8
+                            color: oneByTwoCard.colText
+                            opacity: 0.85
                             elide: Text.ElideRight
                         }
 
@@ -214,8 +228,7 @@ AbstractBackgroundWidget {
                             Layout.fillWidth: true
                             text: root.todayString
                             font.pixelSize: Appearance.font.pixelSize.smaller
-                            color: Appearance.colors.colOnPrimaryContainer
-                            opacity: 0.6
+                            color: oneByTwoCard.colTextMuted
                             elide: Text.ElideRight
                         }
                     }
@@ -230,6 +243,23 @@ AbstractBackgroundWidget {
                 id: outerRect
                 implicitWidth: root.snapWidth3
                 implicitHeight: root.snapHeight3
+
+                readonly property color outerBackdrop: {
+                    let bg = root.effectiveBackdropColor
+                    if (Config.options.background.widgets.blurWidgets) {
+                        bg = ColorUtils.compositeOver(Appearance.colors.colLayer1, bg, 0.55)
+                    }
+                    return ColorUtils.compositeOver(Appearance.colors.colScrim, bg, 0.1)
+                }
+                readonly property bool outerIsDark: ColorUtils.relativeLuminance(outerRect.outerBackdrop) < 0.24
+                readonly property color outerTextColor: ColorUtils.ensureContrast(
+                    ColorUtils.colorWithHsl(Appearance.colors.colPrimary, 0.22, outerRect.outerIsDark ? 0.93 : 0.11, 1.0),
+                    outerRect.outerBackdrop,
+                    5.5,
+                    outerRect.outerIsDark
+                )
+                readonly property color outerMutedColor: ColorUtils.applyAlpha(outerRect.outerTextColor, 0.72)
+                readonly property color outerSkeletonColor: ColorUtils.applyAlpha(outerRect.outerTextColor, outerRect.outerIsDark ? 0.26 : 0.20)
 
                 Item {
                     id: bgImage
@@ -353,18 +383,28 @@ AbstractBackgroundWidget {
                                 Layout.alignment: Qt.AlignTop
                                 Layout.topMargin: 2
                                 iconSize: Appearance.font.pixelSize.normal
-                                text: root.currentQuip.icon
+                                text: Weather.loaded ? root.currentQuip.icon : "thermostat"
                                 color: Appearance.colors.colOnPrimaryContainer
                                 opacity: 0.85
                             }
 
                             StyledText {
+                                id: quipText
+                                visible: Weather.loaded
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
                                 font.pixelSize: Appearance.font.pixelSize.small
                                 color: Appearance.colors.colOnPrimaryContainer
                                 opacity: 0.85
                                 text: root.currentQuip.text
+                            }
+
+                            TextPlaceholder {
+                                target: quipText
+                                visible: !Weather.loaded
+                                animated: Weather.loadingActive
+                                Layout.fillWidth: true
+                                color: ColorUtils.applyAlpha(Appearance.colors.colOnPrimaryContainer, 0.25)
                             }
                         } 
 
@@ -463,20 +503,35 @@ AbstractBackgroundWidget {
                     width: outerRect.width - x - root.blurMargin
 
                     StyledText {
+                        id: userDisplayText
+                        visible: root.userInfoLoaded
                         Layout.fillWidth: true
                         text: root.userDisplay
                         font.pixelSize: Appearance.font.pixelSize.small
                         font.weight: Font.DemiBold
-                        color: Appearance.colors.colOnLayer1
+                        color: outerRect.outerTextColor
                         elide: Text.ElideRight
                     }
+                    TextPlaceholder {
+                        target: userDisplayText
+                        visible: !root.userInfoLoaded
+                        placeholderWidth: 108
+                        color: outerRect.outerSkeletonColor
+                    }
                     StyledText {
+                        id: uptimeText
+                        visible: DateTime.uptimeLoaded
                         Layout.fillWidth: true
                         text: "Up • " + DateTime.uptime
                         font.pixelSize: Appearance.font.pixelSize.smaller
-                        color: Appearance.colors.colOnLayer1
-                        opacity: 0.6
+                        color: outerRect.outerMutedColor
                         elide: Text.ElideRight
+                    }
+                    TextPlaceholder {
+                        target: uptimeText
+                        visible: !DateTime.uptimeLoaded
+                        placeholderWidth: 74
+                        color: outerRect.outerSkeletonColor
                     }
                 }
             }
@@ -583,14 +638,24 @@ AbstractBackgroundWidget {
                         spacing: 3
 
                         StyledText {
+                            id: userDisplay2x3
+                            visible: root.userInfoLoaded
                             Layout.fillWidth: true
                             Layout.topMargin: -6
                             Layout.leftMargin: 4
                             text: root.userDisplay
                             font.pixelSize: Appearance.font.pixelSize.normal
                             font.weight: Font.Bold
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: cardBg.colText
                             elide: Text.ElideRight
+                        }
+                        TextPlaceholder {
+                            target: userDisplay2x3
+                            visible: !root.userInfoLoaded
+                            Layout.topMargin: -6
+                            Layout.leftMargin: 4
+                            placeholderWidth: 120
+                            color: cardBg.colSkeleton
                         }
 
                         RowLayout {
@@ -600,68 +665,92 @@ AbstractBackgroundWidget {
                             ColumnLayout {
                                 spacing: 0
                                 StyledText {
+                                    id: daysText
+                                    visible: root.uptimeLoaded
                                     Layout.alignment: Qt.AlignHCenter
                                     text: root.uptimeDays
                                     font.pixelSize: Appearance.font.pixelSize.normal
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnPrimaryContainer
+                                    color: cardBg.colText
+                                }
+                                TextPlaceholder {
+                                    target: daysText
+                                    visible: !root.uptimeLoaded
+                                    Layout.alignment: Qt.AlignHCenter
+                                    placeholderWidth: 22
+                                    color: cardBg.colSkeleton
                                 }
                                 StyledText {
                                     Layout.alignment: Qt.AlignHCenter
                                     text: "days"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: cardBg.colTextMuted
                                 }
                             }
 
                             Rectangle {
                                 Layout.preferredWidth: 1
                                 Layout.preferredHeight: 28
-                                color: Appearance.colors.colOnPrimaryContainer
-                                opacity: 0.15
+                                color: cardBg.colText
+                                opacity: 0.18
                             }
 
                             ColumnLayout {
                                 spacing: 0
                                 StyledText {
+                                    id: hoursText
+                                    visible: root.uptimeLoaded
                                     Layout.alignment: Qt.AlignHCenter
                                     text: root.uptimeHours
                                     font.pixelSize: Appearance.font.pixelSize.normal
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnPrimaryContainer
+                                    color: cardBg.colText
+                                }
+                                TextPlaceholder {
+                                    target: hoursText
+                                    visible: !root.uptimeLoaded
+                                    Layout.alignment: Qt.AlignHCenter
+                                    placeholderWidth: 22
+                                    color: cardBg.colSkeleton
                                 }
                                 StyledText {
                                     Layout.alignment: Qt.AlignHCenter
                                     text: "hours"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: cardBg.colTextMuted
                                 }
                             }
 
                             Rectangle {
                                 Layout.preferredWidth: 1
                                 Layout.preferredHeight: 28
-                                color: Appearance.colors.colOnPrimaryContainer
-                                opacity: 0.15
+                                color: cardBg.colText
+                                opacity: 0.18
                             }
 
                             ColumnLayout {
                                 spacing: 0
                                 StyledText {
+                                    id: minText
+                                    visible: root.uptimeLoaded
                                     Layout.alignment: Qt.AlignHCenter
                                     text: root.uptimeMinutes
                                     font.pixelSize: Appearance.font.pixelSize.normal
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnPrimaryContainer
+                                    color: cardBg.colText
+                                }
+                                TextPlaceholder {
+                                    target: minText
+                                    visible: !root.uptimeLoaded
+                                    Layout.alignment: Qt.AlignHCenter
+                                    placeholderWidth: 22
+                                    color: cardBg.colSkeleton
                                 }
                                 StyledText {
                                     Layout.alignment: Qt.AlignHCenter
                                     text: "min"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: cardBg.colTextMuted
                                 }
                             }
 
@@ -671,7 +760,7 @@ AbstractBackgroundWidget {
                                 Layout.fillWidth: true
                                 implicitHeight: 36
                                 radius: Appearance.rounding.full
-                                color: Appearance.colors.colOnPrimaryContainer
+                                color: cardBg.colText
 
                                 RowLayout {
                                     anchors.centerIn: parent
@@ -679,12 +768,16 @@ AbstractBackgroundWidget {
                                     MaterialSymbol {
                                         iconSize: Appearance.font.pixelSize.normal
                                         text: "lock"
-                                        color: Appearance.colors.colPrimaryContainer
+                                        color: cardBg.isTranslucent
+                                            ? ColorUtils.colorWithHsl(Appearance.colors.colPrimary, 0.2, cardBg.surfaceIsDark ? 0.12 : 0.95, 1.0)
+                                            : Appearance.colors.colPrimaryContainer
                                     }
                                     StyledText {
                                         font.pixelSize: Appearance.font.pixelSize.small
                                         font.weight: Font.DemiBold
-                                        color: Appearance.colors.colPrimaryContainer
+                                        color: cardBg.isTranslucent
+                                            ? ColorUtils.colorWithHsl(Appearance.colors.colPrimary, 0.2, cardBg.surfaceIsDark ? 0.12 : 0.95, 1.0)
+                                            : Appearance.colors.colPrimaryContainer
                                         text: GlobalStates.screenLocked ? "Locked" : "Lock"
                                     }
                                 }
@@ -701,13 +794,13 @@ AbstractBackgroundWidget {
                                 radius: 18
                                 color: "transparent"
                                 border.width: 1
-                                border.color: Appearance.colors.colOnPrimaryContainer
+                                border.color: cardBg.colOutline
 
                                 MaterialSymbol {
                                     anchors.centerIn: parent
                                     iconSize: Appearance.font.pixelSize.normal
                                     text: "power_settings_new"
-                                    color: Appearance.colors.colOnPrimaryContainer
+                                    color: cardBg.colText
                                 }
                                 MouseArea {
                                     anchors.fill: parent

@@ -7,13 +7,15 @@ Item {
     property color contentColor: Appearance.colors.colOnLayer0
     property bool contentColorOverridden: false
     property bool vertical: Config.options.bar.vertical
+    property bool compact: false
     property real btnSize: 40
     property real btnSpacing: 2
     property bool isMaterial: Config.options.bar.cornerStyle === 3 || Config.options.bar.cornerStyle === 4
     property string style: Config.options.bar.divider.style // "rect" - "dot" - "space"
     property int dividerSpacing: Config.options.bar.divider.spacing
 
-    width:  vertical ? btnSize : (root.style === "space" ? root.dividerSpacing : root.style === "dot" ? dotText.implicitWidth + 10 : (1 + btnSpacing * 3))
+    visible: root.vertical || !root.compact
+    width:  vertical ? btnSize : (root.compact ? 0 : (root.style === "space" ? root.dividerSpacing : root.style === "dot" ? dotText.implicitWidth + 10 : (1 + btnSpacing * 3)))
     height: vertical ? (root.style === "space" ? root.dividerSpacing : root.style === "dot" ? dotText.implicitHeight - 4 : (1 + btnSpacing * 3)) : btnSize
 
     Rectangle {

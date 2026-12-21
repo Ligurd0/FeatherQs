@@ -69,6 +69,7 @@ Item {
                 coolingDown = true
                 debounceTimer.restart()
 
+                root.hoveredIndex = -1
                 if (event.angleDelta.y < 0 || event.angleDelta.x > 0)
                     listView.incrementCurrentIndex()
                 else

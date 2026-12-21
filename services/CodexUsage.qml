@@ -13,15 +13,28 @@ Singleton {
     property real weeklyPercentage: 0
     property int weeklyResetsAt: 0
 
+    readonly property bool widgetOnBar: {
+        const layouts = Config.options?.bar?.layouts;
+        const di = Config.options?.bar?.dynamicIsland;
+        const lists = [
+            layouts?.leftLayout ?? [],
+            layouts?.middleLayout ?? [],
+            layouts?.rightLayout ?? [],
+            di?.leftWidgets ?? [],
+            di?.rightWidgets ?? []
+        ];
+        return lists.some(list => list.includes("aiUsage"));
+    }
+
     function refresh() {
-        if (Config.options.bar.aiUsage.codexEnabled && !usageProc.running)
+        if (Config.options.bar.aiUsage.codexEnabled && root.widgetOnBar && !usageProc.running)
             usageProc.running = true;
     }
 
     Timer {
         interval: Config.options.bar.aiUsage.updateInterval * 1000
         repeat: true
-        running: Config.ready && Config.options.bar.aiUsage.codexEnabled
+        running: Config.ready && Config.options.bar.aiUsage.codexEnabled && root.widgetOnBar
         triggeredOnStart: true
         onTriggered: root.refresh()
     }

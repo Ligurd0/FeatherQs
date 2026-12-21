@@ -26,7 +26,7 @@ AbstractBackgroundWidget {
         return Appearance.colors[propName] ?? root.colText;
     }
     property bool wallpaperSafetyTriggered: false
-    needsColText: clockStyle === "digital" || clockStyle === "daily"
+    needsColText: true
     x: forceCenter ? ((root.screenWidth - root.width) / 2) : targetX
     y: forceCenter ? ((root.screenHeight - root.height) / 2) : targetY
     visibleWhenLocked: true
@@ -61,6 +61,7 @@ AbstractBackgroundWidget {
                 wallpaperItem: root.wallpaperItem
                 originX: root.x
                 originY: root.y
+                effectiveBackdropColor: root.effectiveBackdropColor
             }
         }
 
@@ -82,6 +83,8 @@ AbstractBackgroundWidget {
             fade: false
             sourceComponent: DailyClock {
                 colText: root.resolvedClockColor
+                effectiveBackdropColor: root.effectiveBackdropColor
+                surfaceIsDark: root.dominantColorIsDark
             }
         }
 

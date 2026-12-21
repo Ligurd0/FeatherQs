@@ -73,7 +73,7 @@ AbstractBackgroundWidget {
                         Layout.leftMargin: 8
                         font.pixelSize: Appearance.font.pixelSize.huge
                         font.weight: Font.Medium
-                        color: Appearance.colors.colOnPrimaryContainer
+                        color: contentRect.colText
                         text: "Notes"
                     }
                     Item { Layout.fillWidth: true }
@@ -87,7 +87,26 @@ AbstractBackgroundWidget {
                     }
                 }
 
+                ColumnLayout {
+                    visible: !Notes.loaded
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 6
+
+                    Repeater {
+                        model: 3
+                        delegate: TextPlaceholder {
+                            Layout.fillWidth: true
+                            placeholderHeight: 55
+                            radius: Appearance.rounding.normal
+                            color: contentRect.colSkeleton
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+
                 StyledListView {
+                    visible: Notes.loaded
                     id: notesListView
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -178,7 +197,7 @@ AbstractBackgroundWidget {
                             anchors.centerIn: parent
                             iconSize: Appearance.font.pixelSize.normal
                             text: "arrow_back"
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: contentRect.colText
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -201,7 +220,7 @@ AbstractBackgroundWidget {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: Appearance.rounding.normal
-                    color: Appearance.colors.colSurfaceContainerLow
+                    color: contentRect.colSubSurface
 
                     TextArea {
                         id: editTextArea
@@ -211,7 +230,8 @@ AbstractBackgroundWidget {
                         text: root.editingText
                         wrapMode: TextArea.Wrap
                         placeholderText: "Type your note..."
-                        color: Appearance.colors.colOnLayer0
+                        placeholderTextColor: contentRect.colOnSubSurfaceMuted
+                        color: contentRect.colOnSubSurface
                         background: null
                         onTextChanged: root.editingText = text
                     }

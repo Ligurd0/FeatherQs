@@ -554,9 +554,25 @@ Singleton {
                     property bool alwaysShowCpuTemp: false
                     property bool alwaysShowDisk: false
                     property bool alwaysShowRam: true
+                    property bool alwaysShowNetwork: false
+                    property list<string> popupCards: ["ram", "swap", "cpu", "disk"]
                     property int memoryWarningThreshold: 95
                     property int swapWarningThreshold: 85
                     property int cpuWarningThreshold: 90
+                }
+                property JsonObject clock: JsonObject {
+                    property string style: "default" // "default", "digital", "pill", "pixel"
+                    property bool showWeekday: true
+                    property bool showSeconds: false
+                    property bool animateChange: false
+                    property string color: ""
+                    property JsonObject font: JsonObject {
+                        property string family: ""
+                        property real weight: 450
+                        property real size: 15
+                        property real width: 100
+                        property real roundness: 0
+                    }
                 }
 
                 property JsonObject aiUsage: JsonObject {
@@ -791,6 +807,10 @@ Singleton {
             property JsonObject osk: JsonObject {
                 property string layout: "qwerty_full"
                 property bool pinnedOnStartup: false
+                property bool autoShowOnTouch: true
+                property real scale: 1.0
+                property bool showFnRow: true
+                property bool edgeGestures: true
             }
 
             property JsonObject overlay: JsonObject {

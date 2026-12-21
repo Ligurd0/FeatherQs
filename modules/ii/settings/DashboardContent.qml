@@ -265,10 +265,12 @@ Item {
     Image {
         id: dashboardArtSource
         anchors.fill: parent
-        source: mediaState.displayedArtFilePath
+        source: (root.currentPage === root.mediaPage || root.pendingPage === root.mediaPage || dashboardArt.visible)
+            ? mediaState.displayedArtFilePath
+            : ""
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
-        cache: false
+        cache: true
         sourceSize: Qt.size(800, 800)
         visible: false
     }
@@ -518,6 +520,7 @@ Item {
                         sourceSize.width: avatarImage.width * 2
                         sourceSize.height: avatarImage.height * 2
                         fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
                         layer.enabled: true
                         layer.effect: OpacityMask {
                             maskSource: Rectangle {
@@ -663,6 +666,7 @@ Item {
             id: presetsLoader
             Layout.fillWidth: true
             Layout.fillHeight: true
+            asynchronous: true
             visible: active
             active: root.currentPage === root.presetsPage
 
@@ -676,6 +680,7 @@ Item {
             id: wallpapersLoader
             Layout.fillWidth: true
             Layout.fillHeight: true
+            asynchronous: true
             visible: active
             active: root.currentPage === root.wallpapersPage
 
@@ -689,6 +694,7 @@ Item {
             id: settingsLoader
             Layout.fillWidth: true
             Layout.fillHeight: true
+            asynchronous: true
             visible: active
             active: root.currentPage === root.settingsPage
 
@@ -702,6 +708,7 @@ Item {
             id: homeLoader
             Layout.fillWidth: true
             Layout.fillHeight: true
+            asynchronous: true
             visible: active
             active: root.currentPage === root.homePage
 
@@ -714,6 +721,7 @@ Item {
         Loader {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            asynchronous: true
             visible: active
             active: root.currentPage === root.mediaPage
 

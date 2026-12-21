@@ -14,6 +14,7 @@ Singleton {
     id: root
     property var filePath: Directories.desktopNotesPath ?? (Directories.config + "/notes.json")
     property var list: []
+    property bool loaded: false
 
     function addNote(content, attachments) {
         const item = {
@@ -70,6 +71,7 @@ Singleton {
                 notesFileView.setText(JSON.stringify(root.list))
             }
             console.log("[Notes] File loaded")
+            root.loaded = true
         }
         onLoadFailed: (error) => {
             if (error == FileViewError.FileNotFound) {
@@ -79,6 +81,7 @@ Singleton {
             } else {
                 console.log("[Notes] Error loading file: " + error)
             }
+            root.loaded = true
         }
     }
 }

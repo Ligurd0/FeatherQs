@@ -111,6 +111,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             pinnedBottom: true
         }
     }
@@ -122,6 +124,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -133,6 +137,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -144,6 +150,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -155,6 +163,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -166,6 +176,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -178,6 +190,7 @@ Item {
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
             wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -189,6 +202,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -200,6 +215,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -211,6 +228,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -222,6 +241,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -233,6 +254,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -244,6 +267,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -255,6 +280,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -266,6 +293,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }
@@ -277,6 +306,8 @@ Item {
             scaledScreenWidth: root.screen.width
             scaledScreenHeight: root.screen.height
             wallpaperScale: 1
+            wallpaperSafetyTriggered: root.wallpaperSafetyTriggered
+            screenName: root.screen.name
             wallpaperItem: root.wallpaperItem
         }
     }

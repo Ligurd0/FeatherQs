@@ -22,6 +22,8 @@ Singleton {
     property bool shouldBeOn
     property bool firstEvaluation: true
     property bool temperatureActive: false
+    property bool _daemonReady: false
+    property bool _stateFetched: false
 
     property int fromHour: Number(from.split(":")[0])
     property int fromMinute: Number(from.split(":")[1])
@@ -40,6 +42,13 @@ Singleton {
         root.manualActive = undefined;
         root.firstEvaluation = true;
         reEvaluate();
+    }
+    Connections {
+        target: Config
+        function onReadyChanged() {
+            if (!Config.ready) return;
+            root.reEvaluate();
+        }
     }
 
     function inBetween(t, from, to) {
@@ -61,10 +70,10 @@ Singleton {
         }
         root.shouldBeOn = inBetween(t, from, to);
 
-        if (firstEvaluation) {
-            firstEvaluation = false;
+        if (!Config.ready || !root._daemonReady || !root._stateFetched) {
             return;
         }
+        firstEvaluation = false;
         root.ensureState();
     }
 
@@ -75,6 +84,8 @@ Singleton {
 
     function ensureState() {
         if (!root.automatic || root.manualActive !== undefined)
+            return;
+        if (root.shouldBeOn === root.temperatureActive)
             return;
         if (root.shouldBeOn) {
             root.enableTemperature();
@@ -90,19 +101,23 @@ Singleton {
 
     function load() {
         if (root.isNiri) {
+            root._daemonReady = true;
+            root._stateFetched = true;
             root.disableTemperature();
             return;
         }
-        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset || hyprsunset & disown; sleep 0.3; hyprctl hyprsunset identity`]);
-        root.temperatureActive = false;
+        if (!startupProc.running) startupProc.running = true;
     }
 
     function enableTemperature() {
         if (root.isNiri) {
             root.startNiriSunset(root.colorTemperature);
         } else {
-            root.startHyprsunset();
-            Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset temperature ${root.colorTemperature}`]);
+            Quickshell.execDetached([
+                "sh", "-c",
+                'if ! pidof hyprsunset >/dev/null; then nohup hyprsunset >/dev/null 2>&1 & sleep 0.25; fi; exec hyprctl hyprsunset temperature "$1"',
+                "_", `${root.colorTemperature}`
+            ]);
         }
         root.temperatureActive = true;
     }
@@ -123,8 +138,16 @@ Singleton {
         if (root.isNiri) {
             return;
         }
-        root.startHyprsunset();
-        Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset gamma ${root.gamma}`]);
+        Quickshell.execDetached([
+            "sh", "-c",
+            'if ! pidof hyprsunset >/dev/null; then nohup hyprsunset >/dev/null 2>&1 & sleep 0.25; fi; exec hyprctl hyprsunset gamma "$1"',
+            "_", `${root.gamma}`
+        ]);
+    }
+
+    function syncGammaSilent(newGamma) {
+        if (newGamma === undefined || newGamma === null || isNaN(newGamma)) return;
+        root.gamma = Math.max(root.gammaLowerLimit, Math.min(100, Math.round(newGamma)));
     }
 
     function startNiriSunset(temp) {
@@ -147,17 +170,37 @@ Singleton {
     }
 
     Process {
+        id: startupProc
+        running: false
+        command: ["bash", "-c", "if ! pidof hyprsunset >/dev/null; then nohup hyprsunset >/dev/null 2>&1 & fi; for i in $(seq 1 20); do hyprctl hyprsunset gamma >/dev/null 2>&1 && break; sleep 0.05; done"]
+        onExited: {
+            root._daemonReady = true;
+            fetchProc.running = true;
+        }
+    }
+
+    Process {
         id: fetchProc
         running: false
-        command: ["bash", "-c", "hyprctl hyprsunset temperature"]
+        // identity mode keeps the old temperature value, so check it first
+        command: ["bash", "-c", "id=$(hyprctl hyprsunset identity get 2>/dev/null); [ \"$id\" = true ] && temp=6500 || temp=$(hyprctl hyprsunset temperature 2>/dev/null); gamma=$(hyprctl hyprsunset gamma 2>/dev/null); printf '%s\\n%s\\n' \"$temp\" \"$gamma\""]
         stdout: StdioCollector {
             id: stateCollector
             onStreamFinished: {
-                const output = stateCollector.text.trim();
-                if (output.length == 0 || output.startsWith("Couldn't"))
+                const lines = stateCollector.text.trim().split(/\r?\n/);
+                const tempOut = (lines[0] ?? "").trim();
+                const gammaOut = (lines[1] ?? "").trim();
+                if (tempOut.length === 0 || tempOut.startsWith("Couldn't"))
                     root.temperatureActive = false;
                 else
-                    root.temperatureActive = (output != "6500");
+                    root.temperatureActive = (tempOut != "6500");
+                const parsedGamma = parseFloat(gammaOut);
+                if (!isNaN(parsedGamma) && parsedGamma > 0)
+                    root.syncGammaSilent(parsedGamma);
+                root._stateFetched = true;
+                if (Config.ready) {
+                    root.reEvaluate();
+                }
             }
         }
     }

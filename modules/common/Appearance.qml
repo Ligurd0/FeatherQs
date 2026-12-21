@@ -24,6 +24,7 @@ Singleton {
         depth: 0 // 2^0 = 1 color
         rescaleSize: 10
     }
+    readonly property color wallpaperAverageColor: wallColorQuant.colors[0] ?? colors.colLayer0
     property real wallpaperVibrancy: (wallColorQuant.colors[0]?.hslSaturation + wallColorQuant.colors[0]?.hslLightness) / 2
     property real autoBackgroundTransparency: { // y = 0.5768x^2 - 0.759x + 0.2896
         let x = wallpaperVibrancy
@@ -440,7 +441,8 @@ Singleton {
     
 
     sizes: QtObject {
-        property real baseBarHeight: 40
+        readonly property bool isPrimaryPortrait: (Quickshell.screens[0]?.height ?? 0) > (Quickshell.screens[0]?.width ?? 0)
+        property real baseBarHeight: isPrimaryPortrait ? 46 : 40
         property real barHeight: Config.options.bar.cornerStyle === 1 ? 
             (baseBarHeight + root.sizes.hyprlandGapsOut * 2) : (Config.options.bar.cornerStyle === 4 || Config.options.bar.cornerStyle === 5 || Config.options.bar.cornerStyle === 6) ? baseBarHeight + 4 : baseBarHeight
         property real barCenterSideModuleWidth: Config.options?.bar.verbose ? 360 : 140

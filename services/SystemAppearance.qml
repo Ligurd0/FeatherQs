@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs
 import qs.modules.common
 import qs.modules.common.functions
 
@@ -116,11 +117,29 @@ Singleton {
         return options
     }
 
+    property bool _listsLoaded: false
+
+    function ensureListsLoaded() {
+        if (root._listsLoaded) return
+        root._listsLoaded = true
+        iconsProc.running = true
+        cursorsProc.running = true
+        fontsProc.running = true
+    }
+
     function refresh() {
+        root._listsLoaded = true
         iconsProc.running = true
         cursorsProc.running = true
         fontsProc.running = true
         currentProc.running = true
+    }
+
+    Connections {
+        target: GlobalStates
+        function onSettingsOpenChanged() {
+            if (GlobalStates.settingsOpen) root.ensureListsLoaded()
+        }
     }
 
     function run(args) {
@@ -298,7 +317,7 @@ Singleton {
     }
 
     Component.onCompleted: {
-        root.refresh()
+        currentProc.running = true
         root.applyIconScheme()
     }
 }

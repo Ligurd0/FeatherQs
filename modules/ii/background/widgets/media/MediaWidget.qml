@@ -84,6 +84,9 @@ AbstractBackgroundWidget {
 
     property bool downloaded: false
     property bool showLyrics: false
+    readonly property bool metadataLoading: root.currentPlayer !== null
+        && !(root.currentPlayer.trackTitle || root.currentPlayer.trackArtist)
+    readonly property bool artLoading: coverArtDownloader.running
 
     property string displayedArtFilePath: {
         if (!root.artUrl || root.artUrl.length === 0) return ""
@@ -183,13 +186,20 @@ AbstractBackgroundWidget {
                     visible: root.displayedArtFilePath !== ""
                 }
 
+                TextPlaceholder {
+                    anchors.fill: parent
+                    radius: card.radius
+                    color: card.colSkeleton
+                    visible: root.artLoading && root.displayedArtFilePath === ""
+                }
+
                 MaterialSymbol {
                     anchors.centerIn: parent
                     fill: 1
                     text: "music_note"
                     iconSize: root.cardHeight / 3
-                    color: Appearance.colors.colOnSecondaryContainer
-                    visible: root.displayedArtFilePath === ""
+                    color: card.colTextMuted
+                    visible: root.displayedArtFilePath === "" && !root.artLoading
                 }
 
                 Rectangle {
@@ -275,7 +285,7 @@ AbstractBackgroundWidget {
                     id: artBlock
                     Layout.fillHeight: true
                     Layout.preferredWidth: root.cardHeight
-                    color: Appearance.colors.colSurfaceContainerLow
+                    color: card.colSubSurface
                     topLeftRadius: card.radius
                     bottomLeftRadius: card.radius
                     topRightRadius: 0
@@ -304,13 +314,20 @@ AbstractBackgroundWidget {
                         visible: root.displayedArtFilePath !== ""
                     }
 
+                    TextPlaceholder {
+                        anchors.fill: parent
+                        radius: 0
+                        color: card.colSkeleton
+                        visible: root.artLoading && root.displayedArtFilePath === ""
+                    }
+
                     MaterialSymbol {
                         anchors.centerIn: parent
                         fill: 1
                         text: "music_note"
                         iconSize: root.cardHeight / 3
-                        color: Appearance.colors.colOnSecondaryContainer
-                        visible: root.displayedArtFilePath === ""
+                        color: card.colOnSubSurfaceMuted
+                        visible: root.displayedArtFilePath === "" && !root.artLoading
                     }
                 }
 
@@ -328,20 +345,35 @@ AbstractBackgroundWidget {
                         spacing: 2
 
                         StyledText {
+                            id: artist1x2
+                            visible: !root.metadataLoading
                             Layout.fillWidth: true
                             text: root.currentPlayer?.trackArtist ?? "Play"
                             font.pixelSize: Appearance.font.pixelSize.small
                             font.weight: Font.DemiBold
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: card.colText
                             elide: Text.ElideRight
                         }
+                        TextPlaceholder {
+                            target: artist1x2
+                            visible: root.metadataLoading
+                            Layout.fillWidth: true
+                            color: card.colSkeleton
+                        }
                         StyledText {
+                            id: title1x2
+                            visible: !root.metadataLoading
                             Layout.fillWidth: true
                             text: root.currentPlayer?.trackTitle ?? Translation.tr("Something")
                             font.pixelSize: Appearance.font.pixelSize.smaller
-                            color: Appearance.colors.colOnPrimaryContainer
-                            opacity: 0.6
+                            color: card.colTextMuted
                             elide: Text.ElideRight
+                        }
+                        TextPlaceholder {
+                            target: title1x2
+                            visible: root.metadataLoading
+                            placeholderWidth: 80
+                            color: card.colSkeleton
                         }
                     }
 
@@ -357,8 +389,8 @@ AbstractBackgroundWidget {
                             implicitHeight: 28
                             buttonRadius: Appearance.rounding?.full ?? 999
                             colBackground: "transparent"
-                            colBackgroundHover: Appearance.colors.colPrimaryContainerHover
-                            colRipple: Appearance.colors.colPrimaryContainerActive
+                            colBackgroundHover: card.colSubSurface
+                            colRipple: card.colSubSurface
                             downAction: () => root.currentPlayer?.previous()
 
                             MaterialSymbol {
@@ -366,14 +398,14 @@ AbstractBackgroundWidget {
                                 text: "skip_previous"
                                 iconSize: root.buttonIconSize - 2
                                 fill: 1
-                                color: Appearance.colors.colOnPrimaryContainer
+                                color: card.colText
                             }
                         }
 
                         MaterialShapeWrappedMaterialSymbol {
                             shape: MaterialShape.Shape.Cookie12Sided
-                            color: Appearance.colors.colPrimary
-                            colSymbol: Appearance.colors.colOnPrimary
+                            color: card.colBadgeBg
+                            colSymbol: card.colBadgeFg
                             text: root.currentPlayer?.isPlaying ? "pause" : "play_arrow"
                             iconSize: root.buttonIconSize + 4
                             fill: 1
@@ -390,8 +422,8 @@ AbstractBackgroundWidget {
                             implicitHeight: 28
                             buttonRadius: Appearance.rounding?.full ?? 999
                             colBackground: "transparent"
-                            colBackgroundHover: Appearance.colors.colPrimaryContainerHover
-                            colRipple: Appearance.colors.colPrimaryContainerActive
+                            colBackgroundHover: card.colSubSurface
+                            colRipple: card.colSubSurface
                             downAction: () => root.currentPlayer?.next()
 
                             MaterialSymbol {
@@ -399,7 +431,7 @@ AbstractBackgroundWidget {
                                 text: "skip_next"
                                 iconSize: root.buttonIconSize - 2
                                 fill: 1
-                                color: Appearance.colors.colOnPrimaryContainer
+                                color: card.colText
                             }
                         }
                     }
@@ -419,7 +451,7 @@ AbstractBackgroundWidget {
                     id: bigArt
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    color: Appearance.colors.colSurfaceContainerLow
+                    color: card.colSubSurface
                     topLeftRadius: card.radius
                     topRightRadius: card.radius
                     bottomLeftRadius: 0
@@ -448,13 +480,20 @@ AbstractBackgroundWidget {
                         visible: root.displayedArtFilePath !== ""
                     }
 
+                    TextPlaceholder {
+                        anchors.fill: parent
+                        radius: 0
+                        color: card.colSkeleton
+                        visible: root.artLoading && root.displayedArtFilePath === ""
+                    }
+
                     MaterialSymbol {
                         anchors.centerIn: parent
                         fill: 1
                         text: "music_note"
                         iconSize: root.cardHeight / 2.5
-                        color: Appearance.colors.colOnSecondaryContainer
-                        visible: root.displayedArtFilePath === ""
+                        color: card.colOnSubSurfaceMuted
+                        visible: root.displayedArtFilePath === "" && !root.artLoading
                     }
                 }
 
@@ -467,20 +506,35 @@ AbstractBackgroundWidget {
                     spacing: 2
 
                     StyledText {
+                        id: artist2x2
+                        visible: !root.metadataLoading
                         Layout.fillWidth: true
                         text: root.currentPlayer?.trackArtist ?? "Play"
                         font.pixelSize: Appearance.font.pixelSize.normal
                         font.weight: Font.DemiBold
-                        color: Appearance.colors.colOnPrimaryContainer
+                        color: card.colText
                         elide: Text.ElideRight
                     }
+                    TextPlaceholder {
+                        target: artist2x2
+                        visible: root.metadataLoading
+                        placeholderWidth: 150
+                        color: card.colSkeleton
+                    }
                     StyledText {
+                        id: title2x2
+                        visible: !root.metadataLoading
                         Layout.fillWidth: true
                         text: root.currentPlayer?.trackTitle ?? Translation.tr("Something")
                         font.pixelSize: Appearance.font.pixelSize.small
-                        color: Appearance.colors.colOnPrimaryContainer
-                        opacity: 0.65
+                        color: card.colTextMuted
                         elide: Text.ElideRight
+                    }
+                    TextPlaceholder {
+                        target: title2x2
+                        visible: root.metadataLoading
+                        placeholderWidth: 110
+                        color: card.colSkeleton
                     }
                 }
 
@@ -497,8 +551,8 @@ AbstractBackgroundWidget {
                         implicitHeight: 28
                         buttonRadius: Appearance.rounding?.full ?? 999
                         colBackground: "transparent"
-                        colBackgroundHover: Appearance.colors.colPrimaryContainerHover
-                        colRipple: Appearance.colors.colPrimaryContainerActive
+                        colBackgroundHover: card.colSubSurface
+                        colRipple: card.colSubSurface
                         downAction: () => root.currentPlayer?.previous()
 
                         MaterialSymbol {
@@ -506,14 +560,14 @@ AbstractBackgroundWidget {
                             text: "skip_previous"
                             iconSize: root.buttonIconSize - 2
                             fill: 1
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: card.colText
                         }
                     }
 
                     MaterialShapeWrappedMaterialSymbol {
                         shape: MaterialShape.Shape.Cookie12Sided
-                        color: Appearance.colors.colPrimary
-                        colSymbol: Appearance.colors.colOnPrimary
+                        color: card.colBadgeBg
+                        colSymbol: card.colBadgeFg
                         text: root.currentPlayer?.isPlaying ? "pause" : "play_arrow"
                         iconSize: root.buttonIconSize + 6
                         fill: 1
@@ -530,8 +584,8 @@ AbstractBackgroundWidget {
                         implicitHeight: 28
                         buttonRadius: Appearance.rounding?.full ?? 999
                         colBackground: "transparent"
-                        colBackgroundHover: Appearance.colors.colPrimaryContainerHover
-                        colRipple: Appearance.colors.colPrimaryContainerActive
+                        colBackgroundHover: card.colSubSurface
+                        colRipple: card.colSubSurface
                         downAction: () => root.currentPlayer?.next()
 
                         MaterialSymbol {
@@ -539,7 +593,7 @@ AbstractBackgroundWidget {
                             text: "skip_next"
                             iconSize: root.buttonIconSize - 2
                             fill: 1
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: card.colText
                         }
                     }
                 }
@@ -564,7 +618,7 @@ AbstractBackgroundWidget {
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         width: root.cardHeight
-                        color: Appearance.colors.colSurfaceContainerLow
+                        color: card.colSubSurface
                         topLeftRadius: card.radius
                         bottomLeftRadius: card.radius
                         topRightRadius: 0
@@ -593,13 +647,20 @@ AbstractBackgroundWidget {
                             visible: root.displayedArtFilePath !== ""
                         }
 
+                        TextPlaceholder {
+                            anchors.fill: parent
+                            radius: 0
+                            color: card.colSkeleton
+                            visible: root.artLoading && root.displayedArtFilePath === ""
+                        }
+
                         MaterialSymbol {
                             anchors.centerIn: parent
                             fill: 1
                             text: "music_note"
                             iconSize: root.cardHeight / 3
-                            color: Appearance.colors.colOnSecondaryContainer
-                            visible: root.displayedArtFilePath === ""
+                            color: card.colOnSubSurfaceMuted
+                            visible: root.displayedArtFilePath === "" && !root.artLoading
                         }
                     }
 
@@ -621,21 +682,36 @@ AbstractBackgroundWidget {
                             spacing: 2
 
                             StyledText {
+                                id: artist1x3
+                                visible: !root.metadataLoading
                                 Layout.fillWidth: true
                                 text: root.currentPlayer?.trackArtist ?? "Play"
                                 font.pixelSize: Appearance.font.pixelSize.normal
                                 font.weight: Font.DemiBold
-                                color: Appearance.colors.colOnPrimaryContainer
+                                color: card.colText
                                 elide: Text.ElideRight
+                            }
+                            TextPlaceholder {
+                                target: artist1x3
+                                visible: root.metadataLoading
+                                placeholderWidth: 160
+                                color: card.colSkeleton
                             }
 
                             StyledText {
+                                id: title1x3
+                                visible: !root.metadataLoading
                                 Layout.fillWidth: true
                                 text: root.currentPlayer?.trackTitle ?? Translation.tr("Something")
                                 font.pixelSize: Appearance.font.pixelSize.small
-                                color: Appearance.colors.colOnPrimaryContainer
-                                opacity: 0.65
+                                color: card.colTextMuted
                                 elide: Text.ElideRight
+                            }
+                            TextPlaceholder {
+                                target: title1x3
+                                visible: root.metadataLoading
+                                placeholderWidth: 112
+                                color: card.colSkeleton
                             }
                         }
 
@@ -646,7 +722,7 @@ AbstractBackgroundWidget {
                             implicitWidth: controlsRow.implicitWidth + 10
                             implicitHeight: root.buttonSize + 8
                             radius: Appearance.rounding?.full ?? 999
-                            color: ColorUtils.transparentize(Appearance.colors.colOnPrimaryContainer, 0.9)
+                            color: card.colSubSurface
 
                             RowLayout {
                                 id: controlsRow
@@ -658,10 +734,10 @@ AbstractBackgroundWidget {
                                     implicitHeight: root.buttonSize
                                     buttonRadius: Appearance.rounding?.full ?? 999
                                     colBackground: root.showLyrics
-                                        ? Appearance.colors.colPrimary
+                                        ? card.colBadgeBg
                                         : "transparent"
-                                    colBackgroundHover: Appearance.colors.colPrimaryContainerHover
-                                    colRipple: Appearance.colors.colPrimaryContainerActive
+                                    colBackgroundHover: card.colSubSurface
+                                    colRipple: card.colSubSurface
                                     downAction: () => { root.showLyrics = !root.showLyrics }
 
                                     MaterialSymbol {
@@ -670,15 +746,15 @@ AbstractBackgroundWidget {
                                         iconSize: root.buttonIconSize
                                         fill: root.showLyrics ? 1 : 0
                                         color: root.showLyrics
-                                            ? Appearance.colors.colOnPrimary
-                                            : Appearance.colors.colOnPrimaryContainer
+                                            ? card.colBadgeFg
+                                            : card.colOnSubSurface
                                     }
                                 }
 
                                 MaterialShapeWrappedMaterialSymbol {
                                     shape: MaterialShape.Shape.Cookie12Sided
-                                    color: Appearance.colors.colPrimary
-                                    colSymbol: Appearance.colors.colOnPrimary
+                                    color: card.colBadgeBg
+                                    colSymbol: card.colBadgeFg
                                     text: root.currentPlayer?.isPlaying ? "pause" : "play_arrow"
                                     iconSize: root.buttonIconSize + 12
                                     fill: 1
@@ -695,8 +771,8 @@ AbstractBackgroundWidget {
                                     implicitHeight: root.buttonSize
                                     buttonRadius: Appearance.rounding?.full ?? 999
                                     colBackground: "transparent"
-                                    colBackgroundHover: Appearance.colors.colPrimaryContainerHover
-                                    colRipple: Appearance.colors.colPrimaryContainerActive
+                                    colBackgroundHover: card.colSubSurface
+                                    colRipple: card.colSubSurface
                                     downAction: () => root.currentPlayer?.next()
                                     altAction: () => root.currentPlayer?.previous()
 
@@ -705,7 +781,7 @@ AbstractBackgroundWidget {
                                         text: "skip_next"
                                         iconSize: root.buttonIconSize
                                         fill: 1
-                                        color: Appearance.colors.colOnPrimaryContainer
+                                        color: card.colOnSubSurface
                                     }
                                 }
                             }
@@ -726,11 +802,11 @@ AbstractBackgroundWidget {
                         gradient: Gradient {
                             orientation: Gradient.Horizontal
                             GradientStop { position: 0.0; color: "transparent" }
-                            GradientStop { position: 0.2; color: Appearance.colors.colOnPrimaryContainer }
-                            GradientStop { position: 0.8; color: Appearance.colors.colOnPrimaryContainer }
+                            GradientStop { position: 0.2; color: card.colText }
+                            GradientStop { position: 0.8; color: card.colText }
                             GradientStop { position: 1.0; color: "transparent" }
                         }
-                        opacity: 0.15
+                        opacity: 0.18
                     }
                 }
 
@@ -744,11 +820,11 @@ AbstractBackgroundWidget {
                         anchors.leftMargin: 16
                         anchors.rightMargin: 16
                         textAlignment: Text.AlignHCenter
-                        textColor: Appearance.colors.colOnPrimaryContainer
-                        activeColor: Appearance.colors.colPrimary
-                        dimColor: Appearance.colors.colSubtext
-                        indicatorColor: Appearance.colors.colPrimary
-                        indicatorShapeColor: Appearance.colors.colOnPrimary
+                        textColor: card.colText
+                        activeColor: card.colAccent
+                        dimColor: card.colTextMuted
+                        indicatorColor: card.colBadgeBg
+                        indicatorShapeColor: card.colBadgeFg
                     }
                 }
             }
@@ -766,7 +842,7 @@ AbstractBackgroundWidget {
                     id: labelArea
                     Layout.fillWidth: true
                     Layout.preferredHeight: 82
-                    color: Appearance.colors.colSurfaceContainerLow
+                    color: card.colSubSurface
                     topLeftRadius: card.radius
                     topRightRadius: card.radius
                     bottomLeftRadius: 0
@@ -787,7 +863,7 @@ AbstractBackgroundWidget {
                             Layout.preferredWidth: 54
                             Layout.preferredHeight: 54
                             Layout.alignment: Qt.AlignVCenter
-                            color: Appearance.colors.colPrimaryContainer
+                            color: card.colSubSurface
                             radius: Appearance.rounding?.normal ?? 12
                             clip: true
                             layer.enabled: true
@@ -810,13 +886,20 @@ AbstractBackgroundWidget {
                                 visible: root.displayedArtFilePath !== ""
                             }
 
+                            TextPlaceholder {
+                                anchors.fill: parent
+                                radius: labelArt.radius
+                                color: card.colSkeleton
+                                visible: root.artLoading && root.displayedArtFilePath === ""
+                            }
+
                             MaterialSymbol {
                                 anchors.centerIn: parent
                                 fill: 1
                                 text: "music_note"
                                 iconSize: 22
-                                color: Appearance.colors.colOnPrimaryContainer
-                                visible: root.displayedArtFilePath === ""
+                                color: card.colOnSubSurfaceMuted
+                                visible: root.displayedArtFilePath === "" && !root.artLoading
                             }
                         }
 
@@ -826,21 +909,36 @@ AbstractBackgroundWidget {
                             spacing: 2
 
                             StyledText {
+                                id: title2x3
+                                visible: !root.metadataLoading
                                 Layout.fillWidth: true
                                 text: root.currentPlayer?.trackTitle ?? Translation.tr("Play")
                                 font.pixelSize: Appearance.font.pixelSize.small
                                 font.weight: Font.DemiBold
                                 font.italic: true
-                                color: Appearance.colors.colOnPrimaryContainer
+                                color: card.colOnSubSurface
                                 elide: Text.ElideRight
                             }
+                            TextPlaceholder {
+                                target: title2x3
+                                visible: root.metadataLoading
+                                placeholderWidth: 160
+                                color: card.colSkeleton
+                            }
                             StyledText {
+                                id: artist2x3
+                                visible: !root.metadataLoading
                                 Layout.fillWidth: true
                                 text: root.currentPlayer?.trackArtist ?? "Something"
                                 font.pixelSize: Appearance.font.pixelSize.smaller
-                                color: Appearance.colors.colOnPrimaryContainer
-                                opacity: 0.65
+                                color: card.colOnSubSurfaceMuted
                                 elide: Text.ElideRight
+                            }
+                            TextPlaceholder {
+                                target: artist2x3
+                                visible: root.metadataLoading
+                                placeholderWidth: 112
+                                color: card.colSkeleton
                             }
                         }
 
@@ -850,8 +948,8 @@ AbstractBackgroundWidget {
 
                             MaterialShapeWrappedMaterialSymbol {
                                 shape: MaterialShape.Shape.Cookie12Sided
-                                color: Appearance.colors.colPrimary
-                                colSymbol: Appearance.colors.colOnPrimary
+                                color: card.colBadgeBg
+                                colSymbol: card.colBadgeFg
                                 text: root.currentPlayer?.isPlaying ? "pause" : "play_arrow"
                                 iconSize: root.buttonIconSize + 10
                                 fill: 1
@@ -876,7 +974,7 @@ AbstractBackgroundWidget {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    color: ColorUtils.transparentize(Appearance.colors.colOnPrimaryContainer, 0.88)
+                    color: card.colSubSurface
                     topLeftRadius: 0
                     topRightRadius: 0
                     bottomLeftRadius: card.radius
@@ -887,11 +985,11 @@ AbstractBackgroundWidget {
                         anchors.fill: parent
                         anchors.margins: 10
                         textAlignment: Text.AlignHCenter
-                        textColor: Appearance.colors.colOnPrimaryContainer
-                        activeColor: Appearance.colors.colPrimary
-                        dimColor: Appearance.colors.colSubtext
-                        indicatorColor: Appearance.colors.colPrimary
-                        indicatorShapeColor: Appearance.colors.colOnPrimary
+                        textColor: card.colOnSubSurface
+                        activeColor: card.colSubSurfaceAccent
+                        dimColor: card.colOnSubSurfaceMuted
+                        indicatorColor: card.colBadgeBg
+                        indicatorShapeColor: card.colBadgeFg
                     }
                 }
             }

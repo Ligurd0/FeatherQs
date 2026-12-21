@@ -10,6 +10,16 @@ Singleton {
     id: root
 
     property var entriesByPage: ({})
+    property var _flatEntries: null
+    property bool _cacheDirty: true
+
+    onEntriesByPageChanged: root._cacheDirty = true
+
+    Connections {
+        target: Translation
+        function onTranslationsChanged() { root._cacheDirty = true; }
+        function onGeneratedTranslationsChanged() { root._cacheDirty = true; }
+    }
 
     readonly property var labelledTypes: [
         "ConfigSwitch", "ConfigSpinBox", "ConfigTextArea", "ConfigSelectionArray",
@@ -53,35 +63,70 @@ Singleton {
         root.entriesByPage = next;
     }
 
+    function _ensureIndex() {
+        if (!root._cacheDirty && root._flatEntries) return;
+        const pages = [];
+        const options = [];
+        for (const page of SettingsPages.pages) {
+            const pageNameLower = page.name.toLowerCase();
+            pages.push({
+                pageId: page.id,
+                pageName: page.name,
+                pageNameLower: pageNameLower,
+                icon: page.icon
+            });
+            for (const entry of (root.entriesByPage[page.id] ?? [])) {
+                const label = Translation.tr(entry.label);
+                const section = Translation.tr(entry.section);
+                const subsection = Translation.tr(entry.subsection ?? "");
+                options.push({
+                    pageId: page.id,
+                    pageName: page.name,
+                    icon: page.icon,
+                    kind: entry.kind,
+                    label: label,
+                    rawLabel: entry.label,
+                    labelLower: label.toLowerCase(),
+                    rawLabelLower: entry.label.toLowerCase(),
+                    section: section,
+                    rawSection: entry.section,
+                    subsection: subsection,
+                    rawSubsection: entry.subsection ?? "",
+                    haystack: (label + " " + entry.label + " " + section + " " + pageNameLower).toLowerCase()
+                });
+            }
+        }
+        root._flatEntries = { pages: pages, options: options };
+        root._cacheDirty = false;
+    }
+
     function search(query, limit) {
         const tokens = query.toLowerCase().trim().split(/\s+/).filter(t => t.length > 0);
         if (tokens.length === 0) return [];
 
+        root._ensureIndex();
+        const index = root._flatEntries;
         const results = [];
-        for (const page of SettingsPages.pages) {
-            const pageName = page.name.toLowerCase();
-            const pageScore = root.scoreText(pageName, tokens);
+        for (const page of index.pages) {
+            const pageScore = root.scoreText(page.pageNameLower, tokens);
             if (pageScore > 0) {
                 results.push({
-                    pageId: page.id, pageName: page.name, icon: page.icon,
-                    kind: "page", section: "", label: page.name, score: pageScore + 50
+                    pageId: page.pageId, pageName: page.pageName, icon: page.icon,
+                    kind: "page", section: "", label: page.pageName, score: pageScore + 50
                 });
             }
-            for (const entry of (root.entriesByPage[page.id] ?? [])) {
-                const label = Translation.tr(entry.label);
-                const section = Translation.tr(entry.section);
-                const haystack = (label + " " + entry.label + " " + section + " " + pageName).toLowerCase();
-                if (!tokens.every(t => haystack.includes(t))) continue;
-                const labelScore = Math.max(
-                    root.scoreText(label.toLowerCase(), tokens),
-                    root.scoreText(entry.label.toLowerCase(), tokens)
-                );
-                results.push({
-                    pageId: page.id, pageName: page.name, icon: page.icon,
-                    kind: entry.kind, section: section, label: label, rawLabel: entry.label, rawSection: entry.section, subsection: Translation.tr(entry.subsection ?? ""), rawSubsection: entry.subsection ?? "",
-                    score: labelScore + (entry.kind === "section" ? 10 : 0)
-                });
-            }
+        }
+        for (const entry of index.options) {
+            if (!tokens.every(t => entry.haystack.includes(t))) continue;
+            const labelScore = Math.max(
+                root.scoreText(entry.labelLower, tokens),
+                root.scoreText(entry.rawLabelLower, tokens)
+            );
+            results.push({
+                pageId: entry.pageId, pageName: entry.pageName, icon: entry.icon,
+                kind: entry.kind, section: entry.section, label: entry.label, rawLabel: entry.rawLabel, rawSection: entry.rawSection, subsection: entry.subsection, rawSubsection: entry.rawSubsection,
+                score: labelScore + (entry.kind === "section" ? 10 : 0)
+            });
         }
         results.sort((a, b) => b.score - a.score);
         return results.slice(0, limit);

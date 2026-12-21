@@ -14,24 +14,40 @@ Singleton {
     id: root
     property string emojiScriptPath: `${Directories.config}/hypr/hyprland/scripts/fuzzel-emoji.sh`
 	property string lineBeforeData: "### DATA ###"
+    property bool sloppySearch: Config.options?.search.sloppy ?? false
+    property real scoreThreshold: 0.2
     property list<var> list
-    readonly property var preparedEntries: list.map(a => ({
-        name: Fuzzy.prepare(`${a}`),
-        entry: a
-    }))
-    function fuzzyQuery(search: string): var {
+    property var _preparedEntries: []
+    property var _preparedSource: null
+
+    function _getPreparedEntries() {
+        if (root._preparedSource !== root.list) {
+            root._preparedEntries = root.list.map(a => ({
+                name: Fuzzy.prepare(`${a}`),
+                entry: a
+            }));
+            root._preparedSource = root.list;
+        }
+        return root._preparedEntries;
+    }
+
+    function fuzzyQuery(search: string, limit = 80): var {
+        const effectiveLimit = limit > 0 ? limit : 80;
+        if (!search || search.trim() === "") {
+            return limit > 0 ? root.list.slice(0, effectiveLimit) : root.list;
+        }
         if (root.sloppySearch) {
-            const results = entries.slice(0, 100).map(str => ({
+            const searchLower = search.toLowerCase();
+            const results = root.list.slice(0, 100).map(str => ({
                 entry: str,
-                score: Levendist.computeTextMatchScore(str.toLowerCase(), search.toLowerCase())
+                score: Levendist.computeTextMatchScore(str.toLowerCase(), searchLower)
             })).filter(item => item.score > root.scoreThreshold)
                 .sort((a, b) => b.score - a.score)
-            return results
-                .map(item => item.entry)
+            return results.slice(0, effectiveLimit).map(item => item.entry)
         }
 
-        return Fuzzy.go(search, preparedEntries, {
-            all: true,
+        return Fuzzy.go(search, root._getPreparedEntries(), {
+            limit: effectiveLimit,
             key: "name"
         }).map(r => {
             return r.obj.entry

@@ -17,6 +17,7 @@ Item {
     id: root
     required property var screen
     property var panelWindow
+    property bool captureLive: GlobalStates.overviewOpen
 
     property var monitorData: HyprlandData.monitors.find(m => m.name === Hyprland.focusedMonitor?.name)
 
@@ -427,6 +428,7 @@ Item {
                                 anchors.fill: parent
 
                                 toplevel: root.getToplevelForWindow(winContainer.win)
+                                captureLive: root.captureLive
                                 windowData: winContainer.win
                                 monitorData: winContainer.winMonData
                                 widgetMonitor: winContainer.winMonData

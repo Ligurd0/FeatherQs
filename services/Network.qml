@@ -120,13 +120,15 @@ Singleton {
         stderr: SplitParser {
             onRead: line => {
                 // print("err:", line)
-                if (line.includes("Secrets were required")) {
+                if (line.includes("Secrets were required") && root.wifiConnectTarget) {
                     root.wifiConnectTarget.askingPassword = true
                 }
             }
         }
         onExited: (exitCode, exitStatus) => {
-            root.wifiConnectTarget.askingPassword = (exitCode !== 0)
+            if (root.wifiConnectTarget) {
+                root.wifiConnectTarget.askingPassword = (exitCode !== 0)
+            }
             root.wifiConnectTarget = null
         }
     }
@@ -158,13 +160,57 @@ Singleton {
     }
 
     // Status update
+    property int _publicIpRetries: 0
+    property bool _hadConnectivity: false
+
+    Timer {
+        id: updateDebounceTimer
+        interval: 350
+        repeat: false
+        onTriggered: root._doUpdate()
+    }
+
     function update() {
-        updateConnectionType.startCheck();
-        wifiStatusProcess.running = true
-        updateNetworkName.running = true;
-        updateNetworkStrength.running = true;
-        updateNetworkDetails.running = true;
-        updatePublicIp.running = true;
+        updateDebounceTimer.restart();
+    }
+
+    function _doUpdate() {
+        if (!updateConnectionType.running) updateConnectionType.startCheck();
+        if (!wifiStatusProcess.running) wifiStatusProcess.running = true;
+        if (!updateNetworkName.running) updateNetworkName.running = true;
+        if (!updateNetworkStrength.running) updateNetworkStrength.running = true;
+        if (!updateNetworkDetails.running) updateNetworkDetails.running = true;
+        root.fetchPublicIp();
+    }
+
+    function fetchPublicIp() {
+        if (!root.wifi && !root.ethernet) {
+            root.publicIpAddress = "";
+            publicIpRetryTimer.stop();
+            return;
+        }
+        const xhr = new XMLHttpRequest();
+        xhr.timeout = 5000;
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            if (xhr.status === 200) {
+                const candidate = (xhr.responseText ?? "").trim();
+                if (/^[0-9a-fA-F:.]+$/.test(candidate)) {
+                    root.publicIpAddress = candidate;
+                    root._publicIpRetries = 0;
+                    publicIpRetryTimer.stop();
+                    return;
+                }
+            }
+            if (root._publicIpRetries < 3 && (root.wifi || root.ethernet)) {
+                const delays = [30000, 60000, 120000];
+                publicIpRetryTimer.interval = delays[root._publicIpRetries];
+                root._publicIpRetries++;
+                publicIpRetryTimer.restart();
+            }
+        };
+        xhr.open("GET", "https://api.ipify.org");
+        xhr.send();
     }
 
     Process {
@@ -223,6 +269,16 @@ Singleton {
             root.wifiStatus = wifiStatus;
             root.ethernet = hasEthernet;
             root.wifi = hasWifi;
+            const connected = hasEthernet || hasWifi;
+            if (connected !== root._hadConnectivity) {
+                root._hadConnectivity = connected;
+                root._publicIpRetries = 0;
+                if (connected) root.fetchPublicIp();
+                else {
+                    root.publicIpAddress = "";
+                    publicIpRetryTimer.stop();
+                }
+            }
         }
     }
 
@@ -283,28 +339,11 @@ Singleton {
         }
     }
 
-    Process {
-        id: updatePublicIp
-        running: true
-        command: ["curl", "-fsS", "--max-time", "5", "https://api.ipify.org"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const candidate = text.trim();
-                root.publicIpAddress = /^[0-9a-fA-F:.]+$/.test(candidate)
-                    ? candidate
-                    : "";
-            }
-        }
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0 || root.publicIpAddress === "")
-                publicIpRetryTimer.restart();
-        }
-    }
-
     Timer {
         id: publicIpRetryTimer
         interval: 30000
-        onTriggered: updatePublicIp.running = true
+        repeat: false
+        onTriggered: root.fetchPublicIp()
     }
 
     Process {

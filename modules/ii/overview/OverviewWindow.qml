@@ -73,6 +73,8 @@ Item { // Window
     property bool hovered: false
     property bool pressed: false
     property bool dragging: false
+    property bool captureActive: true
+    property bool captureLive: GlobalStates.overviewOpen
 
     property bool centerIcons: Config.options.overview.centerIcons
     property real iconGapRatio: 0.06
@@ -128,8 +130,8 @@ Item { // Window
 
         SmoothScreencopyView {
             anchors.fill: parent
-            captureSource: GlobalStates.overviewOpen ? root.toplevel : null
-            live: true
+            captureSource: root.captureActive ? root.toplevel : null
+            live: root.captureLive
         }
 
         // Color overlay for interactions

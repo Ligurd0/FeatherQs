@@ -18,6 +18,30 @@ Item {
     property real fontScale: 1.0
     property bool animateTransitions: false
     property real lineSpacing: 6
+    property bool _acquired: false
+
+    function restartLyrics() {
+        LyricsService.restartLyrics()
+    }
+
+    function _syncAcquisition() {
+        if (root.visible && !root._acquired) {
+            root._acquired = true
+            LyricsService.acquire()
+        } else if (!root.visible && root._acquired) {
+            root._acquired = false
+            LyricsService.release()
+        }
+    }
+
+    onVisibleChanged: root._syncAcquisition()
+    Component.onCompleted: root._syncAcquisition()
+    Component.onDestruction: {
+        if (root._acquired) {
+            root._acquired = false
+            LyricsService.release()
+        }
+    }
 
     implicitWidth: 200
     implicitHeight: 200

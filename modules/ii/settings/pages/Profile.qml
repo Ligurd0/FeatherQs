@@ -469,6 +469,185 @@ ContentPage {
         }
 
         ContentSection {
+            icon: "backup"
+            shape: MaterialShape.Shape.Cookie7Sided
+            title: Translation.tr("Full backup")
+
+            GroupedList {
+                RippleButton {
+                    Layout.fillWidth: true
+                    implicitHeight: createBackupRow.implicitHeight + 16
+                    buttonRadius: Appearance.rounding.small
+                    colBackground: "transparent"
+                    colBackgroundHover: Appearance.colors.colLayer1Hover
+                    colRipple: Appearance.colors.colLayer1Active
+                    horizontalPadding: 10
+                    enabled: !Backup.running
+                    onClicked: Backup.createBackup()
+
+                    contentItem: RowLayout {
+                        id: createBackupRow
+                        spacing: 12
+
+                        MaterialSymbol {
+                            text: Backup.running ? "hourglass_top" : "archive"
+                            iconSize: Appearance.font.pixelSize.huge
+                            color: Backup.running ? Appearance.colors.colSubtext : Appearance.colors.colPrimary
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: Backup.running ? Translation.tr("Creating backup…") : Translation.tr("Create full backup")
+                                color: Appearance.colors.colOnLayer1
+                                font.pixelSize: Appearance.font.pixelSize.normal
+                            }
+                            StyledText {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                text: Translation.tr("Archives Hyprland, end4-pC, shell configs, themes, and an auto-restore script into a dated ZIP")
+                                color: Appearance.colors.colSubtext
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                            }
+                        }
+
+                        MaterialSymbol {
+                            text: "chevron_right"
+                            iconSize: Appearance.font.pixelSize.larger
+                            color: Appearance.colors.colSubtext
+                        }
+                    }
+                }
+
+                RippleButton {
+                    Layout.fillWidth: true
+                    implicitHeight: openBackupRow.implicitHeight + 16
+                    buttonRadius: Appearance.rounding.small
+                    colBackground: "transparent"
+                    colBackgroundHover: Appearance.colors.colLayer1Hover
+                    colRipple: Appearance.colors.colLayer1Active
+                    horizontalPadding: 10
+                    onClicked: Backup.openBackupFolder()
+
+                    contentItem: RowLayout {
+                        id: openBackupRow
+                        spacing: 12
+
+                        MaterialSymbol {
+                            text: "folder_open"
+                            iconSize: Appearance.font.pixelSize.huge
+                            color: Appearance.colors.colOnLayer1
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: Translation.tr("Open backups folder")
+                                color: Appearance.colors.colOnLayer1
+                                font.pixelSize: Appearance.font.pixelSize.normal
+                            }
+                            StyledText {
+                                Layout.fillWidth: true
+                                elide: Text.ElideMiddle
+                                text: Backup.backupDir
+                                color: Appearance.colors.colSubtext
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                            }
+                        }
+
+                        MaterialSymbol {
+                            text: "open_in_new"
+                            iconSize: Appearance.font.pixelSize.normal
+                            color: Appearance.colors.colSubtext
+                        }
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    visible: Backup.lastZipName !== "" || Backup.lastError !== ""
+                    implicitHeight: statusRow.implicitHeight + 12
+
+                    RowLayout {
+                        id: statusRow
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            verticalCenter: parent.verticalCenter
+                            leftMargin: 10
+                            rightMargin: 10
+                        }
+                        spacing: 10
+
+                        MaterialSymbol {
+                            text: Backup.lastError !== "" ? "error" : "check_circle"
+                            iconSize: Appearance.font.pixelSize.larger
+                            color: Backup.lastError !== "" ? Appearance.colors.colError : Appearance.colors.colPrimary
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                elide: Text.ElideMiddle
+                                wrapMode: Backup.lastError !== "" ? Text.Wrap : Text.NoWrap
+                                text: Backup.lastError !== "" ? Backup.lastError : Backup.lastZipName
+                                color: Backup.lastError !== "" ? Appearance.colors.colError : Appearance.colors.colOnLayer1
+                                font.pixelSize: Appearance.font.pixelSize.small
+                            }
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                visible: Backup.lastError === "" && Backup.lastZipName !== ""
+                                text: Translation.tr("%1 • %2 files")
+                                    .arg(Backup.formatBytes(Backup.lastSizeBytes))
+                                    .arg(Backup.lastFileCount)
+                                color: Appearance.colors.colSubtext
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                            }
+                        }
+
+                        RippleButton {
+                            visible: Backup.lastError === "" && Backup.lastZipPath !== ""
+                            implicitWidth: copyCmdRow.implicitWidth + 20
+                            implicitHeight: 32
+                            buttonRadius: Appearance.rounding.full
+                            colBackground: Appearance.colors.colSecondaryContainer
+                            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                            colRipple: Appearance.colors.colSecondaryContainerActive
+                            onClicked: Backup.copyRestoreCommand()
+
+                            contentItem: RowLayout {
+                                id: copyCmdRow
+                                spacing: 6
+
+                                MaterialSymbol {
+                                    text: "content_copy"
+                                    iconSize: Appearance.font.pixelSize.small
+                                    color: Appearance.colors.colOnSecondaryContainer
+                                }
+
+                                StyledText {
+                                    text: Translation.tr("Copy restore command")
+                                    font.pixelSize: Appearance.font.pixelSize.smaller
+                                    color: Appearance.colors.colOnSecondaryContainer
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ContentSection {
             icon: "wall_art"
             shape: MaterialShape.Shape.Pentagon
             title: Translation.tr("Presets")

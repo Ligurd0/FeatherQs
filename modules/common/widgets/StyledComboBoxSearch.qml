@@ -34,6 +34,7 @@ ComboBox {
     property bool splitIndicator: false
 
     readonly property var filteredItems: {
+        if (!root.popup.visible) return []
         const query = root.searchText.toLowerCase()
         const source = root.model ?? []
         const result = []
@@ -66,7 +67,11 @@ ComboBox {
         color: (root.down && !root.popup.visible) ? root.colBackgroundActive : root.hovered ? root.colBackgroundHover : root.colBackground
 
         Behavior on color {
-            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+            ColorAnimation {
+                duration: Appearance.animation.elementMoveFast.duration
+                easing.type: Appearance.animation.elementMoveFast.type
+                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            }
         }
 
         MouseArea {
@@ -104,7 +109,11 @@ ComboBox {
 
             rotation: root.popup.visible ? 180 : 0
             Behavior on rotation {
-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                NumberAnimation {
+                    duration: Appearance.animation.elementMoveFast.duration
+                    easing.type: Appearance.animation.elementMoveFast.type
+                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                }
             }
         }
     }
@@ -179,7 +188,11 @@ ComboBox {
                 radius: Appearance.rounding.small
                 color: itemDelegate.color
                 Behavior on color {
-                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                    ColorAnimation {
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
                 }
                 MouseArea {
                     anchors.fill: parent

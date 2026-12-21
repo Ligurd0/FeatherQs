@@ -11,23 +11,27 @@ Item {
     property alias iconText: symbol.text
     property bool isActive: false
     property bool forceHovered: false
+    property bool vertical: Config.options.bar.vertical
+    property bool compact: false
 
-    implicitWidth: vertical ? 26 : (hovered ? 54 : 26)
-    implicitHeight: vertical ? (hovered ? 54 : 26) : 26
+    implicitWidth: vertical ? 28 : (hovered ? (compact ? 34 : 54) : (compact ? 30 : 28))
+    implicitHeight: vertical ? (hovered ? 54 : 28) : (compact ? 30 : 28)
 
     property bool hovered: mouseArea.containsMouse || forceHovered
 
     Behavior on implicitWidth {
         NumberAnimation {
             duration: Appearance.animation.elementMoveFast.duration
-            easing.type: Appearance.animation.elementMoveFast.easing
+            easing.type: Appearance.animation.elementMoveFast.type
+            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
         }
     }
 
     Behavior on implicitHeight {
         NumberAnimation {
             duration: Appearance.animation.elementMoveFast.duration
-            easing.type: Appearance.animation.elementMoveFast.easing
+            easing.type: Appearance.animation.elementMoveFast.type
+            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
         }
     }
 
@@ -58,6 +62,7 @@ Item {
     MouseArea {
         id: mouseArea
         anchors.fill: parent
+        anchors.margins: -4
         hoverEnabled: true
         onClicked: (e) => root.clicked(e)
     }

@@ -15,11 +15,6 @@ Singleton {
     property string previousHyprlandInstanceSignature: ""
     property bool isNewHyprlandInstance: previousHyprlandInstanceSignature !== states.hyprlandInstanceSignature
 
-    onReadyChanged: {
-        root.previousHyprlandInstanceSignature = root.states.hyprlandInstanceSignature
-        root.states.hyprlandInstanceSignature = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || ""
-    }
-
     Timer {
         id: fileReloadTimer
         interval: 100
@@ -45,10 +40,21 @@ Singleton {
         watchChanges: true
         onFileChanged: fileReloadTimer.restart()
         onAdapterUpdated: fileWriteTimer.restart()
-        onLoaded: root.ready = true
+        onLoaded: {
+            if (!root.ready) {
+                root.previousHyprlandInstanceSignature = root.states.hyprlandInstanceSignature
+                root.states.hyprlandInstanceSignature = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || ""
+                root.ready = true
+            }
+        }
         onLoadFailed: error => {
             console.log("Failed to load persistent states file:", error);
             if (error == FileViewError.FileNotFound) {
+                if (!root.ready) {
+                    root.previousHyprlandInstanceSignature = ""
+                    root.states.hyprlandInstanceSignature = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || ""
+                    root.ready = true
+                }
                 fileWriteTimer.restart();
             }
         }
@@ -81,6 +87,10 @@ Singleton {
 
             property JsonObject idle: JsonObject {
                 property bool inhibit: false
+            }
+
+            property JsonObject tabletMode: JsonObject {
+                property bool enabled: false
             }
 
             property JsonObject record: JsonObject {

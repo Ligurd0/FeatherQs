@@ -10,15 +10,15 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
-Scope { // Scope
+Scope {
     id: root
     property bool pinned: Config.options?.osk.pinnedOnStartup ?? false
 
-    component OskControlButton: GroupButton { // Pin button
-        baseWidth: 40
-        baseHeight: 40
+    component OskControlButton: GroupButton {
+        baseWidth: 46
+        baseHeight: 46
         clickedWidth: baseWidth
-        clickedHeight: baseHeight + 10
+        clickedHeight: baseHeight + 6
         buttonRadius: Appearance.rounding.normal
     }
 
@@ -30,10 +30,18 @@ Scope { // Scope
                 Ydotool.releaseAllKeys();
             }
         }
-        
-        sourceComponent: PanelWindow { // Window
+
+        sourceComponent: PanelWindow {
             id: oskRoot
             visible: oskLoader.active && !GlobalStates.screenLocked
+
+            readonly property bool isPortrait: (oskRoot.screen?.height ?? 0) > (oskRoot.screen?.width ?? 0)
+            readonly property real topDragExtend: 16
+            readonly property real controlStripWidth: 52
+            readonly property real targetOskWidth: isPortrait
+                ? Math.max(360, (oskRoot.screen?.width ?? 1000) - 16)
+                : Math.min((oskRoot.screen?.width ?? 1600) - 32, Math.round(Math.min((oskRoot.screen?.width ?? 1600) * 0.85, 1340)))
+            readonly property string currentLayoutCode: ((WM.compositor === "niri" ? NiriXkb.currentLayoutCode : HyprlandXkb.currentLayoutCode) || "").toUpperCase()
 
             anchors {
                 bottom: true
@@ -41,95 +49,230 @@ Scope { // Scope
                 right: true
             }
 
-            function hide() {
-                GlobalStates.oskOpen = false
+            function hide(manual) {
+                if (manual) TouchOsk.notifyManualHide();
+                GlobalStates.oskOpen = false;
             }
-            exclusiveZone: root.pinned ? implicitHeight - Appearance.sizes.hyprlandGapsOut : 0
+
+            exclusiveZone: root.pinned ? (oskBackground.height + Appearance.sizes.elevationMargin * 2 - Appearance.sizes.hyprlandGapsOut) : 0
             implicitWidth: oskBackground.width + Appearance.sizes.elevationMargin * 2
-            implicitHeight: oskBackground.height + Appearance.sizes.elevationMargin * 2
+            implicitHeight: oskBackground.height + Appearance.sizes.elevationMargin + Math.max(Appearance.sizes.elevationMargin, oskRoot.topDragExtend)
             WlrLayershell.namespace: "quickshell:osk"
             WlrLayershell.layer: WlrLayer.Overlay
-            // Hyprland 0.49: Focus is always exclusive and setting this breaks mouse focus grab
-            // WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
             color: "transparent"
 
             mask: Region {
-                item: oskBackground
+                item: oskInputArea
             }
 
-            // Make it usable with other panels
+            Item {
+                id: oskInputArea
+                anchors {
+                    left: oskBackground.left
+                    right: oskBackground.right
+                    top: oskBackground.top
+                    bottom: oskBackground.bottom
+                    topMargin: -oskRoot.topDragExtend
+                }
+            }
+
             Component.onCompleted: {
                 GlobalFocusGrab.addPersistent(oskRoot);
+                oskEnterAnim.restart();
             }
             Component.onDestruction: {
                 GlobalFocusGrab.removePersistent(oskRoot);
             }
 
-            // Background
             StyledRectangularShadow {
                 target: oskBackground
             }
+
             Rectangle {
                 id: oskBackground
                 WindowGlass {
                     anchors.fill: parent
                     glassEnabled: (parent?.color.a ?? 0) > 0
                     cardRadius: parent?.radius ?? 0
-                    tint: parent?.color ?? 'transparent'
+                    tint: parent?.color ?? "transparent"
                 }
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Appearance.sizes.elevationMargin
                 color: Appearance.colors.colUiBackground
                 radius: Appearance.rounding.windowRounding
                 property real padding: 10
-                implicitWidth: oskRowLayout.implicitWidth + padding * 2
-                implicitHeight: oskRowLayout.implicitHeight + padding * 2
+                width: Math.min((oskRoot.screen?.width ?? 1600) - 8, oskRoot.targetOskWidth)
+                implicitHeight: oskMainColumn.implicitHeight + padding * 2
 
-                Keys.onPressed: (event) => { // Esc to close
-                    if (event.key === Qt.Key_Escape) {
-                        oskRoot.hide()
+                property real slideOffset: 24
+                opacity: 0
+                transform: Translate { y: oskBackground.slideOffset }
+
+                ParallelAnimation {
+                    id: oskEnterAnim
+                    NumberAnimation {
+                        target: oskBackground
+                        property: "slideOffset"
+                        from: 24
+                        to: 0
+                        duration: 220
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+                    }
+                    NumberAnimation {
+                        target: oskBackground
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: 160
+                        easing.type: Easing.OutCubic
                     }
                 }
 
-                RowLayout {
-                    id: oskRowLayout
-                    anchors.centerIn: parent
-                    spacing: 5
-                    VerticalButtonGroup {
-                        OskControlButton { // Pin button
-                            toggled: root.pinned
-                            downAction: () => root.pinned = !root.pinned
-                            contentItem: MaterialSymbol {
-                                text: "keep"
-                                horizontalAlignment: Text.AlignHCenter
-                                iconSize: Appearance.font.pixelSize.larger
-                                color: root.pinned ? Appearance.m3colors.m3onPrimary : Appearance.colors.colOnLayer0
-                            }
-                        }
-                        OskControlButton {
-                            onClicked: () => {
-                                oskRoot.hide()
-                            }
-                            contentItem: MaterialSymbol {
-                                horizontalAlignment: Text.AlignHCenter
-                                text: "keyboard_hide"
-                                iconSize: Appearance.font.pixelSize.larger
-                            }
-                        }
+                Keys.onPressed: (event) => {
+                    if (event.key === Qt.Key_Escape) {
+                        oskRoot.hide(true);
                     }
-                    Rectangle {
-                        Layout.topMargin: 20
-                        Layout.bottomMargin: 20
-                        Layout.fillHeight: true
-                        implicitWidth: 1
-                        color: Appearance.colors.colOutlineVariant
-                    }
-                    OskContent {
-                        id: oskContent
+                }
+
+                ColumnLayout {
+                    id: oskMainColumn
+                    anchors.fill: parent
+                    anchors.margins: oskBackground.padding
+                    spacing: 4
+
+                    // Swipe-down drag handle
+                    Item {
+                        id: dragHandle
                         Layout.fillWidth: true
+                        implicitHeight: 40
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            anchors.verticalCenterOffset: -3
+                            width: 64
+                            height: 5
+                            radius: 3
+                            color: Appearance.colors.colOnSurfaceVariant
+                            opacity: dragArea.dragging ? 0.85 : 0.45
+                            Behavior on opacity {
+                                NumberAnimation { duration: 120 }
+                            }
+                        }
+
+                        NumberAnimation {
+                            id: slideBackAnim
+                            target: oskBackground
+                            property: "slideOffset"
+                            to: 0
+                            duration: 160
+                            easing.type: Easing.OutCubic
+                        }
+
+                        MouseArea {
+                            id: dragArea
+                            anchors {
+                                left: parent.left
+                                right: parent.right
+                                top: parent.top
+                                bottom: parent.bottom
+                                leftMargin: -oskBackground.padding
+                                rightMargin: -oskBackground.padding
+                                topMargin: -(oskBackground.padding + oskRoot.topDragExtend)
+                                bottomMargin: -4
+                            }
+                            property real startWinY: 0
+                            property bool dragging: false
+                            onPressed: mouse => {
+                                startWinY = dragArea.mapToItem(oskRoot.contentItem, mouse.x, mouse.y).y;
+                                dragging = true;
+                                slideBackAnim.stop();
+                            }
+                            onPositionChanged: mouse => {
+                                if (!dragging) return;
+                                const dy = dragArea.mapToItem(oskRoot.contentItem, mouse.x, mouse.y).y - startWinY;
+                                oskBackground.slideOffset = Math.max(0, dy);
+                            }
+                            onReleased: mouse => {
+                                if (!dragging) return;
+                                dragging = false;
+                                const dy = dragArea.mapToItem(oskRoot.contentItem, mouse.x, mouse.y).y - startWinY;
+                                if (dy >= 34) {
+                                    oskRoot.hide(true);
+                                } else {
+                                    slideBackAnim.restart();
+                                }
+                            }
+                            onCanceled: {
+                                dragging = false;
+                                slideBackAnim.restart();
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        id: oskRowLayout
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        VerticalButtonGroup {
+                            Layout.alignment: Qt.AlignVCenter
+                            OskControlButton {
+                                toggled: root.pinned
+                                downAction: () => root.pinned = !root.pinned
+                                contentItem: MaterialSymbol {
+                                    text: "keep"
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    iconSize: Appearance.font.pixelSize.larger
+                                    color: root.pinned ? Appearance.m3colors.m3onPrimary : Appearance.colors.colOnLayer0
+                                }
+                            }
+                            OskControlButton {
+                                visible: WM.compositor === "niri" || HyprlandXkb.layoutCodes.length > 1
+                                onClicked: () => {
+                                    if (WM.compositor === "niri") NiriXkb.switchNextLayout();
+                                    else HyprlandXkb.switchNextLayout();
+                                }
+                                contentItem: StyledText {
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: oskRoot.currentLayoutCode
+                                    font.pixelSize: Appearance.font.pixelSize.small
+                                    font.weight: Font.DemiBold
+                                    color: Appearance.colors.colOnLayer0
+                                    animateChange: true
+                                }
+                            }
+                            OskControlButton {
+                                onClicked: () => oskRoot.hide(true)
+                                contentItem: MaterialSymbol {
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: "keyboard_hide"
+                                    iconSize: Appearance.font.pixelSize.larger
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.topMargin: 12
+                            Layout.bottomMargin: 12
+                            Layout.fillHeight: true
+                            implicitWidth: 1
+                            color: Appearance.colors.colOutlineVariant
+                        }
+
+                        OskContent {
+                            id: oskContent
+                            Layout.fillWidth: true
+                            availableWidth: Math.max(300, oskRoot.targetOskWidth - oskRoot.controlStripWidth - oskBackground.padding * 2 - 20)
+                            portrait: oskRoot.isPortrait
+                        }
                     }
                 }
             }
-
         }
     }
 
@@ -137,15 +280,17 @@ Scope { // Scope
         target: "osk"
 
         function toggle(): void {
+            if (GlobalStates.oskOpen) TouchOsk.notifyManualHide();
             GlobalStates.oskOpen = !GlobalStates.oskOpen;
         }
 
         function close(): void {
-            GlobalStates.oskOpen = false
+            TouchOsk.notifyManualHide();
+            GlobalStates.oskOpen = false;
         }
 
         function open(): void {
-            GlobalStates.oskOpen = true
+            GlobalStates.oskOpen = true;
         }
     }
 
@@ -154,6 +299,7 @@ Scope { // Scope
         description: "Toggles on screen keyboard on press"
 
         onPressed: {
+            if (GlobalStates.oskOpen) TouchOsk.notifyManualHide();
             GlobalStates.oskOpen = !GlobalStates.oskOpen;
         }
     }
@@ -163,7 +309,7 @@ Scope { // Scope
         description: "Opens on screen keyboard on press"
 
         onPressed: {
-            GlobalStates.oskOpen = true
+            GlobalStates.oskOpen = true;
         }
     }
 
@@ -172,8 +318,8 @@ Scope { // Scope
         description: "Closes on screen keyboard on press"
 
         onPressed: {
-            GlobalStates.oskOpen = false
+            TouchOsk.notifyManualHide();
+            GlobalStates.oskOpen = false;
         }
     }
-
 }

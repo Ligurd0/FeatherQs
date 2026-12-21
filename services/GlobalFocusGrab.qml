@@ -20,6 +20,7 @@ Singleton {
     property list<var> dismissable: []
 
     function dismiss() {
+        TouchOsk.suppressBriefly(900);
         root.dismissable = [];
         root.dismissed();
     }
@@ -61,7 +62,9 @@ Singleton {
 
     HyprlandFocusGrab {
         id: grab
-        windows: root.dismissable.every(w => !w?.focusable) || root.dismissable.some(w => root.hasActive(w?.contentItem)) ? [...root.dismissable, ...root.persistent] : [...root.dismissable]
+        windows: root.dismissable.every(w => !w?.focusable) || root.dismissable.some(w => root.hasActive(w?.contentItem))
+            ? [...root.dismissable, ...root.persistent]
+            : [...root.dismissable, ...root.persistent.filter(w => !w?.focusable)]
         active: WM.compositor === "hyprland" && root.dismissable.length > 0
         onCleared: () => {
             root.dismiss();

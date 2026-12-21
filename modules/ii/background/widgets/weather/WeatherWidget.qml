@@ -96,8 +96,8 @@ AbstractBackgroundWidget {
                 MaterialShapeWrappedMaterialSymbol {
                     Layout.alignment: Qt.AlignRight
                     shape: MaterialShape.Shape.Cookie12Sided
-                    color: Appearance.colors.colPrimary
-                    colSymbol: Appearance.colors.colOnPrimary
+                    color: card.colBadgeBg
+                    colSymbol: card.colBadgeFg
                     text: Icons.getWeatherIcon(Weather.data.wCode) ?? "cloud"
                     iconSize: 18
                     fill: 1
@@ -109,18 +109,35 @@ AbstractBackgroundWidget {
                 Item { Layout.fillHeight: true }
 
                 StyledText {
+                    id: temp1x1
+                    visible: Weather.loaded
                     text: Weather.data?.temp ?? "--°"
                     font.pixelSize: Appearance.font.pixelSize.hugeass
                     font.weight: Font.Bold
-                    color: Appearance.colors.colOnPrimaryContainer
+                    color: card.colText
+                }
+                TextPlaceholder {
+                    target: temp1x1
+                    visible: !Weather.loaded
+                    animated: Weather.loadingActive
+                    placeholderWidth: 64
+                    color: card.colSkeleton
                 }
                 StyledText {
+                    id: city1x1
+                    visible: Weather.loaded
                     Layout.fillWidth: true
                     text: Weather.data?.city ?? "--"
                     font.pixelSize: Appearance.font.pixelSize.small
-                    color: Appearance.colors.colOnPrimaryContainer
-                    opacity: 0.6
+                    color: card.colTextMuted
                     elide: Text.ElideRight
+                }
+                TextPlaceholder {
+                    target: city1x1
+                    visible: !Weather.loaded
+                    animated: Weather.loadingActive
+                    placeholderWidth: 78
+                    color: card.colSkeleton
                 }
             }
         }
@@ -139,7 +156,7 @@ AbstractBackgroundWidget {
                     Layout.bottomMargin: 10
                     Layout.leftMargin: 10
                     radius: (Appearance.rounding?.verylarge ?? 30) - 6
-                    color: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.75)
+                    color: card.colSubSurface
 
                     ColumnLayout {
                         anchors.centerIn: parent
@@ -149,8 +166,8 @@ AbstractBackgroundWidget {
                             Layout.topMargin: 6
                             Layout.alignment: Qt.AlignHCenter
                             shape: MaterialShape.Shape.Cookie12Sided
-                            color: Appearance.colors.colPrimary
-                            colSymbol: Appearance.colors.colOnPrimary
+                            color: card.colBadgeBg
+                            colSymbol: card.colBadgeFg
                             text: Icons.getWeatherIcon(Weather.data.wCode) ?? "cloud"
                             iconSize: 26
                             fill: 1
@@ -160,11 +177,21 @@ AbstractBackgroundWidget {
                         }
 
                         StyledText {
+                            id: temp1x2
+                            visible: Weather.loaded
                             Layout.alignment: Qt.AlignHCenter
                             text: Weather.data?.temp ?? "--°"
                             font.pixelSize: 24
                             font.weight: Font.Bold
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: card.colOnSubSurface
+                        }
+                        TextPlaceholder {
+                            target: temp1x2
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            Layout.alignment: Qt.AlignHCenter
+                            placeholderWidth: 54
+                            color: card.colSkeleton
                         }
                     }
                 }
@@ -178,21 +205,38 @@ AbstractBackgroundWidget {
                     spacing: 0
 
                     StyledText {
+                        id: city1x2
+                        visible: Weather.loaded
                         Layout.fillWidth: true
                         text: Weather.data?.city ?? "--"
                         font.pixelSize: Appearance.font.pixelSize.normal
                         font.weight: Font.Bold
-                        color: Appearance.colors.colOnPrimaryContainer
+                        color: card.colText
                         elide: Text.ElideRight
+                    }
+                    TextPlaceholder {
+                        target: city1x2
+                        visible: !Weather.loaded
+                        animated: Weather.loadingActive
+                        placeholderWidth: 92
+                        color: card.colSkeleton
                     }
 
                     StyledText {
+                        id: desc1x2
+                        visible: Weather.loaded
                         Layout.fillWidth: true
                         text: Weather.data?.description ?? "--"
                         font.pixelSize: Appearance.font.pixelSize.smaller
-                        color: Appearance.colors.colOnPrimaryContainer
-                        opacity: 0.65
+                        color: card.colTextMuted
                         elide: Text.ElideRight
+                    }
+                    TextPlaceholder {
+                        target: desc1x2
+                        visible: !Weather.loaded
+                        animated: Weather.loadingActive
+                        placeholderWidth: 68
+                        color: card.colSkeleton
                     }
 
                     Item { Layout.fillHeight: true }
@@ -208,7 +252,7 @@ AbstractBackgroundWidget {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 34
                             radius: Appearance.rounding?.large ?? 14
-                            color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                            color: card.colSubSurface
 
                             RowLayout {
                                 anchors.centerIn: parent
@@ -216,13 +260,22 @@ AbstractBackgroundWidget {
                                 MaterialSymbol {
                                     iconSize: 16
                                     text: "humidity_mid"
-                                    color: Appearance.colors.colPrimary
+                                    color: card.colSubSurfaceAccent
                                 }
                                 StyledText {
+                                    id: hum1x2
+                                    visible: Weather.loaded
                                     text: Weather.data?.humidity ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: hum1x2
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 28
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -231,7 +284,7 @@ AbstractBackgroundWidget {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 34
                             radius: Appearance.rounding?.large ?? 14
-                            color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                            color: card.colSubSurface
 
                             RowLayout {
                                 anchors.centerIn: parent
@@ -239,13 +292,22 @@ AbstractBackgroundWidget {
                                 MaterialSymbol {
                                     iconSize: 16
                                     text: "rainy"
-                                    color: Appearance.colors.colPrimary
+                                    color: card.colSubSurfaceAccent
                                 }
                                 StyledText {
+                                    id: cr1x2
+                                    visible: Weather.loaded
                                     text: Weather.data?.cr ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: cr1x2
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 28
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -272,8 +334,8 @@ AbstractBackgroundWidget {
                     MaterialShapeWrappedMaterialSymbol {
                         Layout.alignment: Qt.AlignVCenter
                         shape: MaterialShape.Shape.Cookie12Sided
-                        color: Appearance.colors.colPrimary
-                        colSymbol: Appearance.colors.colOnPrimary
+                        color: card.colBadgeBg
+                        colSymbol: card.colBadgeFg
                         text: Icons.getWeatherIcon(Weather.data.wCode) ?? "cloud"
                         iconSize: 24
                         fill: 1
@@ -288,19 +350,36 @@ AbstractBackgroundWidget {
                         spacing: -2
 
                         StyledText {
+                            id: temp2x2
+                            visible: Weather.loaded
                             text: Weather.data?.temp ?? "--°"
                             font.pixelSize: 30
                             font.weight: Font.Bold
-                            color: Appearance.colors.colPrimary
+                            color: card.colAccent
+                        }
+                        TextPlaceholder {
+                            target: temp2x2
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 74
+                            color: card.colSkeleton
                         }
                         StyledText {
+                            id: desc2x2
+                            visible: Weather.loaded
                             Layout.fillWidth: true
                             text: Weather.data?.description ?? "--"
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             font.weight: Font.Medium
-                            color: Appearance.colors.colOnPrimaryContainer
-                            opacity: 0.6
+                            color: card.colTextMuted
                             elide: Text.ElideRight
+                        }
+                        TextPlaceholder {
+                            target: desc2x2
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 100
+                            color: card.colSkeleton
                         }
                         
                     }
@@ -313,16 +392,23 @@ AbstractBackgroundWidget {
                     MaterialSymbol {
                         iconSize: Appearance.font.pixelSize.normal
                         text: "location_on"
-                        color: Appearance.colors.colPrimary
-                        opacity: 0.7
+                        color: card.colAccent
                     }
                     StyledText {
+                        id: city2x2
+                        visible: Weather.loaded
                         text: Weather.data?.city ?? "--"
                         font.pixelSize: Appearance.font.pixelSize.small
                         font.weight: Font.Medium
-                        color: Appearance.colors.colOnPrimaryContainer
-                        opacity: 0.7
+                        color: card.colTextMuted
                         elide: Text.ElideRight
+                    }
+                    TextPlaceholder {
+                        target: city2x2
+                        visible: !Weather.loaded
+                        animated: Weather.loadingActive
+                        placeholderWidth: 96
+                        color: card.colSkeleton
                     }
                 }
 
@@ -338,7 +424,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding?.large ?? 14
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.fill: parent
@@ -348,7 +434,7 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 16
                                 text: "humidity_mid"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -356,14 +442,22 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: "Humidity"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                 }
                                 StyledText {
+                                    id: hum2x2
+                                    visible: Weather.loaded
                                     text: Weather.data?.humidity ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: hum2x2
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 42
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -373,7 +467,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding?.large ?? 14
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.fill: parent
@@ -383,7 +477,7 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 16
                                 text: "rainy"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -391,14 +485,22 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: "Rain"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                 }
                                 StyledText {
+                                    id: cr2x2
+                                    visible: Weather.loaded
                                     text: Weather.data?.cr ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: cr2x2
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 42
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -409,7 +511,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding?.large ?? 14
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.fill: parent
@@ -419,7 +521,7 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 16
                                 text: "air"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -427,14 +529,22 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: "Wind"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                 }
                                 StyledText {
+                                    id: wind2x2
+                                    visible: Weather.loaded
                                     text: Weather.data?.wind ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: wind2x2
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 42
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -444,7 +554,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding?.large ?? 14
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.fill: parent
@@ -454,7 +564,7 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 16
                                 text: "visibility"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -462,14 +572,22 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: "Visibility"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                 }
                                 StyledText {
+                                    id: visib2x2
+                                    visible: Weather.loaded
                                     text: Weather.data?.visib ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: visib2x2
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 42
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -493,13 +611,23 @@ AbstractBackgroundWidget {
                     spacing: 12
 
                     StyledText {
+                        id: temp1x3
+                        visible: Weather.loaded
                         Layout.alignment: Qt.AlignTop
                         text: Weather.data?.temp ?? "--°"
                         font {
                             pixelSize: 40
                             weight: Font.Bold
                         }
-                        color: Appearance.colors.colPrimary
+                        color: card.colAccent
+                    }
+                    TextPlaceholder {
+                        target: temp1x3
+                        visible: !Weather.loaded
+                        animated: Weather.loadingActive
+                        Layout.alignment: Qt.AlignTop
+                        placeholderWidth: 86
+                        color: card.colSkeleton
                     }
 
                     ColumnLayout {
@@ -507,18 +635,35 @@ AbstractBackgroundWidget {
                         spacing: -2
 
                         StyledText {
+                            id: desc1x3
+                            visible: Weather.loaded
                             text: Weather.data?.description ?? ""
                             font.pixelSize: Appearance.font.pixelSize.normal
                             font.weight: Font.DemiBold
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: card.colText
                             elide: Text.ElideRight
                         }
+                        TextPlaceholder {
+                            target: desc1x3
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 110
+                            color: card.colSkeleton
+                        }
                         StyledText {
+                            id: city1x3
+                            visible: Weather.loaded
                             text: Weather.data?.city ?? "--"
                             font.pixelSize: Appearance.font.pixelSize.small
-                            color: Appearance.colors.colOnPrimaryContainer
-                            opacity: 0.6
+                            color: card.colTextMuted
                             elide: Text.ElideRight
+                        }
+                        TextPlaceholder {
+                            target: city1x3
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 80
+                            color: card.colSkeleton
                         }
                     }
 
@@ -528,8 +673,8 @@ AbstractBackgroundWidget {
                         Layout.topMargin: -5
                         Layout.alignment: Qt.AlignVCenter
                         shape: MaterialShape.Shape.Cookie12Sided
-                        color: Appearance.colors.colPrimary
-                        colSymbol: Appearance.colors.colOnPrimary
+                        color: card.colBadgeBg
+                        colSymbol: card.colBadgeFg
                         text: Icons.getWeatherIcon(Weather.data.wCode) ?? "cloud"
                         iconSize: 24
                         fill: 1
@@ -552,7 +697,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
                         radius: Appearance.rounding?.large ?? 14
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.centerIn: parent
@@ -560,13 +705,22 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 16
                                 text: "humidity_mid"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
                             StyledText {
+                                id: hum1x3
+                                visible: Weather.loaded
                                 text: Weather.data?.humidity ?? "--"
                                 font.pixelSize: Appearance.font.pixelSize.smaller
                                 font.weight: Font.Bold
-                                color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                color: card.colOnSubSurface
+                            }
+                            TextPlaceholder {
+                                target: hum1x3
+                                visible: !Weather.loaded
+                                animated: Weather.loadingActive
+                                placeholderWidth: 34
+                                color: card.colSkeleton
                             }
                         }
                     }
@@ -575,7 +729,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
                         radius: Appearance.rounding?.large ?? 14
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.centerIn: parent
@@ -583,13 +737,22 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 16
                                 text: "rainy"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
                             StyledText {
+                                id: cr1x3
+                                visible: Weather.loaded
                                 text: Weather.data?.cr ?? "--"
                                 font.pixelSize: Appearance.font.pixelSize.smaller
                                 font.weight: Font.Bold
-                                color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                color: card.colOnSubSurface
+                            }
+                            TextPlaceholder {
+                                target: cr1x3
+                                visible: !Weather.loaded
+                                animated: Weather.loadingActive
+                                placeholderWidth: 34
+                                color: card.colSkeleton
                             }
                         }
                     }
@@ -598,7 +761,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
                         radius: Appearance.rounding?.large ?? 14
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.centerIn: parent
@@ -606,13 +769,22 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 16
                                 text: "air"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
                             StyledText {
+                                id: wind1x3
+                                visible: Weather.loaded
                                 text: Weather.data?.wind ?? "--"
                                 font.pixelSize: Appearance.font.pixelSize.smaller
                                 font.weight: Font.Bold
-                                color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                color: card.colOnSubSurface
+                            }
+                            TextPlaceholder {
+                                target: wind1x3
+                                visible: !Weather.loaded
+                                animated: Weather.loadingActive
+                                placeholderWidth: 34
+                                color: card.colSkeleton
                             }
                         }
                     }
@@ -621,7 +793,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
                         radius: Appearance.rounding?.large ?? 14
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.centerIn: parent
@@ -629,13 +801,22 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 16
                                 text: "visibility"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
                             StyledText {
+                                id: visib1x3
+                                visible: Weather.loaded
                                 text: Weather.data?.visib ?? "--"
                                 font.pixelSize: Appearance.font.pixelSize.smaller
                                 font.weight: Font.Bold
-                                color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                color: card.colOnSubSurface
+                            }
+                            TextPlaceholder {
+                                target: visib1x3
+                                visible: !Weather.loaded
+                                animated: Weather.loadingActive
+                                placeholderWidth: 34
+                                color: card.colSkeleton
                             }
                         }
                     }
@@ -663,12 +844,21 @@ AbstractBackgroundWidget {
                         spacing: 0
 
                         StyledText {
+                            id: temp2x3
+                            visible: Weather.loaded
                             text: Weather.data?.temp ?? "--°"
                             font {
                                 pixelSize: 42
                                 weight: Font.Bold
                             }
-                            color: Appearance.colors.colPrimary
+                            color: card.colAccent
+                        }
+                        TextPlaceholder {
+                            target: temp2x3
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 90
+                            color: card.colSkeleton
                         }
 
 
@@ -679,16 +869,23 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: Appearance.font.pixelSize.smaller
                                 text: "location_on"
-                                color: Appearance.colors.colPrimary
-                                opacity: 0.7
+                                color: card.colAccent
                             }
                             StyledText {
+                                id: city2x3
+                                visible: Weather.loaded
                                 text: Weather.data?.city ?? "--"
                                 font.pixelSize: Appearance.font.pixelSize.small
                                 font.weight: Font.Medium
-                                color: Appearance.colors.colOnPrimaryContainer
-                                opacity: 0.7
+                                color: card.colTextMuted
                                 elide: Text.ElideRight
+                            }
+                            TextPlaceholder {
+                                target: city2x3
+                                visible: !Weather.loaded
+                                animated: Weather.loadingActive
+                                placeholderWidth: 74
+                                color: card.colSkeleton
                             }
                         }
                     }
@@ -699,18 +896,35 @@ AbstractBackgroundWidget {
                         spacing: 2
 
                         StyledText {
+                            id: desc2x3
+                            visible: Weather.loaded
                             text: Weather.data?.description ?? ""
                             font.pixelSize: Appearance.font.pixelSize.normal
                             font.weight: Font.DemiBold
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: card.colText
                             elide: Text.ElideRight
+                        }
+                        TextPlaceholder {
+                            target: desc2x3
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 112
+                            color: card.colSkeleton
                         }
                         
                         StyledText {
+                            id: feels2x3
+                            visible: Weather.loaded
                             text: "Feels like " + (Weather.data?.tempFeelsLike ?? "--")
                             font.pixelSize: Appearance.font.pixelSize.smaller
-                            color: Appearance.colors.colOnPrimaryContainer
-                            opacity: 0.55
+                            color: card.colTextMuted
+                        }
+                        TextPlaceholder {
+                            target: feels2x3
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 84
+                            color: card.colSkeleton
                         }
                     }
 
@@ -720,8 +934,8 @@ AbstractBackgroundWidget {
                         Layout.alignment: Qt.AlignVCenter
                         Layout.topMargin: -10
                         shape: MaterialShape.Shape.Cookie12Sided
-                        color: Appearance.colors.colPrimary
-                        colSymbol: Appearance.colors.colOnPrimary
+                        color: card.colBadgeBg
+                        colSymbol: card.colBadgeFg
                         text: Icons.getWeatherIcon(Weather.data.wCode) ?? "cloud"
                         iconSize: 26
                         fill: 1
@@ -743,7 +957,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding?.large ?? 18
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.fill: parent
@@ -753,7 +967,7 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 20
                                 text: "humidity_mid"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
 
                             ColumnLayout {
@@ -762,14 +976,22 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: "Humidity"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                 }
                                 StyledText {
+                                    id: hum2x3
+                                    visible: Weather.loaded
                                     text: Weather.data?.humidity ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: hum2x3
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 48
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -779,7 +1001,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding?.large ?? 18
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.fill: parent
@@ -789,7 +1011,7 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 20
                                 text: "air"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
 
                             ColumnLayout {
@@ -798,14 +1020,22 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: "Wind"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                 }
                                 StyledText {
+                                    id: wind2x3
+                                    visible: Weather.loaded
                                     text: Weather.data?.wind ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: wind2x3
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 48
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -815,7 +1045,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding?.large ?? 18
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.fill: parent
@@ -825,7 +1055,7 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 20
                                 text: "rainy"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
 
                             ColumnLayout {
@@ -834,14 +1064,22 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: "Rain Chance"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                 }
                                 StyledText {
+                                    id: cr2x3
+                                    visible: Weather.loaded
                                     text: Weather.data?.cr ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: cr2x3
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 48
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -851,7 +1089,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding?.large ?? 18
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.fill: parent
@@ -861,7 +1099,7 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 20
                                 text: "visibility"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
 
                             ColumnLayout {
@@ -870,14 +1108,22 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: "Visibility"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                 }
                                 StyledText {
+                                    id: visib2x3
+                                    visible: Weather.loaded
                                     text: Weather.data?.visib ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: visib2x3
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 48
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -887,7 +1133,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding?.large ?? 18
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.fill: parent
@@ -897,7 +1143,7 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 20
                                 text: "wb_twilight"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
 
                             ColumnLayout {
@@ -906,14 +1152,22 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: "Sunrise"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                 }
                                 StyledText {
+                                    id: sunrise2x3
+                                    visible: Weather.loaded
                                     text: Weather.data?.sunrise ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: sunrise2x3
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 48
+                                    color: card.colSkeleton
                                 }
                             }
                         }
@@ -923,7 +1177,7 @@ AbstractBackgroundWidget {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding?.large ?? 18
-                        color: Appearance.colors.colSurfaceVariant ?? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: card.colSubSurface
 
                         RowLayout {
                             anchors.fill: parent
@@ -933,7 +1187,7 @@ AbstractBackgroundWidget {
                             MaterialSymbol {
                                 iconSize: 20
                                 text: "nights_stay"
-                                color: Appearance.colors.colPrimary
+                                color: card.colSubSurfaceAccent
                             }
 
                             ColumnLayout {
@@ -942,14 +1196,22 @@ AbstractBackgroundWidget {
                                 StyledText {
                                     text: "Sunset"
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
-                                    opacity: 0.6
+                                    color: card.colOnSubSurfaceMuted
                                 }
                                 StyledText {
+                                    id: sunset2x3
+                                    visible: Weather.loaded
                                     text: Weather.data?.sunset ?? "--"
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Bold
-                                    color: Appearance.colors.colOnSurfaceVariant ?? Appearance.colors.colOnPrimaryContainer
+                                    color: card.colOnSubSurface
+                                }
+                                TextPlaceholder {
+                                    target: sunset2x3
+                                    visible: !Weather.loaded
+                                    animated: Weather.loadingActive
+                                    placeholderWidth: 48
+                                    color: card.colSkeleton
                                 }
                             }
                         }

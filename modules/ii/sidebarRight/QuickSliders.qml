@@ -29,6 +29,7 @@ Rectangle {
 
     Column {
         id: contentItem
+        spacing: 4
         anchors {
             fill: parent
             leftMargin: root.horizontalPadding

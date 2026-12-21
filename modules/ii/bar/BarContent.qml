@@ -81,6 +81,17 @@ Item {
     }
 
     property var screen: root.QsWindow.window?.screen
+    readonly property bool isPortrait: (screen?.height ?? 0) > (screen?.width ?? 0)
+    readonly property bool isCompactBar: root.width > 0 && root.width <= 1050
+    readonly property real centerAvailableWidth: Math.max(
+        160,
+        contentContainer.width
+            - leftContainer.width
+            - rightContainer.width
+            - leftContainer.anchors.leftMargin
+            - rightContainer.anchors.rightMargin
+            - 24
+    )
     property real useShortenedForm: (Appearance.sizes.barHellaShortenScreenWidthThreshold >= screen?.width) ? 2 : (Appearance.sizes.barShortenScreenWidthThreshold >= screen?.width) ? 1 : 0
 
 
@@ -229,8 +240,9 @@ Item {
 
         // Left
         Item {
+            id: leftContainer
             anchors.left: parent.left
-            anchors.leftMargin: root.hasTabs ? 0 : (root.useTabWrapper ? (Config.options.hyprland.general.gapsOut || 5) : (Config.options.bar.cornerStyle === 1 ? 4 : Config.options.bar.cornerStyle === 5 ? 4 : 8))
+            anchors.leftMargin: root.hasTabs ? 0 : (root.useTabWrapper ? (Config.options.hyprland.general.gapsOut || 5) : (Config.options.bar.cornerStyle === 1 ? 4 : Config.options.bar.cornerStyle === 5 ? 4 : (root.isCompactBar ? 4 : 8)))
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: root.useTabWrapper ? (leftMaterialPill.width + (root.hasTabs && root.effectiveLeftLayout.length > 0 ? leftRightOutwardCorner.implicitSize : 0)) : leftRow.implicitWidth
@@ -259,7 +271,7 @@ Item {
                 anchors.top: (root.hasTabs && !Config.options.bar.bottom) ? parent.top : undefined
                 anchors.bottom: (root.hasTabs && Config.options.bar.bottom) ? parent.bottom : undefined
                 anchors.centerIn: root.hasTabs ? undefined : parent
-                width: leftMaterialRow.implicitWidth + (root.hasTabs ? 16 : 10)
+                width: leftMaterialRow.implicitWidth + (root.hasTabs ? (root.isCompactBar ? 10 : 16) : (root.isCompactBar ? 8 : 10))
                 height: root.hasTabs ? parent.height : leftMaterialRow.implicitHeight
                 radius: root.hasTabs ? 0 : Appearance.rounding.full
                 property color fill: root.materialPillBgColor
@@ -273,10 +285,10 @@ Item {
                 RowLayout {
                     id: leftMaterialRow
                     anchors.centerIn: parent
-                    spacing: root.isSplitHug ? root.splitGroupSpacing : 3
+                    spacing: root.isSplitHug ? root.splitGroupSpacing : (root.isCompactBar ? 2 : 3)
 
                     Repeater {
-                        model: root.effectiveLeftLayout
+                        model: root.useTabWrapper ? root.effectiveLeftLayout : []
                         delegate: leftMaterialGroupDelegate
                     }
 
@@ -284,6 +296,8 @@ Item {
                         id: leftMaterialGroupDelegate
                         BarGroup {
                             Layout.fillHeight: true
+                            visible: !(modelData === "divisor" && root.isCompactBar)
+                            compact: root.isCompactBar
                             currentIndex: index
                             widgetName: modelData
                             totalCount: root.effectiveLeftLayout.length
@@ -293,8 +307,10 @@ Item {
                                 Layout.fillHeight: true
                                 source: root.getWidgetUrl(modelData)
                                 onLoaded: {
-                                    if (item && item.hasOwnProperty("mirrored"))
+                                    if ((modelData === "visualizer" || modelData === "dynamicIsland") && item && "mirrored" in item)
                                         item.mirrored = root.getMirroredForIndex(root.effectiveLeftLayout, index)
+                                    if (item && "compact" in item)
+                                        item.compact = Qt.binding(() => root.isCompactBar)
                                 }
                             }
                         }
@@ -325,7 +341,7 @@ Item {
                     : root.isPanel ? 4 : 2
 
                 Repeater {
-                    model: root.effectiveLeftLayout
+                    model: !root.useTabWrapper ? root.effectiveLeftLayout : []
                     delegate: leftBarGroupDelegate
                 }
 
@@ -333,6 +349,8 @@ Item {
                     id: leftBarGroupDelegate
                     BarGroup {
                         Layout.fillHeight: true
+                        visible: !(modelData === "divisor" && root.isCompactBar)
+                        compact: root.isCompactBar
                         currentIndex: index
                         widgetName: modelData
                         totalCount: root.effectiveLeftLayout.length
@@ -340,8 +358,10 @@ Item {
                             Layout.fillHeight: true
                             source: root.getWidgetUrl(modelData)
                             onLoaded: {
-                                if (item && item.hasOwnProperty("mirrored"))
+                                if ((modelData === "visualizer" || modelData === "dynamicIsland") && item && "mirrored" in item)
                                     item.mirrored = root.getMirroredForIndex(root.effectiveLeftLayout, index)
+                                if (item && "compact" in item)
+                                    item.compact = Qt.binding(() => root.isCompactBar)
                             }
                         }
                     }
@@ -355,7 +375,7 @@ Item {
                         Layout.alignment: Qt.AlignVCenter
                         source: root.getWidgetUrl(modelData)
                         onLoaded: {
-                            if (item && item.hasOwnProperty("mirrored"))
+                            if ((modelData === "visualizer" || modelData === "dynamicIsland") && item && "mirrored" in item)
                                 item.mirrored = root.getMirroredForIndex(root.effectiveLeftLayout, index)
                         }
                     }
@@ -366,7 +386,21 @@ Item {
         // Center
         Item {
             id: absoluteCenter
-            anchors.centerIn: parent
+            readonly property real sectionGap: root.isCompactBar ? 6 : 10
+            readonly property real leftBound: root.effectiveLeftLayout.length > 0 ? (leftContainer.x + leftContainer.width + sectionGap) : sectionGap
+            readonly property real rightBound: root.effectiveRightLayout.length > 0 ? (rightContainer.x - sectionGap) : (contentContainer.width - sectionGap)
+            anchors.verticalCenter: parent.verticalCenter
+            x: {
+                const available = rightBound - leftBound;
+                if (root.isCompactBar && root.effectiveLeftLayout.length > 0 && root.effectiveRightLayout.length > 0) {
+                    if (width <= available) return leftBound + (available - width) / 2;
+                    return Math.max(leftBound, Math.min((contentContainer.width - width) / 2, rightBound - width));
+                }
+                const ideal = (contentContainer.width - width) / 2;
+                if (ideal >= leftBound && (ideal + width) <= rightBound) return ideal;
+                if (width <= available) return leftBound + (available - width) / 2;
+                return Math.max(leftBound, Math.min(ideal, rightBound - width));
+            }
             width: root.useTabWrapper ? (centerMaterialPill.width + (root.hasTabs && root.effectiveMiddleLayout.length > 0 ? (centerLeftOutwardCorner.implicitSize + centerRightOutwardCorner.implicitSize) : 0)) : middleRow.implicitWidth
             height: parent.height
 
@@ -422,7 +456,7 @@ Item {
                 }
                 visible: root.useTabWrapper && root.effectiveMiddleLayout.length > 0
                 anchors.centerIn: parent
-                width: centerMaterialRow.implicitWidth + (root.hasTabs ? 16 : 10)
+                width: centerMaterialRow.implicitWidth + (root.hasTabs ? (root.isCompactBar ? 10 : 16) : (root.isCompactBar ? 8 : 10))
                 height: root.hasTabs ? parent.height : centerMaterialRow.implicitHeight 
                 radius: root.hasTabs ? 0 : Appearance.rounding.full
                 property color fill: root.materialPillBgColor
@@ -436,10 +470,10 @@ Item {
                 RowLayout {
                     id: centerMaterialRow
                     anchors.centerIn: parent
-                    spacing: root.isSplitHug ? root.splitGroupSpacing : 3
+                    spacing: root.isSplitHug ? root.splitGroupSpacing : (root.isCompactBar ? 2 : 3)
 
                     Repeater {
-                        model: root.effectiveMiddleLayout
+                        model: root.useTabWrapper ? root.effectiveMiddleLayout : []
                         delegate: middleMaterialGroupDelegate
                     }
 
@@ -447,6 +481,8 @@ Item {
                         id: middleMaterialGroupDelegate
                         BarGroup {
                             Layout.fillHeight: true
+                            visible: !(modelData === "divisor" && root.isCompactBar)
+                            compact: root.isCompactBar
                             currentIndex: index
                             widgetName: modelData
                             paintBackground: modelData !== "dynamicIsland"
@@ -457,8 +493,12 @@ Item {
                                 Layout.fillHeight: true
                                 source: root.getWidgetUrl(modelData)
                                 onLoaded: {
-                                    if (item && item.hasOwnProperty("mirrored"))
+                                    if ((modelData === "visualizer" || modelData === "dynamicIsland") && item && "mirrored" in item)
                                         item.mirrored = root.getMirroredForIndex(root.effectiveMiddleLayout, index)
+                                    if (item && "compact" in item)
+                                        item.compact = Qt.binding(() => root.isCompactBar)
+                                    if (item && "availableWidth" in item)
+                                        item.availableWidth = Qt.binding(() => root.centerAvailableWidth)
                                 }
                             }
                         }
@@ -489,7 +529,7 @@ Item {
                     : root.isPanel ? 4 : 2
 
                 Repeater {
-                    model: root.effectiveMiddleLayout
+                    model: !root.useTabWrapper ? root.effectiveMiddleLayout : []
                     delegate: middleBarGroupDelegate
                 }
 
@@ -497,6 +537,8 @@ Item {
                     id: middleBarGroupDelegate
                     BarGroup {
                         Layout.fillHeight: true
+                        visible: !(modelData === "divisor" && root.isCompactBar)
+                        compact: root.isCompactBar
                         currentIndex: index
                         widgetName: modelData
                         paintBackground: modelData !== "dynamicIsland"
@@ -505,8 +547,12 @@ Item {
                             Layout.fillHeight: true
                             source: root.getWidgetUrl(modelData)
                             onLoaded: {
-                                if (item && item.hasOwnProperty("mirrored"))
+                                if ((modelData === "visualizer" || modelData === "dynamicIsland") && item && "mirrored" in item)
                                     item.mirrored = root.getMirroredForIndex(root.effectiveMiddleLayout, index)
+                                if (item && "compact" in item)
+                                    item.compact = Qt.binding(() => root.isCompactBar)
+                                if (item && "availableWidth" in item)
+                                    item.availableWidth = Qt.binding(() => root.centerAvailableWidth)
                             }
                         }
                     }
@@ -519,7 +565,7 @@ Item {
                         Layout.topMargin: Config.options.bar.bottom ? -5 : 3
                         source: root.getWidgetUrl(modelData)
                         onLoaded: {
-                            if (item && item.hasOwnProperty("mirrored"))
+                            if ((modelData === "visualizer" || modelData === "dynamicIsland") && item && "mirrored" in item)
                                 item.mirrored = root.getMirroredForIndex(root.effectiveMiddleLayout, index)
                         }
                     }
@@ -529,8 +575,9 @@ Item {
 
         // Right
         Item {
+            id: rightContainer
             anchors.right: parent.right
-            anchors.rightMargin: root.hasTabs ? 0 : (root.useTabWrapper ? (Config.options.hyprland.general.gapsOut || 5) : (Config.options.bar.cornerStyle === 1 ? 4 : Config.options.bar.cornerStyle === 5 ? 4 : 8))
+            anchors.rightMargin: root.hasTabs ? 0 : (root.useTabWrapper ? (Config.options.hyprland.general.gapsOut || 5) : (Config.options.bar.cornerStyle === 1 ? 4 : Config.options.bar.cornerStyle === 5 ? 4 : (root.isCompactBar ? 4 : 8)))
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: root.useTabWrapper ? (rightMaterialPill.width + (root.hasTabs && root.effectiveRightLayout.length > 0 ? rightLeftOutwardCorner.implicitSize : 0)) : rightRow.implicitWidth
@@ -571,7 +618,7 @@ Item {
                 anchors.top: (root.hasTabs && !Config.options.bar.bottom) ? parent.top : undefined
                 anchors.bottom: (root.hasTabs && Config.options.bar.bottom) ? parent.bottom : undefined
                 anchors.centerIn: root.hasTabs ? undefined : parent
-                width: rightMaterialRow.implicitWidth + (root.hasTabs ? 16 : 10)
+                width: rightMaterialRow.implicitWidth + (root.hasTabs ? (root.isCompactBar ? 10 : 16) : (root.isCompactBar ? 8 : 10))
                 height: root.hasTabs ? parent.height : rightMaterialRow.implicitHeight 
                 radius: root.hasTabs ? 0 : Appearance.rounding.full
                 property color fill: root.materialPillBgColor
@@ -585,10 +632,10 @@ Item {
                 RowLayout {
                     id: rightMaterialRow
                     anchors.centerIn: parent
-                    spacing: root.isSplitHug ? root.splitGroupSpacing : 3
+                    spacing: root.isSplitHug ? root.splitGroupSpacing : (root.isCompactBar ? 2 : 3)
 
                     Repeater {
-                        model: root.effectiveRightLayout
+                        model: root.useTabWrapper ? root.effectiveRightLayout : []
                         delegate: rightMaterialGroupDelegate
                     }
 
@@ -596,6 +643,8 @@ Item {
                         id: rightMaterialGroupDelegate
                         BarGroup {
                             Layout.fillHeight: true
+                            visible: !(modelData === "divisor" && root.isCompactBar)
+                            compact: root.isCompactBar
                             currentIndex: index
                             widgetName: modelData
                             totalCount: root.effectiveRightLayout.length
@@ -605,11 +654,13 @@ Item {
                                 Layout.fillHeight: true
                                 source: root.getWidgetUrl(modelData)
                                 onLoaded: {
-                                    if (item && item.hasOwnProperty("mirrored")) {
+                                    if ((modelData === "visualizer" || modelData === "dynamicIsland") && item && "mirrored" in item) {
                                         try {
                                             item.mirrored = root.getMirroredForIndex(root.effectiveRightLayout, index);
                                         } catch (e) {}
                                     }
+                                    if (item && "compact" in item)
+                                        item.compact = Qt.binding(() => root.isCompactBar)
                                 }
                             }
                         }
@@ -628,7 +679,7 @@ Item {
                     : root.isPanel ? 4 : 2
 
                 Repeater {
-                    model: root.effectiveRightLayout
+                    model: !root.useTabWrapper ? root.effectiveRightLayout : []
                     delegate: rightBarGroupDelegate
                 }
 
@@ -636,6 +687,8 @@ Item {
                     id: rightBarGroupDelegate
                     BarGroup {
                         Layout.fillHeight: true
+                        visible: !(modelData === "divisor" && root.isCompactBar)
+                        compact: root.isCompactBar
                         currentIndex: index
                         widgetName: modelData
                         totalCount: root.effectiveRightLayout.length
@@ -643,11 +696,13 @@ Item {
                             Layout.fillHeight: true
                             source: root.getWidgetUrl(modelData)
                             onLoaded: {
-                                if (item && item.hasOwnProperty("mirrored")) {
+                                if ((modelData === "visualizer" || modelData === "dynamicIsland") && item && "mirrored" in item) {
                                     try {
                                         item.mirrored = root.getMirroredForIndex(root.effectiveRightLayout, index);
                                     } catch (e) {}
                                 }
+                                if (item && "compact" in item)
+                                    item.compact = Qt.binding(() => root.isCompactBar)
                             }
                         }
                     }
@@ -660,7 +715,7 @@ Item {
                         Layout.topMargin: Config.options.bar.bottom ? -5 : 3
                         source: root.getWidgetUrl(modelData)
                         onLoaded: {
-                            if (item && item.hasOwnProperty("mirrored")) {
+                            if ((modelData === "visualizer" || modelData === "dynamicIsland") && item && "mirrored" in item) {
                                 try {
                                     item.mirrored = root.getMirroredForIndex(root.effectiveRightLayout, index);
                                 } catch (e) {}

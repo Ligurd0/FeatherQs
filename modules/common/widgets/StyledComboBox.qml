@@ -25,14 +25,21 @@ ComboBox {
         radius: root.buttonRadius
         color: root.glassActive ? ((root.down && !root.popup.visible) || root.hovered ? ColorUtils.transparentize(root.colBackgroundHover, 0.6) : "transparent") : (root.down && !root.popup.visible) ? root.colBackgroundActive : root.hovered ? root.colBackgroundHover : root.colBackground
 
-        WindowGlass {
+        Loader {
             anchors.fill: parent
-            glassEnabled: root.glassActive
-            cardRadius: root.buttonRadius
+            active: root.glassActive
+            sourceComponent: WindowGlass {
+                glassEnabled: true
+                cardRadius: root.buttonRadius
+            }
         }
 
         Behavior on color {
-            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+            ColorAnimation {
+                duration: Appearance.animation.elementMoveFast.duration
+                easing.type: Appearance.animation.elementMoveFast.type
+                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            }
         }
 
         MouseArea {
@@ -51,7 +58,11 @@ ComboBox {
 
         rotation: root.popup.visible ? 180 : 0
         Behavior on rotation {
-            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+            NumberAnimation {
+                duration: Appearance.animation.elementMoveFast.duration
+                easing.type: Appearance.animation.elementMoveFast.type
+                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            }
         }
     }
 
@@ -119,7 +130,11 @@ ComboBox {
             color: itemDelegate.color
 
             Behavior on color {
-                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                ColorAnimation {
+                    duration: Appearance.animation.elementMoveFast.duration
+                    easing.type: Appearance.animation.elementMoveFast.type
+                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                }
             }
 
             MouseArea {

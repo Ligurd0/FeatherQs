@@ -72,31 +72,39 @@ AbstractBackgroundWidget {
                     MaterialSymbol {
                         iconSize: Appearance.font.pixelSize.hugeass
                         text: "location_on"
-                        color: Appearance.colors.colOnPrimaryContainer
-                        opacity: 0.6
+                        color: contentRect.colAccent
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: -2
                         StyledText {
+                            id: localCityText
+                            visible: Weather.loaded
                             Layout.fillWidth: true
                             font.pixelSize: Appearance.font.pixelSize.normal
                             font.weight: Font.Medium
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: contentRect.colText
                             text: root.localCityName
                             elide: Text.ElideRight
+                        }
+                        TextPlaceholder {
+                            target: localCityText
+                            visible: !Weather.loaded
+                            animated: Weather.loadingActive
+                            placeholderWidth: 96
+                            color: contentRect.colSkeleton
                         }
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
                         radius: Appearance.rounding.full
-                        color: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                        color: contentRect.colSubSurface
                         implicitWidth: 28; implicitHeight: 28
                         MaterialSymbol {
                             anchors.centerIn: parent
                             iconSize: Appearance.font.pixelSize.normal
                             text: "settings"
-                            color: Appearance.colors.colOnSurfaceVariant
+                            color: contentRect.colOnSubSurface
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -114,14 +122,13 @@ AbstractBackgroundWidget {
                         Layout.alignment: Qt.AlignRight
                         font.pixelSize: 42; font.weight: Font.Bold
                         font.features: { "tnum": 1 }
-                        color: Appearance.colors.colOnPrimaryContainer
+                        color: contentRect.colText
                         text: root.localTime
                     }
                     StyledText {
                         Layout.alignment: Qt.AlignRight
                         font.pixelSize: Appearance.font.pixelSize.small
-                        color: Appearance.colors.colOnPrimaryContainer
-                        opacity: 0.7
+                        color: contentRect.colTextMuted
                         text: root.localDate
                     }
                 }
@@ -140,11 +147,11 @@ AbstractBackgroundWidget {
                             Layout.preferredWidth: 120; Layout.preferredHeight: 54
                             radius: Appearance.rounding.normal
                             color: modelData.isDay
-                                ? Appearance.colors.colPrimary
-                                : ColorUtils.transparentize(Appearance.colors.colLayer0, 0.8)
+                                ? contentRect.colBadgeBg
+                                : contentRect.colSubSurface
                             property color fg: modelData.isDay
-                                ? Appearance.colors.colOnPrimary
-                                : Appearance.colors.colOnLayer0
+                                ? contentRect.colBadgeFg
+                                : contentRect.colOnSubSurface
                             Behavior on color { ColorAnimation { duration: 400 } }
 
                             ColumnLayout {
@@ -161,19 +168,35 @@ AbstractBackgroundWidget {
                                         elide: Text.ElideRight
                                     }
                                     StyledText {
+                                        id: offsetText
+                                        visible: cityCard.modelData.loaded
                                         font.pixelSize: Appearance.font.pixelSize.smallest
-                                        color: cityCard.fg; opacity: 0.6
+                                        color: cityCard.fg; opacity: 0.72
                                         text: cityCard.modelData.offset
+                                    }
+                                    TextPlaceholder {
+                                        target: offsetText
+                                        visible: !cityCard.modelData.loaded
+                                        placeholderWidth: 32
+                                        color: ColorUtils.applyAlpha(cityCard.fg, 0.28)
                                     }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true; spacing: 4
                                     StyledText {
+                                        id: timeText
+                                        visible: cityCard.modelData.loaded
                                         font.pixelSize: Appearance.font.pixelSize.normal
                                         font.weight: Font.Bold
                                         font.features: { "tnum": 1 }
                                         color: cityCard.fg
                                         text: cityCard.modelData.time
+                                    }
+                                    TextPlaceholder {
+                                        target: timeText
+                                        visible: !cityCard.modelData.loaded
+                                        placeholderWidth: 50
+                                        color: ColorUtils.applyAlpha(cityCard.fg, 0.28)
                                     }
                                     Item { Layout.fillWidth: true }
                                     MaterialSymbol {
@@ -206,7 +229,7 @@ AbstractBackgroundWidget {
                                 anchors.centerIn: parent
                                 iconSize: Appearance.font.pixelSize.normal
                                 text: "arrow_back"
-                                color: Appearance.colors.colOnSurfaceVariant
+                                color: contentRect.colText
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -290,6 +313,46 @@ AbstractBackgroundWidget {
                         required property int index
                         property var cityData: root.worldCities[index] ?? null
                         readonly property bool glassOn: Config.options.background.widgets.glass.enable
+                        readonly property bool blurOn: Config.options.background.widgets.blurWidgets && !clockWrapper.glassOn
+                        readonly property color tintColor: (clockWrapper.cityData?.isDay ?? true)
+                            ? Appearance.colors.colPrimary
+                            : Appearance.colors.colLayer1
+                        readonly property color effectiveBg: {
+                            if (!clockWrapper.blurOn && !clockWrapper.glassOn) {
+                                return (clockWrapper.cityData?.isDay ?? true)
+                                    ? Appearance.colors.colPrimary
+                                    : Appearance.colors.colPrimaryContainer
+                            }
+                            let bg = root.sampleBackgroundColor(
+                                root.x + clockWrapper.x,
+                                root.y + clockWrapper.y,
+                                clockWrapper.width > 0 ? clockWrapper.width : 132,
+                                clockWrapper.height > 0 ? clockWrapper.height : 120
+                            )
+                            if (GlobalStates.screenLocked && Config.options.lock.blur.enable) {
+                                bg = ColorUtils.compositeOver(Appearance.colors.colLayer0, bg, 0.3)
+                            }
+                            if (clockWrapper.blurOn) {
+                                bg = ColorUtils.compositeOver(clockWrapper.tintColor, bg, 0.55)
+                            } else if (clockWrapper.glassOn) {
+                                const tintChoice = Config.options.background.widgets.glass.tint ?? "transparent"
+                                if (tintChoice !== "transparent") {
+                                    bg = ColorUtils.compositeOver(Appearance.getColorFromName(tintChoice), bg, Config.options.background.widgets.glass.tintStrength)
+                                }
+                            }
+                            return bg
+                        }
+                        readonly property bool isDark: ColorUtils.relativeLuminance(clockWrapper.effectiveBg) < 0.24
+                        readonly property color fgColor: (clockWrapper.blurOn || clockWrapper.glassOn)
+                            ? ColorUtils.ensureContrast(
+                                ColorUtils.colorWithHsl(Appearance.colors.colPrimary, 0.22, clockWrapper.isDark ? 0.93 : 0.11, 1.0),
+                                clockWrapper.effectiveBg,
+                                5.5,
+                                clockWrapper.isDark
+                            )
+                            : ((clockWrapper.cityData?.isDay ?? true)
+                                ? Appearance.colors.colOnPrimary
+                                : Appearance.colors.colOnPrimaryContainer)
 
                         Layout.preferredWidth: 132
                         Layout.preferredHeight: 120
@@ -304,9 +367,7 @@ AbstractBackgroundWidget {
                             anchors.fill: parent
                             blurSource: root.wallpaperItem
                             cardRadius: Appearance.rounding?.verylarge ?? 30
-                            tint: (clockWrapper.cityData?.isDay ?? true)
-                                ? Appearance.colors.colPrimary
-                                : Appearance.colors.colLayer1
+                            tint: clockWrapper.tintColor
                             trackX: root.x + clockWrapper.x
                             trackY: root.y + clockWrapper.y
                             visible: clockWrapper.glassOn
@@ -314,15 +375,13 @@ AbstractBackgroundWidget {
 
                         FastBlurred {
                             anchors.fill: parent
-                            visible: Config.options.background.widgets.blurWidgets && !clockWrapper.glassOn
+                            visible: clockWrapper.blurOn
                             blurSource: root.wallpaperItem
                             cardRadius: Appearance.rounding?.verylarge ?? 30
-                            tint: (clockWrapper.cityData?.isDay ?? true)
-                                ? Appearance.colors.colPrimary
-                                : Appearance.colors.colLayer1
+                            tint: clockWrapper.tintColor
                             tintOpacity: 0.55
-                            trackX: root.x
-                            trackY: root.y
+                            trackX: root.x + clockWrapper.x
+                            trackY: root.y + clockWrapper.y
                         }
 
                         AndroidClock {
@@ -330,23 +389,13 @@ AbstractBackgroundWidget {
                             anchors.fill: parent
                             radius: Appearance.rounding?.verylarge ?? 30
 
-                            backgroundColor: Config.options.background.widgets.blurWidgets || clockWrapper.glassOn
+                            backgroundColor: clockWrapper.blurOn || clockWrapper.glassOn
                                 ? "transparent"
-                                : ((clockWrapper.cityData?.isDay ?? true)
-                                    ? Appearance.colors.colPrimary
-                                    : Appearance.colors.colPrimaryContainer)
-                            handColor: (clockWrapper.cityData?.isDay ?? true)
-                                ? Appearance.colors.colOnPrimary
-                                : Appearance.colors.colOnLayer0
-                            centerDotColor: (clockWrapper.cityData?.isDay ?? true)
-                                ? Appearance.colors.colOnPrimary
-                                : Appearance.colors.colOnLayer0
+                                : clockWrapper.effectiveBg
+                            handColor: clockWrapper.fgColor
+                            centerDotColor: clockWrapper.fgColor
                             label:       clockWrapper.cityData?.name ?? ""
-                            labelColor:  Qt.rgba(
-                                ((clockWrapper.cityData?.isDay ?? true) ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer0).r,
-                                ((clockWrapper.cityData?.isDay ?? true) ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer0).g,
-                                ((clockWrapper.cityData?.isDay ?? true) ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer0).b,
-                                0.75)
+                            labelColor:  ColorUtils.applyAlpha(clockWrapper.fgColor, 0.78)
                             labelSpacing: 6
                             autoTime:    false
                             hourAngle: {

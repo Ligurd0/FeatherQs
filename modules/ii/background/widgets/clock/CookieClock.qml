@@ -23,14 +23,45 @@ Item {
     property real originX: 0
     property real originY: 0
     property bool blurWidgets: Config.options.background.widgets.blurWidgets
+    property color effectiveBackdropColor: Appearance.colors.colPrimaryContainer
+
+    readonly property color effectiveCookieBg: root.blurWidgets
+        ? ColorUtils.compositeOver(Appearance.colors.colLayer1, root.effectiveBackdropColor, 0.55)
+        : root.colBackground
+    readonly property bool cookieIsDark: ColorUtils.relativeLuminance(root.effectiveCookieBg) < 0.24
 
     property color colShadow: Appearance.colors.colShadow
     property color colBackground: Appearance.colors.colPrimaryContainer
-    property color colOnBackground: ColorUtils.mix(Appearance.colors.colSecondary, Appearance.colors.colPrimaryContainer, 0.15)
-    property color colBackgroundInfo: ColorUtils.mix(Appearance.colors.colPrimary, Appearance.colors.colPrimaryContainer, 0.55)
-    property color colHourHand: Appearance.colors.colPrimary
-    property color colMinuteHand: Appearance.colors.colTertiary
-    property color colSecondHand: Appearance.colors.colPrimary
+    property color colOnBackground: root.blurWidgets
+        ? ColorUtils.ensureContrast(
+            ColorUtils.colorWithHsl(Appearance.colors.colSecondary, 0.35, root.cookieIsDark ? 0.85 : 0.16, 1.0),
+            root.effectiveCookieBg, 4.5, root.cookieIsDark
+        )
+        : ColorUtils.mix(Appearance.colors.colSecondary, Appearance.colors.colPrimaryContainer, 0.15)
+    property color colBackgroundInfo: root.blurWidgets
+        ? ColorUtils.ensureContrast(
+            ColorUtils.colorWithHsl(Appearance.colors.colPrimary, 0.55, root.cookieIsDark ? 0.82 : 0.22, 1.0),
+            root.effectiveCookieBg, 4.5, root.cookieIsDark
+        )
+        : ColorUtils.mix(Appearance.colors.colPrimary, Appearance.colors.colPrimaryContainer, 0.55)
+    property color colHourHand: root.blurWidgets
+        ? ColorUtils.ensureContrast(
+            ColorUtils.colorWithHsl(Appearance.colors.colPrimary, 0.60, root.cookieIsDark ? 0.84 : 0.22, 1.0),
+            root.effectiveCookieBg, 4.5, root.cookieIsDark
+        )
+        : Appearance.colors.colPrimary
+    property color colMinuteHand: root.blurWidgets
+        ? ColorUtils.ensureContrast(
+            ColorUtils.colorWithHsl(Appearance.colors.colTertiary, 0.55, root.cookieIsDark ? 0.86 : 0.20, 1.0),
+            root.effectiveCookieBg, 4.5, root.cookieIsDark
+        )
+        : Appearance.colors.colTertiary
+    property color colSecondHand: root.blurWidgets
+        ? ColorUtils.ensureContrast(
+            ColorUtils.colorWithHsl(Appearance.colors.colPrimary, 0.65, root.cookieIsDark ? 0.80 : 0.28, 1.0),
+            root.effectiveCookieBg, 3.5, root.cookieIsDark
+        )
+        : Appearance.colors.colPrimary
 
     readonly property list<string> clockNumbers: DateTime.time.split(/[: ]/)
     readonly property int clockHour: parseInt(clockNumbers[0]) % 12
@@ -141,6 +172,7 @@ Item {
             tintOpacity: 0.55
             trackX: root.originX + root.x
             trackY: root.originY + root.y
+            forceLive: Config.options.background.widgets.clock.cookie.constantlyRotate
             visible: false
         }
         OpacityMask {

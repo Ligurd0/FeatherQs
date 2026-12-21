@@ -30,22 +30,24 @@ Item {
     property bool isLeft: isTopLeft || isBottomLeft
     property bool isRight: isTopRight || isBottomRight
 
-    Item {
-        id: glassLayer
-        visible: root.glassOn
+    Loader {
+        id: glassLayerLoader
+        active: root.glassOn
         x: shape.x
         y: shape.y
         width: root.implicitSize
         height: root.implicitSize
-        layer.enabled: root.glassOn
-        layer.effect: OpacityMask {
-            maskSource: shape
-        }
+        sourceComponent: Item {
+            layer.enabled: true
+            layer.effect: OpacityMask {
+                maskSource: shape
+            }
 
-        WindowGlass {
-            anchors.fill: parent
-            glassEnabled: root.glassOn
-            tint: root.color
+            WindowGlass {
+                anchors.fill: parent
+                glassEnabled: true
+                tint: root.color
+            }
         }
     }
 

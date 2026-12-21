@@ -14,14 +14,27 @@ Singleton {
     readonly property real percentage: root.tokenLimit > 0 ? Math.min(root.tokens / root.tokenLimit, 1) : 0
     readonly property int activeSessions: root.sessions.length
 
+    readonly property bool widgetOnBar: {
+        const layouts = Config.options?.bar?.layouts;
+        const di = Config.options?.bar?.dynamicIsland;
+        const lists = [
+            layouts?.leftLayout ?? [],
+            layouts?.middleLayout ?? [],
+            layouts?.rightLayout ?? [],
+            di?.leftWidgets ?? [],
+            di?.rightWidgets ?? []
+        ];
+        return lists.some(list => list.includes("aiUsage"));
+    }
+
     function refresh() {
-        if (Config.options.bar.aiUsage.claudeEnabled && !usageProc.running) usageProc.running = true;
+        if (Config.options.bar.aiUsage.claudeEnabled && root.widgetOnBar && !usageProc.running) usageProc.running = true;
     }
 
     Timer {
         interval: Config.options.bar.aiUsage.updateInterval * 1000
         repeat: true
-        running: Config.ready && Config.options.bar.aiUsage.claudeEnabled
+        running: Config.ready && Config.options.bar.aiUsage.claudeEnabled && root.widgetOnBar
         triggeredOnStart: true
         onTriggered: root.refresh()
     }
