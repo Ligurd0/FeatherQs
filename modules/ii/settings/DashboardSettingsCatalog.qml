@@ -483,13 +483,16 @@ QtObject {
                 { type: "slider", key: "desktop:Blur Size", title: Translation.tr("Blur size"), icon: "blur_on", percent: false },
                 { type: "select", key: "desktop:Split blur amount", title: Translation.tr("Split blur amount"), icon: "thumbnail_bar" },
                 { type: "select", key: "desktop:Split blur side", title: Translation.tr("Split blur side"), icon: "align_horizontal_left" },
-                { type: "combo", key: "desktop:Transitions", title: Translation.tr("Transitions"), icon: "animation" }
+                { type: "combo", key: "desktop:Transitions", title: Translation.tr("Transitions"), icon: "animation" },
+                { type: "toggle", key: "desktop:Cache blur and colors", title: Translation.tr("Cache blur and colors"), icon: "cached", tip: Translation.tr("Significantly speeds up wallpaper loading, but uses local disk space") }
             ]
         },
         {
             page: Translation.tr("Desktop"), title: Translation.tr("Centered wallpaper"), icon: "filter_center_focus", cards: [
                 { type: "toggle", key: "desktop:Wallpaper/Centered wallpaper/Enable", title: Translation.tr("Enable"), icon: "wallpaper" },
                 { type: "toggle", key: "desktop:Wallpaper/Centered wallpaper/Show only when locked", title: Translation.tr("Only when locked"), icon: "lock" },
+                { type: "toggle", key: "desktop:Wallpaper/Centered wallpaper/Transparent background", title: Translation.tr("Transparent background"), icon: "opacity" },
+                { type: "toggle", key: "desktop:Wallpaper/Centered wallpaper/Blur when locked", title: Translation.tr("Blur background when locked"), icon: "blur_on" },
                 { type: "slider", key: "desktop:Wallpaper/Centered wallpaper/Size", title: Translation.tr("Size"), icon: "aspect_ratio", percent: false },
                 { type: "swatch", key: "desktop:Centered color", title: Translation.tr("Background color"), icon: "palette", w: 2 },
                 { type: "shape", key: "desktop:Centered shape", title: Translation.tr("Shape"), icon: "shapes" }

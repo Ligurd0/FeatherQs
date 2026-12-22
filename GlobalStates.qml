@@ -11,6 +11,7 @@ Singleton {
     id: root
     signal requestBluetoothDialog()
     signal dismissTouchPopups(var exceptPopup)
+    signal lockRequested()
     property bool barOpen: true
     property bool barStyleEditorOpen: false
     property bool crosshairOpen: false
@@ -52,6 +53,7 @@ Singleton {
     property real desktopMenuX: 0
     property real desktopMenuY: 0
     property string wallpaperSelectorTarget: "wallpaper"
+    property string wallpaperSelectorInitialMode: ""
     property bool dropShelfOpen: false
     property real dropShelfX: 0
     property real dropShelfY: 0

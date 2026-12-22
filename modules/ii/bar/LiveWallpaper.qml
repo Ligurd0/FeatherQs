@@ -26,11 +26,12 @@ MouseArea {
 
     onClicked: (mouse) => {
         if (mouse.button !== Qt.LeftButton) return;
-        if (LiveWallpaper.available) LiveWallpaper.toggle();
-        else Wallpapers.openFallbackPicker(
-            Appearance.m3colors.darkmode,
-            Config.options.wallpaperSelector.liveWallpapersPath ?? ""
-        );
+        if (LiveWallpaper.available && !LiveWallpaper.stoppedForPowerSaver) {
+            LiveWallpaper.toggle();
+        } else {
+            GlobalStates.wallpaperSelectorInitialMode = "live";
+            GlobalStates.wallpaperSelectorOpen = true;
+        }
     }
     onPressAndHold: (mouse) => {
         if (mouse.button === Qt.RightButton) root.styleEditorRequested();
@@ -40,15 +41,23 @@ MouseArea {
         // A MouseArea has containsMouse, not hovered, and StyledToolTip reads an
         // undefined hovered as "always on". Without this the tip never goes away.
         extraVisibleCondition: root.containsMouse
-        text: !LiveWallpaper.available
-            ? Translation.tr("Pick a live wallpaper")
-            : LiveWallpaper.paused
-                ? Translation.tr("Live wallpaper paused")
-                : Translation.tr("Live wallpaper playing")
+        text: LiveWallpaper.stoppedForPowerSaver
+            ? Translation.tr("Live wallpaper stopped (Power Saver)")
+            : !LiveWallpaper.available
+                ? Translation.tr("Pick a live wallpaper")
+                : LiveWallpaper.paused
+                    ? Translation.tr("Live wallpaper paused")
+                    : Translation.tr("Live wallpaper playing")
     }
 
     component Glyph: MaterialSymbol {
-        text: !LiveWallpaper.available ? "video_library" : LiveWallpaper.paused ? "play_arrow" : "pause"
+        text: LiveWallpaper.stoppedForPowerSaver
+            ? "energy_savings_leaf"
+            : !LiveWallpaper.available
+                ? "video_library"
+                : LiveWallpaper.paused
+                    ? "play_arrow"
+                    : "pause"
         iconSize: Appearance.font.pixelSize.normal
         fill: 1
         color: root.isMaterial ? Appearance.colors.colPrimary : root.contentColor

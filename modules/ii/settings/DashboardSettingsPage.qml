@@ -757,6 +757,7 @@ Item {
                 controlKey: entry.key ?? ""
                 override: entry.key ? catalog.controlFor(entry.key) : null
                 title: entry.title ?? ""
+                tip: entry.tip ?? ""
                 icon: entry.icon ?? "toggle_on"
                 tileShape: entry.shape ?? MaterialShape.Shape.Cookie6Sided
                 pager: root.pager

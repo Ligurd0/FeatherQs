@@ -268,9 +268,9 @@ Item {
                                 width: wallpaperRect.coverWidth
                                 height: wallpaperRect.coverHeight
                                 fillMode: Image.PreserveAspectCrop
-                                source: Config.options.sidebar.bannerImage !== "" 
-                                    ? Config.options.sidebar.bannerImage 
-                                    : Config.options.background.wallpaperPath
+                                source: Config.options.sidebar.bannerImage !== ""
+                                    ? Config.options.sidebar.bannerImage
+                                    : Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
                                 cache: false
                                 antialiasing: true
                                 sourceSize.width: wallpaperRect.width * 2

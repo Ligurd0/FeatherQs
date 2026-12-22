@@ -14,6 +14,7 @@ DashboardCard {
     property var tileShape: MaterialShape.Shape.Cookie6Sided
 
     property var override: null
+    property string tip: ""
     property string actionIcon: ""
     property string actionTip: ""
 
@@ -117,12 +118,19 @@ DashboardCard {
     }
 
     MouseArea {
+        id: cardMouseArea
         anchors.fill: parent
+        hoverEnabled: root.tip !== ""
         cursorShape: Qt.PointingHandCursor
         onClicked: {
             if (!root.control) return;
             const next = !root.checked;
             Qt.callLater(() => root.control.set(next));
+        }
+
+        StyledToolTip {
+            text: root.tip
+            extraVisibleCondition: root.tip !== "" && cardMouseArea.containsMouse
         }
     }
 

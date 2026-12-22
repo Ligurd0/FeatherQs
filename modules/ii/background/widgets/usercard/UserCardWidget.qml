@@ -269,7 +269,7 @@ AbstractBackgroundWidget {
                     // Only feeds the FastBlur used when widget blur is off
                     property string effectiveSource: Config.options.background.widgets.blurWidgets ? "" : "file://" + (GlobalStates.screenLocked && Config.options.background.lockWall !== ""
                         ? Config.options.background.lockWall
-                        : Config.options.background.wallpaperPath)
+                        : Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath))
 
                     Image {
                         id: bgImageA
@@ -437,7 +437,7 @@ AbstractBackgroundWidget {
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: GlobalStates.screenLocked = true
+                                    onClicked: GlobalStates.lockRequested()
                                 }
                             }
 
@@ -577,7 +577,7 @@ AbstractBackgroundWidget {
 
                         Image {
                             anchors.fill: parent
-                            source: Config.options.sidebar.bannerImage || Config.options.background.wallpaperPath
+                            source: Config.options.sidebar.bannerImage || Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: false
@@ -784,7 +784,7 @@ AbstractBackgroundWidget {
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: GlobalStates.screenLocked = true
+                                    onClicked: GlobalStates.lockRequested()
                                 }
                             }
 

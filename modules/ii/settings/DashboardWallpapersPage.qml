@@ -152,8 +152,8 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 5
                 Layout.fillHeight: true
-                desktopPath: root.desktopPath
-                lockPath: root.synced ? root.desktopPath : root.lockPath
+                desktopPath: Images.displayPathForWallpaper(root.desktopPath, Config.options.background.thumbnailPath)
+                lockPath: Images.displayPathForWallpaper(root.synced ? root.desktopPath : root.lockPath, Config.options.background.thumbnailPath)
                 synced: root.synced
                 target: root.target
                 onTargetSelected: value => root.target = value

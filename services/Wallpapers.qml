@@ -1,6 +1,7 @@
 import qs.modules.common
 import qs.modules.common.models
 import qs.modules.common.functions
+import qs.services
 import QtQuick
 import Qt.labs.folderlistmodel
 import Quickshell
@@ -40,6 +41,7 @@ Singleton {
     property real thumbnailGenerationProgress: 0
     property string previewPath: ""  // Set during arrow navigation; empty by default
     property string confirmedPath: ""  // Holds confirmed path until config catches up
+    property string confirmedThumbnailPath: ""  // Holds cached frame-0 thumbnail for instant live transitions
 
     signal changed()
     signal thumbnailGenerated(directory: string)
@@ -61,7 +63,51 @@ Singleton {
         id: applyProc
     }
     
+    Timer {
+        id: confirmedClearTimer
+        interval: 5000
+        repeat: false
+        onTriggered: {
+            root.confirmedPath = "";
+            root.confirmedThumbnailPath = "";
+        }
+    }
+
+    function _maybeClearConfirmed() {
+        const cfgPath = FileUtils.trimFileProtocol(Config.options?.background?.wallpaperPath ?? "");
+        const cfgThumb = FileUtils.trimFileProtocol(Config.options?.background?.thumbnailPath ?? "");
+        const confPath = FileUtils.trimFileProtocol(root.confirmedPath ?? "");
+        const confThumb = FileUtils.trimFileProtocol(root.confirmedThumbnailPath ?? "");
+        if (confPath === "") {
+            root.confirmedThumbnailPath = "";
+            confirmedClearTimer.stop();
+            return;
+        }
+        const confIsLive = Images.isValidLiveByName(confPath);
+        if (confIsLive) {
+            // Clear only once BOTH wallpaperPath and thumbnailPath caught up to avoid double transition triggers.
+            if (cfgPath === confPath && (confThumb === "" || cfgThumb === confThumb)) {
+                root.confirmedPath = "";
+                root.confirmedThumbnailPath = "";
+                confirmedClearTimer.stop();
+            }
+        } else if (cfgPath === confPath) {
+            root.confirmedPath = "";
+            root.confirmedThumbnailPath = "";
+            confirmedClearTimer.stop();
+        }
+    }
+
+    Connections {
+        target: Config.options?.background ?? null
+        function onWallpaperPathChanged() { root._maybeClearConfirmed(); }
+        function onThumbnailPathChanged() { root._maybeClearConfirmed(); }
+    }
+
     function openFallbackPicker(darkMode = Appearance.m3colors.darkmode, startDir = "") {
+        root.confirmedPath = "";
+        root.confirmedThumbnailPath = "";
+        confirmedClearTimer.stop();
         const args = [Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light"];
         if (startDir !== "") {
             args.push("--start-dir", startDir);
@@ -71,8 +117,45 @@ Singleton {
 
     function apply(path, darkMode = Appearance.m3colors.darkmode) {
         if (!path || path.length === 0) return;
-        root.confirmedPath = path;
-        Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light", "--image", path]);
+        const cleanPath = FileUtils.trimFileProtocol(path);
+        LiveWallpaper.prepareAndApply(cleanPath, darkMode);
+    }
+
+    function applyPrepared(cleanPath, darkMode = Appearance.m3colors.darkmode, startPaused = false, skipMpv = false, deferMpvStart = false) {
+        if (!cleanPath || cleanPath.length === 0) return;
+        const args = [Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light", "--image", cleanPath];
+        if (Images.isValidLiveByName(cleanPath)) {
+            const cachedFrame0 = WallpaperCache.frame0For(cleanPath);
+            if (cachedFrame0 !== "") {
+                // Instant 0 ms transition start in QML RAM without waiting for switchwall.sh / config.json.
+                root.confirmedThumbnailPath = cachedFrame0;
+                root.confirmedPath = cleanPath;
+                confirmedClearTimer.restart();
+                args.push("--thumb", cachedFrame0);
+            } else {
+                root.confirmedPath = "";
+                root.confirmedThumbnailPath = "";
+                confirmedClearTimer.stop();
+            }
+            const mons = Quickshell.screens.map(s => s.name).filter(n => n && n.length > 0);
+            if (mons.length > 0) {
+                args.push("--monitors", mons.join(","));
+            }
+            args.push("--skip-mpv");
+            LiveWallpaper.notifyApplying(cleanPath, startPaused, deferMpvStart);
+        } else {
+            root.confirmedThumbnailPath = "";
+            root.confirmedPath = cleanPath;
+            confirmedClearTimer.restart();
+            if (skipMpv) {
+                args.push("--skip-mpv");
+            }
+            LiveWallpaper.notifyStaticApplying(true, skipMpv);
+        }
+        if (startPaused) {
+            args.push("--start-paused");
+        }
+        Quickshell.execDetached(args);
         root.changed()
     }
 

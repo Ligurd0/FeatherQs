@@ -227,8 +227,18 @@ Scope {
             Quickshell.execDetached(["bash", "-c", "pidof hyprlock || hyprlock"]);
             return;
         }
+        if (GlobalStates.screenLocked) return;
         root.setLockFlag(true);
-        GlobalStates.screenLocked = true;
+        LiveWallpaper.prepareForLock(() => {
+            GlobalStates.screenLocked = true;
+        });
+    }
+
+    Connections {
+        target: GlobalStates
+        function onLockRequested() {
+            root.lock();
+        }
     }
 
     IpcHandler {

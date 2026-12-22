@@ -181,7 +181,7 @@ Item {
         if (!live) return ""
         const lockWall = Config.options.background.lockWall ?? ""
         const path = GlobalStates.screenLocked && lockWall !== "" ? lockWall : Config.options.background.wallpaperPath
-        return /\.(mp4|webm|mkv|avi|mov)$/.test(path) ? Config.options.background.thumbnailPath : path
+        return Images.displayPathForWallpaper(path, LiveWallpaper.effectiveBackdropPath)
     }
 
     Loader {

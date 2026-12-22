@@ -15,13 +15,16 @@ Item {
     property real trackY: 0
     property bool forceLive: false
 
-    readonly property bool _isVideoWallpaper: /\.(mp4|webm|mkv|avi|mov)$/i.test(Config.options.background.wallpaperPath)
-    readonly property bool _shouldLive: root.forceLive || Collage.enabled || root._isVideoWallpaper
+    readonly property bool _isVideoWallpaper: Images.isValidLiveByName(Config.options.background.wallpaperPath)
+    readonly property bool _shouldLive: root.forceLive || Collage.enabled
+    readonly property bool _usePreblurred: Boolean(root.blurSource?.isPreblurred) && !root._shouldLive && root.blurRadius > 0
     readonly property real oversample: blurRadius * 1.5
 
+    clip: root.cardRadius <= 0
+
     function requestCapture() {
-        if (!root._shouldLive && root.blurSource && root.visible && root.width > 0 && root.height > 0) {
-            shaderSource.scheduleUpdate();
+        if (!root._usePreblurred && !root._shouldLive && root.blurSource && root.visible && root.width > 0 && root.height > 0 && fallbackLoader.item) {
+            fallbackLoader.item.scheduleCapture();
         }
     }
 
@@ -88,6 +91,16 @@ Item {
         function onWallpaperPathChanged() {
             settleCaptureTimer.restart();
         }
+        function onThumbnailPathChanged() {
+            settleCaptureTimer.restart();
+        }
+    }
+
+    Connections {
+        target: LiveWallpaper
+        function onEffectiveBackdropPathChanged() {
+            settleCaptureTimer.restart();
+        }
     }
 
     Connections {
@@ -97,7 +110,7 @@ Item {
         }
     }
 
-    layer.enabled: true
+    layer.enabled: root.cardRadius > 0
     layer.effect: OpacityMask {
         maskSource: Rectangle {
             width: root.width; height: root.height
@@ -105,31 +118,75 @@ Item {
         }
     }
 
-    FastBlur {
-        id: blur
-        x: -root.oversample
-        y: -root.oversample
-        width: root.width + root.oversample * 2
-        height: root.height + root.oversample * 2
-        radius: root.blurRadius
-        visible: root.blurSource !== null
-        source: root.blurSource ? shaderSource : null
+    // Fast path: share a single pre-baked blurred backdrop texture across all widgets (0 FastBlur/FBO passes).
+    Image {
+        id: preblurredImg
+        visible: root._usePreblurred
+        readonly property point originOffset: {
+            var _fx = root.trackX;
+            var _fy = root.trackY;
+            var _rx = root.x;
+            var _ry = root.y;
+            var _rw = root.width;
+            var _rh = root.height;
+            var _rv = root.visible;
+            if (!root._usePreblurred || !root.blurSource) return Qt.point(0, 0);
+            var _bw = root.blurSource.width;
+            var _bh = root.blurSource.height;
+            return root.mapToItem(root.blurSource, 0, 0);
+        }
+        x: -originOffset.x
+        y: -originOffset.y
+        width: root.blurSource ? root.blurSource.width : 0
+        height: root.blurSource ? root.blurSource.height : 0
+        fillMode: Image.PreserveAspectCrop
+        source: root._usePreblurred && root.blurSource ? (root.blurSource.source ?? "") : ""
+        sourceSize: Qt.size(1280, 800)
+        cache: true
+        asynchronous: true
+        smooth: true
+    }
 
-        ShaderEffectSource {
-            id: shaderSource
-            sourceItem: root.blurSource
-            sourceRect: {
-                var _fx = root.trackX
-                var _fy = root.trackY
-                if (!root.blurSource) return Qt.rect(0, 0, 0, 0)
-                var pt = root.mapToItem(root.blurSource, -root.oversample, -root.oversample)
-                return Qt.rect(pt.x, pt.y, blur.width, blur.height)
+    // Fallback path: live FastBlur + ShaderEffectSource (for DashboardCard, Collage, glass, or cold cache miss).
+    Loader {
+        id: fallbackLoader
+        anchors.fill: parent
+        active: !root._usePreblurred && root.blurSource !== null
+        sourceComponent: Item {
+            anchors.fill: parent
+
+            function scheduleCapture() {
+                if (!root._shouldLive) {
+                    shaderSource.scheduleUpdate();
+                }
             }
-            hideSource: false
-            live: root._shouldLive
-            textureSize: root.blurRadius >= 16
-                ? Qt.size(Math.max(1, Math.ceil(blur.width * 0.5)), Math.max(1, Math.ceil(blur.height * 0.5)))
-                : Qt.size(0, 0)
+
+            FastBlur {
+                id: blur
+                x: -root.oversample
+                y: -root.oversample
+                width: root.width + root.oversample * 2
+                height: root.height + root.oversample * 2
+                radius: root.blurRadius
+                source: root.blurSource ? shaderSource : null
+
+                ShaderEffectSource {
+                    id: shaderSource
+                    sourceItem: root.blurSource
+                    sourceRect: {
+                        var _fx = root.trackX
+                        var _fy = root.trackY
+                        if (!root.blurSource) return Qt.rect(0, 0, 0, 0)
+                        var pt = root.mapToItem(root.blurSource, -root.oversample, -root.oversample)
+                        return Qt.rect(pt.x, pt.y, blur.width, blur.height)
+                    }
+                    hideSource: false
+                    live: root._shouldLive
+                    textureSize: root.blurRadius >= 16
+                        ? Qt.size(Math.max(1, Math.ceil(blur.width * 0.5)), Math.max(1, Math.ceil(blur.height * 0.5)))
+                        : Qt.size(0, 0)
+                }
+            }
         }
     }
 

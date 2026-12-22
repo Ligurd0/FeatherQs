@@ -27,8 +27,11 @@ Singleton {
     property string _activePath: ""
     property bool _cacheReady: false
 
-    readonly property int maxCachedGrids: 8
-    readonly property string cachePath: FileUtils.trimFileProtocol(`${Directories.cache}/wallpaper_grids.json`)
+    readonly property int maxCachedGrids: 32
+    readonly property bool cacheEnabled: Config.options?.background?.cacheBlurAndColors ?? true
+    readonly property string cachePath: FileUtils.trimFileProtocol(`${Directories.cache}/wallpaper_cache/grids.json`)
+    readonly property string legacyCachePath: FileUtils.trimFileProtocol(`${Directories.cache}/wallpaper_grids.json`)
+    property bool _triedLegacy: false
 
     function _cleanPath(p) {
         if (!p) return "";
@@ -52,14 +55,11 @@ Singleton {
     }
 
     function _persistCache() {
-        const thumbClean = root._cleanPath(Config.options?.background?.thumbnailPath ?? "");
+        if (!root.cacheEnabled) return;
         const persistedOrder = [];
         const persistedGrids = {};
         for (let i = 0; i < root._order.length; i++) {
             const k = root._order[i];
-            const sep = k.lastIndexOf("|");
-            const kPath = sep >= 0 ? k.slice(0, sep) : k;
-            if (thumbClean && kPath === thumbClean) continue;
             if (Object.prototype.hasOwnProperty.call(root._grids, k)) {
                 persistedOrder.push(k);
                 persistedGrids[k] = root._grids[k];
@@ -69,6 +69,12 @@ Singleton {
             order: persistedOrder,
             grids: persistedGrids
         }));
+    }
+
+    onCacheEnabledChanged: {
+        if (root.cacheEnabled && root._order.length > 0) {
+            root._persistCache();
+        }
     }
 
     function _enqueuePending() {
@@ -223,6 +229,52 @@ Singleton {
             }
         }
         onLoadFailed: {
+            if (!root._triedLegacy) {
+                root._triedLegacy = true;
+                legacyCacheView.reload();
+                return;
+            }
+            root._cacheReady = true;
+            if (Object.keys(root._pendingByKey).length > 0) {
+                requestDebounce.restart();
+            }
+        }
+    }
+
+    FileView {
+        id: legacyCacheView
+        path: Qt.resolvedUrl(root.legacyCachePath)
+        printErrors: false
+        onLoaded: {
+            try {
+                const raw = legacyCacheView.text().trim();
+                if (raw.length > 0) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.grids && typeof parsed.grids === "object") {
+                        const order = Array.isArray(parsed.order) ? parsed.order : Object.keys(parsed.grids);
+                        let loadedAny = false;
+                        for (let i = 0; i < order.length; i++) {
+                            const k = order[i];
+                            const g = parsed.grids[k];
+                            if (g && g.cols > 0 && g.rows > 0 && Array.isArray(g.rgb) && g.rgb.length >= g.cols * g.rows * 3) {
+                                root._grids[k] = g;
+                                root._touchKey(k);
+                                loadedAny = true;
+                            }
+                        }
+                        if (loadedAny) {
+                            root.revision++;
+                            root._persistCache();
+                        }
+                    }
+                }
+            } catch (e) {}
+            root._cacheReady = true;
+            if (Object.keys(root._pendingByKey).length > 0) {
+                requestDebounce.restart();
+            }
+        }
+        onLoadFailed: {
             root._cacheReady = true;
             if (Object.keys(root._pendingByKey).length > 0) {
                 requestDebounce.restart();
@@ -245,10 +297,7 @@ Singleton {
                         root._grids[key] = parsed;
                         root._touchKey(key);
                         root.revision++;
-                        const thumbClean = root._cleanPath(Config.options?.background?.thumbnailPath ?? "");
-                        if (!thumbClean || path !== thumbClean) {
-                            root._persistCache();
-                        }
+                        root._persistCache();
                     }
                 } catch (e) {
                     console.warn("[WallpaperColorSampler] JSON parse error:", e);

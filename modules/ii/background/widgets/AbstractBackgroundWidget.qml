@@ -70,8 +70,8 @@ AbstractWidget {
             return Config.options.background.lockWall;
         return Wallpapers.previewPath || Wallpapers.confirmedPath || Config.options.background.wallpaperPath;
     }
-    property bool wallpaperIsVideo: /\.(mp4|webm|mkv|avi|mov)$/i.test(root.effectiveWallpaperPath)
-    property string wallpaperPath: root.wallpaperIsVideo ? Config.options.background.thumbnailPath : root.effectiveWallpaperPath
+    property bool wallpaperIsVideo: Images.isValidLiveByName(root.effectiveWallpaperPath)
+    property string wallpaperPath: Images.displayPathForWallpaper(root.effectiveWallpaperPath, LiveWallpaper.effectiveBackdropPath)
 
     function sampleBackgroundColor(regionX, regionY, regionW, regionH) {
         if (root.wallpaperSafetyTriggered)

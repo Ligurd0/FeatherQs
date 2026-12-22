@@ -30,7 +30,7 @@ DropArea {
 
         if (drop.urls.length === 1) {
             const path = CF.FileUtils.trimFileProtocol(decodeURIComponent(drop.urls[0].toString()))
-            const validExt = /\.(png|jpe?g|webp|bmp|gif)$/i.test(path)
+            const validExt = Images.isValidImageByName(path) || Images.isValidLiveByName(path)
             if (validExt) {
                 Wallpapers.select(path, Appearance.m3colors.darkmode)
             } else {
@@ -52,9 +52,8 @@ DropArea {
         color: CF.ColorUtils.transparentize(Appearance.colors.colPrimary, 0.6)
 
         property bool isSingleImage: root.currentUrls.length === 1
-            && /\.(png|jpe?g|webp|bmp|gif)$/i.test(
-                CF.FileUtils.trimFileProtocol(root.currentUrls[0].toString())
-            )
+            && (Images.isValidImageByName(CF.FileUtils.trimFileProtocol(root.currentUrls[0].toString()))
+                || Images.isValidLiveByName(CF.FileUtils.trimFileProtocol(root.currentUrls[0].toString())))
 
         ColumnLayout {
             anchors.centerIn: parent

@@ -338,7 +338,7 @@ Item {
                         Image {
                             id: ovBgSource
                             anchors.fill: parent
-                            source: Config.options.background.wallpaperPath
+                            source: Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: true

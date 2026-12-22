@@ -17,6 +17,13 @@ MouseArea {
     property bool useDarkMode: Appearance.m3colors.darkmode
     property bool showControls: false
     property string source: "local"
+    property bool liveMode: false
+    property string liveSearchQuery: ""
+    onLiveModeChanged: {
+        const q = root.activeFilterField?.text ?? "";
+        if (root.liveMode) root.liveSearchQuery = q;
+        else Wallpapers.searchQuery = q;
+    }
     property string selectedResolution: "1080p"
     property string selectedColorGroup: ""
     property bool toolbarVisible: showControls || Config.options.wallpaperSelector.showSearchbar
@@ -24,19 +31,35 @@ MouseArea {
     property Item activeFilterField: null
 
     property var quickDirs: [
-        { icon: "home",       name: "Home   ",       path: `${Directories.home}`,                alwaysVisible: Config.options.wallpaperSelector.showHomePath },
-        { icon: "wallpaper",  name: "Wallpapers   ", path: `${Directories.pictures}/Wallpapers`, alwaysVisible: true },
-        { icon: "imagesmode", name: "Homework   ",   path: `${Directories.pictures}/homework`,   alwaysVisible: Config.options.policies.weeb },
-        { icon: "casino",     name: "Random   ",     path: `${Directories.pictures}/Random`,     alwaysVisible: true },
-        { 
-            icon: "image",     
-            name: Config.options.wallpaperSelector.userPath?.trim().length > 0 
+        { icon: "home",           name: "Home   ",                               path: `${Directories.home}`,                mode: "static", alwaysVisible: Config.options.wallpaperSelector.showHomePath },
+        { icon: "wallpaper",      name: "Wallpapers   ",                         path: `${Directories.pictures}/Wallpapers`, mode: "static", alwaysVisible: true },
+        { icon: "video_template", name: Translation.tr("Live wallpapers") + "   ", path: `${Directories.pictures}/Wallpapers`, mode: "live",   alwaysVisible: true },
+        { icon: "imagesmode",     name: "Homework   ",                           path: `${Directories.pictures}/homework`,   mode: "static", alwaysVisible: Config.options.policies.weeb },
+        { icon: "casino",         name: "Random   ",                             path: `${Directories.pictures}/Random`,     mode: "static", alwaysVisible: true },
+        {
+            icon: "image",
+            name: Config.options.wallpaperSelector.userPath?.trim().length > 0
                 ? Config.options.wallpaperSelector.userPath.split("/").filter(s => s.length > 0).pop() + "   "
                 : "Custom   ",
-            path: Config.options.wallpaperSelector.userPath, 
-            alwaysVisible: Config.options.wallpaperSelector.userPath?.trim().length > 0 
+            path: Config.options.wallpaperSelector.userPath,
+            mode: "static",
+            alwaysVisible: Config.options.wallpaperSelector.userPath?.trim().length > 0
         }
     ]
+
+    Component.onCompleted: {
+        const initMode = GlobalStates.wallpaperSelectorInitialMode;
+        if (initMode === "live") {
+            root.liveMode = true;
+            root.source = "local";
+        } else if (initMode === "static") {
+            root.liveMode = false;
+        } else if (GlobalStates.wallpaperSelectorTarget !== "lockWall"
+                   && Images.isValidLiveByName(Config.options.background.wallpaperPath)) {
+            root.liveMode = true;
+        }
+        GlobalStates.wallpaperSelectorInitialMode = "";
+    }
 
     // Wallhaven 9-color filter groups — surfaced in the header array like blapples' picker.
     readonly property var wallhavenColorGroups: [
@@ -80,6 +103,9 @@ MouseArea {
                     GlobalStates.wallpaperSelectorTarget = "wallpaper";
                     GlobalStates.wallpaperSelectorOpen = false;
                 });
+            } else if (Images.isValidLiveByName(filePath)) {
+                Wallpapers.stopPreview();
+                Wallpapers.apply(filePath, root.useDarkMode);
             } else {
                 // Stop preview FIRST so wallpaperPath reverts to the old wallpaper,
                 // then select() sets confirmedPath to the new one — this causes
@@ -202,7 +228,9 @@ MouseArea {
                 anchors.fill: parent
                 visible: Config.options.wallpaperSelector.showBlurBackground
                 fillMode: Image.PreserveAspectCrop
-                source: Config.options.wallpaperSelector.showBlurBackground ? Config.options.background.wallpaperPath : ""
+                source: Config.options.wallpaperSelector.showBlurBackground
+                    ? Images.displayPathForWallpaper(Config.options.background.wallpaperPath, LiveWallpaper.effectiveBackdropPath)
+                    : ""
                 // Only shown under a radius 48 blur, so a small decode looks the same
                 // and stays small enough for the pixmap cache to keep it between openings
                 sourceSize: Qt.size(480, 480)
@@ -294,11 +322,20 @@ MouseArea {
                                         implicitHeight: 38
                                         buttonRadius: height / 2
                                         visible: modelData.alwaysVisible
-                                        toggled: Wallpapers.directory === Qt.resolvedUrl(modelData.path)
+                                        toggled: dirBtn.modelData.mode === "live"
+                                            ? root.liveMode
+                                            : (!root.liveMode && Wallpapers.effectiveDirectory === Wallpapers.getCleanDirPath(dirBtn.modelData.path))
                                         colBackgroundToggled: Appearance.colors.colSecondaryContainer
                                         colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
                                         colRippleToggled: Appearance.colors.colSecondaryContainerActive
-                                        onClicked: Wallpapers.setDirectory(modelData.path)
+                                        onClicked: {
+                                            if (dirBtn.modelData.mode === "live") {
+                                                root.liveMode = true;
+                                            } else {
+                                                root.liveMode = false;
+                                                Wallpapers.setDirectory(dirBtn.modelData.path);
+                                            }
+                                        }
                                         contentItem: RowLayout {
                                             anchors.fill: parent
                                             anchors.leftMargin: 12
@@ -445,7 +482,8 @@ MouseArea {
                     Loader {
                         id: gridLoader
                         anchors.fill: parent
-                        sourceComponent: root.source === "local" ? localGridComponent
+                        sourceComponent: root.source === "local"
+                            ? (root.liveMode ? liveGridComponent : localGridComponent)
                             : root.source === "wallhaven" ? wallhavenGridComponent
                             : onlineGridComponent
                     }
@@ -455,6 +493,16 @@ MouseArea {
                         LocalWallpaperGrid {
                             columns: root.columns
                             previewCellAspectRatio: root.previewCellAspectRatio
+                            onWallpaperSelected: path => root.selectWallpaperPath(path)
+                        }
+                    }
+
+                    Component {
+                        id: liveGridComponent
+                        LiveWallpaperGrid {
+                            columns: root.columns
+                            previewCellAspectRatio: root.previewCellAspectRatio
+                            searchQuery: root.liveSearchQuery
                             onWallpaperSelected: path => root.selectWallpaperPath(path)
                         }
                     }
@@ -632,7 +680,13 @@ MouseArea {
                                 }
                                 IconToolbarButton {
                                     implicitWidth: height
-                                    onClicked: Wallpapers.randomFromCurrentFolder()
+                                    onClicked: {
+                                        if (root.liveMode) {
+                                            gridLoader.item?.selectRandom();
+                                        } else {
+                                            Wallpapers.randomFromCurrentFolder();
+                                        }
+                                    }
                                     text: "ifl"
                                     StyledToolTip {
                                         text: Translation.tr("Random wallpaper from current folder")
@@ -650,7 +704,13 @@ MouseArea {
                                 }
                                 IconToolbarButton {
                                     implicitWidth: height
-                                    onClicked: root.updateThumbnails()
+                                    onClicked: {
+                                        if (root.liveMode) {
+                                            gridLoader.item?.regenerateThumbnails(true);
+                                        } else {
+                                            root.updateThumbnails();
+                                        }
+                                    }
                                     text: "reset_image"
                                     StyledToolTip {
                                         text: Translation.tr("Update thumbnails")
@@ -669,15 +729,19 @@ MouseArea {
                                     id: filterField
                                     Component.onCompleted: {
                                         root.activeFilterField = filterField
-                                        Wallpapers.searchQuery = text
+                                        if (root.liveMode) root.liveSearchQuery = text
+                                        else Wallpapers.searchQuery = text
                                     }
                                     Component.onDestruction: if (root.activeFilterField === filterField) root.activeFilterField = null
-                                    placeholderText: focus
-                                        ? Translation.tr("Search wallpapers")
+                                    placeholderText: root.liveMode
+                                        ? Translation.tr("Search live wallpapers")
                                         : Translation.tr("Search wallpapers")
                                     clip: true
                                     font.pixelSize: Appearance.font.pixelSize.small
-                                    onTextChanged: Wallpapers.searchQuery = text
+                                    onTextChanged: {
+                                        if (root.liveMode) root.liveSearchQuery = text
+                                        else Wallpapers.searchQuery = text
+                                    }
                                     onActiveFocusChanged: root.filterFieldFocused = activeFocus
                                     Keys.onPressed: event => {
                                         if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {

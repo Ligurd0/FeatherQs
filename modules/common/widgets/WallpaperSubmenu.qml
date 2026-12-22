@@ -157,6 +157,15 @@ Item {
                     onCheckedChanged: Config.options.background.centeredWallpaperOnlyWhenLocked = checked
                 }
 
+                ConfigSwitch {
+                    Layout.fillWidth: true
+                    buttonIcon: "opacity"
+                    text: Translation.tr("Transparent background")
+                    checked: Config.options.background.centeredWallpaperTransparent
+                    enabled: Config.options.background.centeredWallpaper
+                    onCheckedChanged: Config.options.background.centeredWallpaperTransparent = checked
+                }
+
                 ConfigSelectionShapeArray {
                     Layout.fillWidth: true
                     Layout.topMargin: 2
@@ -173,6 +182,8 @@ Item {
                     Layout.leftMargin: 0
                     Layout.rightMargin: 0
                     visible: Config.options.background.centeredWallpaper
+                    enabled: !Config.options.background.centeredWallpaperTransparent
+                    opacity: enabled ? 1 : 0.4
                     showLabel: false
                     itemSpacing: 5
                     currentValue: Config.options.background.centeredWallpaperColor

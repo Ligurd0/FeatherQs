@@ -14,26 +14,62 @@ import Quickshell.Io
  */
 Singleton {
     id: root
-    property string filePath: Directories.generatedMaterialThemePath
+    property string filePath: _usingLockTheme ? Directories.generatedLockMaterialThemePath : Directories.generatedMaterialThemePath
+    property bool _usingLockTheme: false
+    property var _liveColors: null
+    property var _lockColors: null
 
     function reapplyTheme() {
-        themeFileView.reload()
+        liveThemeView.reload()
+        lockThemeView.reload()
     }
 
-    function applyColors(fileContent) {
-        const json = JSON.parse(fileContent)
+    function reloadLockTheme() {
+        lockThemeView.reload()
+    }
+
+    function _parseColors(fileContent) {
+        if (!fileContent) return null
+        const trimmed = fileContent.trim()
+        if (trimmed.length === 0) return null
+        try {
+            const json = JSON.parse(trimmed)
+            return (json && typeof json === "object") ? json : null
+        } catch (e) {
+            return null
+        }
+    }
+
+    function _applyParsedColors(json, isLock) {
+        if (!json) return
+        let anyChanged = false
         for (const key in json) {
             if (json.hasOwnProperty(key)) {
                 // Convert snake_case to CamelCase
                 const camelCaseKey = key.replace(/_([a-z])/g, (g) => g[1].toUpperCase())
                 const m3Key = `m3${camelCaseKey}`
-                Appearance.m3colors[m3Key] = json[key]
+                const val = json[key]
+                if (Appearance.m3colors[m3Key] != val) {
+                    Appearance.m3colors[m3Key] = val
+                    anyChanged = true
+                }
             }
         }
-        Appearance.m3colors.darkmode = (Appearance.m3colors.m3background.hslLightness < 0.5)
-        // Custom window border colors are stored as palette roles, so they
-        // have to be pushed to Hyprland again whenever the palette changes.
-        HyprlandConfig.applyBorderColors()
+        const nextDark = (Appearance.m3colors.m3background.hslLightness < 0.5)
+        if (Appearance.m3colors.darkmode !== nextDark) {
+            Appearance.m3colors.darkmode = nextDark
+        }
+        // Custom window border colors are stored as palette roles, so push them to Hyprland
+        // only when applying the live desktop palette (never during lockscreen transitions).
+        if (!isLock && !GlobalStates.screenLocked && anyChanged) {
+            HyprlandConfig.applyBorderColors()
+        }
+    }
+
+    function applyColors(fileContent) {
+        const json = root._parseColors(fileContent)
+        if (!json) return
+        root._applyParsedColors(json, root._usingLockTheme)
     }
 
     function resetFilePathNextTime() {
@@ -41,13 +77,21 @@ Singleton {
     }
 
     function useLockTheme() {
-        root.filePath = ""
-        root.filePath = Directories.generatedLockMaterialThemePath
+        root._usingLockTheme = true
+        if (root._lockColors) {
+            root._applyParsedColors(root._lockColors, true)
+        } else {
+            lockThemeView.reload()
+        }
     }
 
     function useLiveTheme() {
-        root.filePath = ""
-        root.filePath = Directories.generatedMaterialThemePath
+        root._usingLockTheme = false
+        if (root._liveColors) {
+            root._applyParsedColors(root._liveColors, false)
+        } else {
+            liveThemeView.reload()
+        }
     }
 
     Connections {
@@ -55,34 +99,74 @@ Singleton {
         enabled: false
         target: Config.options.background
         function onWallpaperPathChanged() {
-            root.filePath = ""
-            root.filePath = Directories.generatedMaterialThemePath
+            root._usingLockTheme = false
+            liveThemeView.reload()
             resetFilePathNextWallpaperChange.enabled = false
         }
     }
 
     Timer {
-        id: delayedFileRead
+        id: delayedLiveRead
         interval: Config.options?.hacks?.arbitraryRaceConditionDelay ?? 100
         repeat: false
         running: false
         onTriggered: {
-            root.applyColors(themeFileView.text())
+            const parsed = root._parseColors(liveThemeView.text())
+            if (parsed) {
+                root._liveColors = parsed
+                if (!root._usingLockTheme) root._applyParsedColors(parsed, false)
+            }
+        }
+    }
+
+    Timer {
+        id: delayedLockRead
+        interval: Config.options?.hacks?.arbitraryRaceConditionDelay ?? 100
+        repeat: false
+        running: false
+        onTriggered: {
+            const parsed = root._parseColors(lockThemeView.text())
+            if (parsed) {
+                root._lockColors = parsed
+                if (root._usingLockTheme) root._applyParsedColors(parsed, true)
+            }
         }
     }
 
     FileView {
-        id: themeFileView
-        path: Qt.resolvedUrl(root.filePath)
+        id: liveThemeView
+        path: Qt.resolvedUrl(Directories.generatedMaterialThemePath)
         watchChanges: true
+        printErrors: false
         onFileChanged: {
             this.reload()
-            delayedFileRead.start()
+            delayedLiveRead.restart()
         }
-        onLoadedChanged: {
-            const fileContent = themeFileView.text()
-            root.applyColors(fileContent)
+        onLoaded: {
+            const parsed = root._parseColors(liveThemeView.text())
+            if (parsed) {
+                root._liveColors = parsed
+                if (!root._usingLockTheme) root._applyParsedColors(parsed, false)
+            }
         }
-        onLoadFailed: root.resetFilePathNextTime();
+        onLoadFailed: root.resetFilePathNextTime()
+    }
+
+    FileView {
+        id: lockThemeView
+        path: Qt.resolvedUrl(Directories.generatedLockMaterialThemePath)
+        watchChanges: true
+        printErrors: false
+        onFileChanged: {
+            this.reload()
+            delayedLockRead.restart()
+        }
+        onLoaded: {
+            const parsed = root._parseColors(lockThemeView.text())
+            if (parsed) {
+                root._lockColors = parsed
+                if (root._usingLockTheme) root._applyParsedColors(parsed, true)
+            }
+        }
     }
 }

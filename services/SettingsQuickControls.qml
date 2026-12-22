@@ -80,6 +80,7 @@ Singleton {
 
     readonly property var controls: ({
         "desktop:Preview wallpaper": root.optionSwitch("background.enableWallpaperPreview"),
+        "desktop:Cache blur and colors": root.optionSwitch("background.cacheBlurAndColors"),
         "desktop:Blur wall": root.optionSwitch("background.showBlur"),
         "desktop:Blur Size": root.optionSlider("background.blurRadius", 1, 64, [32], false),
         "desktop:Split blur amount": root.optionSelect("background.splitRatio", [
@@ -98,6 +99,8 @@ Singleton {
         ),
         "desktop:Wallpaper/Centered wallpaper/Enable": root.optionSwitch("background.centeredWallpaper"),
         "desktop:Wallpaper/Centered wallpaper/Show only when locked": root.optionSwitch("background.centeredWallpaperOnlyWhenLocked"),
+        "desktop:Wallpaper/Centered wallpaper/Transparent background": root.optionSwitch("background.centeredWallpaperTransparent"),
+        "desktop:Wallpaper/Centered wallpaper/Blur when locked": root.optionSwitch("lock.blur.enable"),
         "desktop:Wallpaper/Centered wallpaper/Size": root.optionSlider("background.centeredWallpaperSize", 400, 800, [400], false),
         "desktop:Clock/Enable": root.optionSwitch("background.widgets.clock.enable"),
         "desktop:Clock/Show only when locked": root.optionSwitch("background.widgets.clock.showOnlyWhenLocked"),

@@ -496,6 +496,9 @@ Singleton {
                     }
                 }
                 property JsonObject liveWallpaper: JsonObject {
+                    property bool stopOnPowerSaver: true // Stop mpvpaper completely in Power Saver mode
+                    property bool stopOnLock: true // Freeze & stop mpvpaper while screen is locked, resume at exact frame on unlock
+                    property bool staticBlur: false // Use cached temporal-average blur frame for live wallpapers
                     property bool pauseOnBattery: false // Pause as soon as the charger is out
                     property real pauseBelowPercent: 0 // Or only under this charge, 0 to ignore
                 }
@@ -505,10 +508,12 @@ Singleton {
                 property string centeredWallpaperShape: "Cookie7Sided"
                 property int centeredWallpaperSize: 400
                 property string centeredWallpaperColor: "primaryContainer"
+                property bool centeredWallpaperTransparent: false // Replace solid centered wallpaper background with transparent backdrop
                 property bool centeredWallpaperOnlyWhenLocked: false
                 property string centeredWallpaperImage: ""
                 property string wallpaperAnimation: "magic"
                 property bool enableWallpaperPreview: false
+                property bool cacheBlurAndColors: true
                 property string thumbnailPath: ""
                 property bool hideWhenFullscreen: true
                 property JsonObject parallax: JsonObject {

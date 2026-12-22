@@ -60,6 +60,7 @@ Scope {
     }
 
     function prepareForSleep() {
+        LiveWallpaper.killForSleep();
         root.reset();
     }
 
@@ -116,6 +117,9 @@ Scope {
     }
 
     onCurrentTextChanged: {
+        if (currentText.length === 1 && GlobalStates.screenLocked) {
+            LiveWallpaper.prewarmForUnlock();
+        }
         if (currentText.length > 0) {
             showFailure = false;
             GlobalStates.screenUnlockFailed = false;
@@ -124,6 +128,12 @@ Scope {
             passwordClearTimer.stop();
         }
         GlobalStates.screenLockContainsCharacters = currentText.length > 0;
+    }
+
+    onUnlockInProgressChanged: {
+        if (unlockInProgress && GlobalStates.screenLocked) {
+            LiveWallpaper.prewarmForUnlock();
+        }
     }
 
     function tryUnlock(alsoInhibitIdle = false) {

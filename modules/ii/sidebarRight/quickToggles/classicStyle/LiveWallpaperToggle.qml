@@ -8,15 +8,22 @@ import qs.services
  */
 QuickToggleButton {
     id: root
-    visible: LiveWallpaper.available
-    buttonIcon: LiveWallpaper.paused ? "play_arrow" : "pause"
-    toggled: !LiveWallpaper.paused
+    visible: LiveWallpaper.hasVideoWallpaper
+    buttonIcon: LiveWallpaper.stoppedForPowerSaver
+        ? "energy_savings_leaf"
+        : LiveWallpaper.paused
+            ? "play_arrow"
+            : "pause"
+    toggled: !LiveWallpaper.paused && !LiveWallpaper.stoppedForPowerSaver
+    enabled: !LiveWallpaper.stoppedForPowerSaver
 
     onClicked: LiveWallpaper.toggle()
 
     StyledToolTip {
-        text: LiveWallpaper.paused
-            ? Translation.tr("Live wallpaper paused")
-            : Translation.tr("Live wallpaper playing")
+        text: LiveWallpaper.stoppedForPowerSaver
+            ? Translation.tr("Live wallpaper stopped (Power Saver)")
+            : LiveWallpaper.paused
+                ? Translation.tr("Live wallpaper paused")
+                : Translation.tr("Live wallpaper playing")
     }
 }

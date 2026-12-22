@@ -393,14 +393,12 @@ ContentPage {
 
                 StyledImage {
                     id: wallpaperImg
-                    readonly property bool isVideoWallpaper: /\.(mp4|webm|mkv|avi|mov)$/i.test(Config.options.background.wallpaperPath)
+                    readonly property bool isVideoWallpaper: Images.isValidLiveByName(Config.options.background.wallpaperPath)
                     anchors.fill: parent
                     sourceSize.width: 960
                     sourceSize.height: 600
                     fillMode: Image.PreserveAspectCrop
-                    source: isVideoWallpaper
-                        ? Config.options.background.thumbnailPath
-                        : Config.options.background.wallpaperPath
+                    source: Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
                     cache: !isVideoWallpaper
                     layer.enabled: true
                     layer.effect: OpacityMask {

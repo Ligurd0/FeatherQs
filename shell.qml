@@ -58,6 +58,8 @@ ShellRoot {
         ConflictKiller.load()
         Cliphist.refresh()
         Wallpapers.load()
+        WallpaperCache.load()
+        LiveWallpaper.load()
     }
     
     PanelFamilyLoader {

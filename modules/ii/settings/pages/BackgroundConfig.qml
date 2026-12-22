@@ -13,9 +13,7 @@ ContentPage {
     forceWidth: true
 
     function displayPathFor(path) {
-        return /\.(mp4|webm|mkv|avi|mov)$/i.test(path)
-            ? Config.options.background.thumbnailPath
-            : path
+        return Images.displayPathForWallpaper(path, Config.options.background.thumbnailPath)
     }
 
     ColumnLayout {
@@ -288,6 +286,16 @@ ContentPage {
                         Config.options.background.wallpaperAnimation = newValue;
                     }
                 }
+
+                ConfigSwitch {
+                    buttonIcon: "cached"
+                    text: Translation.tr("Cache blur and colors")
+                    description: Translation.tr("Significantly speeds up wallpaper loading, but uses local disk space")
+                    checked: Config.options.background.cacheBlurAndColors
+                    onCheckedChanged: {
+                        Config.options.background.cacheBlurAndColors = checked;
+                    }
+                }
             }
 
             Connections {
@@ -302,6 +310,34 @@ ContentPage {
                 Layout.fillWidth: true
 
                 GroupedList {
+                    ConfigSwitch {
+                        Layout.fillWidth: true
+                        buttonIcon: "energy_savings_leaf"
+                        text: Translation.tr("Stop in Power Saver mode")
+                        checked: Config.options.background.liveWallpaper.stopOnPowerSaver
+                        onClicked: {
+                            Config.options.background.liveWallpaper.stopOnPowerSaver = !Config.options.background.liveWallpaper.stopOnPowerSaver;
+                        }
+                    }
+                    ConfigSwitch {
+                        Layout.fillWidth: true
+                        buttonIcon: "lock_clock"
+                        text: Translation.tr("Stop on lock screen")
+                        description: Translation.tr("Freezes and stops live wallpaper while locked, resuming from the exact frame")
+                        checked: Config.options.background.liveWallpaper.stopOnLock
+                        onClicked: {
+                            Config.options.background.liveWallpaper.stopOnLock = !Config.options.background.liveWallpaper.stopOnLock;
+                        }
+                    }
+                    ConfigSwitch {
+                        Layout.fillWidth: true
+                        buttonIcon: "blur_on"
+                        text: Translation.tr("Static blur for live wallpapers")
+                        checked: Config.options.background.liveWallpaper.staticBlur
+                        onClicked: {
+                            Config.options.background.liveWallpaper.staticBlur = !Config.options.background.liveWallpaper.staticBlur;
+                        }
+                    }
                     ConfigSwitch {
                         Layout.fillWidth: true
                         buttonIcon: "battery_saver"
@@ -350,6 +386,27 @@ ContentPage {
                         }
                         enabled: Config.options.background.centeredWallpaper && WM.compositor !== "niri"
                     }
+                    ConfigSwitch {
+                        Layout.fillWidth: true
+                        buttonIcon: "opacity"
+                        text: Translation.tr("Transparent background")
+                        description: Translation.tr("Replaces solid color around the shape with a transparent background")
+                        checked: Config.options.background.centeredWallpaperTransparent
+                        onCheckedChanged: {
+                            Config.options.background.centeredWallpaperTransparent = checked;
+                        }
+                        enabled: Config.options.background.centeredWallpaper
+                    }
+                    ConfigSwitch {
+                        Layout.fillWidth: true
+                        visible: Config.options.background.centeredWallpaper && Config.options.background.centeredWallpaperTransparent
+                        buttonIcon: "blur_on"
+                        text: Translation.tr("Blur background when locked")
+                        checked: Config.options.lock.blur.enable
+                        onCheckedChanged: {
+                            Config.options.lock.blur.enable = checked;
+                        }
+                    }
                 }
 
                 GroupedList {
@@ -372,6 +429,8 @@ ContentPage {
                     }
                     ColorSelectionArray {
                         visible: Config.options.background.centeredWallpaper
+                        enabled: !Config.options.background.centeredWallpaperTransparent
+                        opacity: enabled ? 1 : 0.4
                         icon: "palette"
                         text: Translation.tr("Background Color")
                         currentValue: Config.options.background.centeredWallpaperColor

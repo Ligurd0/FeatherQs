@@ -58,7 +58,111 @@ Item {
         Math.hypot(root.screen.width, root.screen.height)))
     readonly property real _dpr: root.screen?.devicePixelRatio || 1
     readonly property real centeredMaskRenderSize: Math.min(Math.ceil(1024 / root._dpr), root.centeredShapeRenderSize)
+    readonly property int centeredMaskTexturePx: Math.min(1024, Math.ceil(root.centeredMaskRenderSize * root._dpr))
     readonly property int centeredLayerTexturePx: Math.min(2048, Math.ceil(root.centeredShapeRenderSize * root._dpr))
+    readonly property real _holePad: 1.06
+    readonly property bool transparentBg: Config.options.background.centeredWallpaperTransparent ?? false
+    readonly property bool _useInvertedMatte: !root.transparentBg && !root.collageMode && !(root.wallpaperIsVideo && !root.centeredOnlyWhenLocked)
+    readonly property bool liveVideoUnderlayReady: root.wallpaperIsVideo
+        && !GlobalStates.screenLocked
+        && LiveWallpaper.videoVisible
+        && !root.collageMode
+    property real _liveRevealOpacity: 1.0
+    onLiveVideoUnderlayReadyChanged: {
+        liveRevealAnim.stop()
+        if (root.liveVideoUnderlayReady) {
+            liveRevealAnim.restart()
+        } else {
+            root._liveRevealOpacity = 1.0
+        }
+    }
+    NumberAnimation {
+        id: liveRevealAnim
+        target: root
+        property: "_liveRevealOpacity"
+        to: 0.0
+        duration: 80
+        easing.type: Easing.OutCubic
+    }
+
+    // Single animated matte color so the inverted cutout and outer strips never drift during theme switches.
+    property color matteColor: root.centeredWallpaperColor
+    Behavior on matteColor {
+        ColorAnimation { duration: 280; easing.type: Easing.OutCubic }
+    }
+
+    // Shared thump zoom state for both native-res inverted-matte and positive-mask fallback paths.
+    property real _shapeZoom: 1
+    property real _imageZoom: 1
+
+    SequentialAnimation {
+        id: shapeZoomAnim
+        NumberAnimation { target: root; property: "_shapeZoom"; to: 1.06; duration: 300; easing.type: Easing.OutQuad }
+        NumberAnimation { target: root; property: "_shapeZoom"; to: 1.0;  duration: 500; easing.type: Easing.InOutQuad }
+    }
+    SequentialAnimation {
+        id: imageFollowAnim
+        PauseAnimation { duration: 200 }
+        NumberAnimation { target: root; property: "_imageZoom"; to: 1.08; duration: 250; easing.type: Easing.OutQuad }
+        NumberAnimation { target: root; property: "_imageZoom"; to: 1.0;  duration: 350; easing.type: Easing.InOutQuad }
+    }
+    function thump() {
+        if (shapeZoomAnim.running || imageFollowAnim.running) return
+        shapeZoomAnim.restart()
+        imageFollowAnim.restart()
+    }
+
+    Connections {
+        target: GlobalStates
+        function onCenteredWallpaperThumpRequested() {
+            root.thump()
+        }
+    }
+
+    // Smooth crossfade state for switching between separate desktop and lockscreen wallpapers.
+    property string _currentImagePath: ""
+    property string _outgoingImagePath: ""
+    property real _crossfadeOpacity: 0.0
+    property bool _pendingCrossfade: false
+
+    onShapeImagePathChanged: {
+        const isLiveFreezeSwap = root.wallpaperIsVideo
+            && (root._currentImagePath.includes("mpvpaper-freeze-") || root.shapeImagePath.includes("mpvpaper-freeze-"))
+        if (!root.centeredWallpaperEnabled || !root.centeredAnimationReady || GlobalStates.startupLockPending
+            || !root.centeredShapeActive
+            || isLiveFreezeSwap
+            || root._currentImagePath === "" || root._currentImagePath === root.shapeImagePath) {
+            imageCrossfadeAnim.stop()
+            root._pendingCrossfade = false
+            root._crossfadeOpacity = 0.0
+            root._outgoingImagePath = ""
+            root._currentImagePath = root.shapeImagePath
+            return
+        }
+        imageCrossfadeAnim.stop()
+        root._outgoingImagePath = root._currentImagePath
+        root._currentImagePath = root.shapeImagePath
+        root._crossfadeOpacity = 1.0
+        root._pendingCrossfade = true
+        const curStatus = root._useInvertedMatte
+            ? directWallpaperImage.status
+            : (positiveMaskLoader.item ? positiveMaskLoader.item.imageStatus : Image.Null)
+        if (curStatus === Image.Ready) {
+            root._pendingCrossfade = false
+            imageCrossfadeAnim.restart()
+        }
+    }
+
+    NumberAnimation {
+        id: imageCrossfadeAnim
+        target: root
+        property: "_crossfadeOpacity"
+        from: 1.0
+        to: 0.0
+        duration: GlobalStates.screenLocked ? 240 : 170
+        easing.type: Easing.OutCubic
+        onFinished: root._outgoingImagePath = ""
+    }
 
     // 0 = locked (wallpaper rests centered inside the shape), 1 = unlocked
     // (wallpaper fills the screen). This is the only animated driver: the
@@ -139,12 +243,20 @@ Item {
         const minDim = Math.min(root.screen.width, root.screen.height)
         const size = root.centeredShapeSize()
         const overscan = size >= minDim ? 1
-            : 1.08 - 0.08 * (size - root.centeredWallpaperSize) / (minDim - root.centeredWallpaperSize)
+            : 1.08 - 0.08 * (size - root.centeredWallpaperSize) / Math.max(1, minDim - root.centeredWallpaperSize)
         return overscan * root.centeredShapeRenderSize
             / Math.max(size, minDim)
     }
-    function centeredFullWallpaperOpacity() {
+    function centeredDirectImageScale() {
         if (!root.centeredWallpaperEnabled) return 1
+        const minDim = Math.min(root.screen.width, root.screen.height)
+        const size = root.centeredShapeSize()
+        if (size >= minDim) return 1
+        const overscan = 1.08 - 0.08 * (size - root.centeredWallpaperSize) / Math.max(1, minDim - root.centeredWallpaperSize)
+        return overscan * (size / Math.max(1, minDim))
+    }
+    function centeredFullWallpaperOpacity() {
+        if (!root.centeredWallpaperEnabled || root.transparentBg) return 1
         if (!root.wallpaperIsVideo && !root.collageMode) {
             return root.centeredProgress <= (1 - root.centeredFade) ? 0 : 1
         }
@@ -152,13 +264,16 @@ Item {
             (root.centeredProgress - (1 - root.centeredFade)) / root.centeredFade))
     }
     function centeredBgOpacity() {
-        if (!root.centeredWallpaperEnabled) return 0
-        if (root.wallpaperIsVideo || root.collageMode) return 0
+        if (!root.centeredWallpaperEnabled || root.transparentBg) return 0
+        if (root.collageMode) return 0
+        if (root.wallpaperIsVideo && !root.centeredOnlyWhenLocked && !root.centeredAnimating) return 0
         return Math.max(0, Math.min(1, (1 - root.centeredProgress) / root.centeredFade))
     }
 
     Component.onCompleted: {
+        root._currentImagePath = root.shapeImagePath
         root.centeredWallpaperEnabled = root.centeredWallpaperConfigEnabled
+        root._liveRevealOpacity = root.liveVideoUnderlayReady ? 0.0 : 1.0
         root.syncProgress()
         if (Config.ready)
             root.centeredAnimationReady = true
@@ -180,99 +295,247 @@ Item {
         }
     }
 
-    Rectangle {
-        id: centeredWallpaperBg
-        anchors.fill: parent
-        color: root.centeredWallpaperColor
-        opacity: root.centeredBgOpacity()
-        visible: opacity > 0
-    }
-
+    // Fast native-resolution path: draw wallpaper directly at full screen resolution (no FBO downscaling),
+    // masked by a once-baked inverted MaterialShape cutout plus 4 non-overlapping outer matte strips.
     Item {
-        id: centeredWallpaperShapeItem
-        anchors.centerIn: parent
-        width: root.centeredShapeRenderSize
-        height: root.centeredShapeRenderSize
-        transformOrigin: Item.Center
-        visible: root.centeredShapeActive
-        property real shapeZoom: 1
-        scale: (root.centeredShapeSize() / root.centeredShapeRenderSize) * shapeZoom
-
-        SequentialAnimation {
-            id: shapeZoomAnim
-            NumberAnimation { target: centeredWallpaperShapeItem; property: "shapeZoom"; to: 1.06; duration: 300; easing.type: Easing.OutQuad }
-            NumberAnimation { target: centeredWallpaperShapeItem; property: "shapeZoom"; to: 1.0;  duration: 500; easing.type: Easing.InOutQuad }
-        }
-        SequentialAnimation {
-            id: imageFollowAnim
-            PauseAnimation { duration: 200 }
-            NumberAnimation { target: centeredWallpaperImage; property: "imageZoom"; to: 1.08; duration: 250; easing.type: Easing.OutQuad }
-            NumberAnimation { target: centeredWallpaperImage; property: "imageZoom"; to: 1.0;  duration: 350; easing.type: Easing.InOutQuad }
-        }
-        function thump() {
-            if (shapeZoomAnim.running || imageFollowAnim.running) return
-            shapeZoomAnim.restart()
-            imageFollowAnim.restart()
-        }
-
-        Connections {
-            target: GlobalStates
-            function onCenteredWallpaperThumpRequested() {
-                centeredWallpaperShapeItem.thump()
-            }
-        }
-
-        layer.enabled: true
-        layer.smooth: true
-        layer.textureSize: Qt.size(root.centeredLayerTexturePx, root.centeredLayerTexturePx)
-        layer.effect: OpacityMask {
-            maskSource: MaterialShape {
-                width: root.centeredMaskRenderSize
-                height: root.centeredMaskRenderSize
-                shape: root.centeredWallpaperShape
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            color: root.wallpaperIsVideo || root.collageMode ? "transparent" : root.centeredWallpaperColor
-            visible: color.a > 0
-        }
+        id: directWallpaperLayer
+        anchors.fill: parent
+        clip: true
+        visible: root.centeredShapeActive && root._useInvertedMatte
+            && (root._liveRevealOpacity > 0 || (root._outgoingImagePath !== "" && root._crossfadeOpacity > 0))
+            && (!root.wallpaperIsVideo || directWallpaperImage.status === Image.Ready || root._outgoingImagePath !== "")
 
         Image {
-            id: centeredWallpaperImage
-            width: root.width
-            height: root.height
-            anchors.centerIn: parent
-            source: root.shapeImagePath
+            id: directWallpaperImage
+            anchors.fill: parent
+            source: root._useInvertedMatte ? root._currentImagePath : ""
+            opacity: root._liveRevealOpacity
+            visible: opacity > 0
             fillMode: Image.PreserveAspectCrop
-            asynchronous: false
+            asynchronous: !root.wallpaperIsVideo
+            retainWhileLoading: true
             cache: true
             smooth: true
             mipmap: true
             antialiasing: true
-            // Same request as the background wallpaper, so both share a single decode
             sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
                 Math.ceil(root.screen.height * root._dpr))
-            property real imageZoom: 1
-            scale: root.centeredImageScale() * (1 / centeredWallpaperShapeItem.shapeZoom) * imageZoom
+            scale: root.centeredDirectImageScale() * root._imageZoom
+            onStatusChanged: {
+                if (root._useInvertedMatte && root._pendingCrossfade && (status === Image.Ready || status === Image.Error)) {
+                    root._pendingCrossfade = false
+                    imageCrossfadeAnim.restart()
+                }
+            }
         }
 
-        MouseArea {
+        Image {
+            id: directOutgoingImage
             anchors.fill: parent
-            z: 1
-            acceptedButtons: Qt.LeftButton
-            onClicked: centeredWallpaperShapeItem.thump()
-            onWheel: (wheel) => {
-                if (!Config.options.background.centeredWallpaperShapeCycle) return
-                if (shapeCycleCooldown.running) return
-                GlobalStates.cycleCenteredWallpaperShape(wheel.angleDelta.y > 0 ? 1 : -1)
-                shapeCycleCooldown.restart()
-                wheel.accepted = true
+            source: root._useInvertedMatte ? root._outgoingImagePath : ""
+            visible: root._useInvertedMatte && root._outgoingImagePath !== "" && root._crossfadeOpacity > 0
+            opacity: root._crossfadeOpacity
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: true
+            smooth: true
+            mipmap: true
+            antialiasing: true
+            sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
+                Math.ceil(root.screen.height * root._dpr))
+            scale: directWallpaperImage.scale
+        }
+    }
+
+    Item {
+        id: matteContainer
+        anchors.fill: parent
+        visible: root.centeredShapeActive && root._useInvertedMatte && opacity > 0 && holeCutout._maskPainted
+        opacity: root.centeredBgOpacity()
+        layer.enabled: root.matteColor.a < 0.999
+
+        readonly property real halfBox: Math.max(0, (root.centeredShapeSize() * root._holePad * root._shapeZoom) / 2 - 2)
+        readonly property real leftEdge: Math.max(0, Math.min(root.width, root.width / 2 - halfBox))
+        readonly property real rightEdge: Math.max(0, Math.min(root.width, root.width / 2 + halfBox))
+        readonly property real topEdge: Math.max(0, Math.min(root.height, root.height / 2 - halfBox))
+        readonly property real bottomEdge: Math.max(0, Math.min(root.height, root.height / 2 + halfBox))
+
+        Rectangle {
+            x: 0; y: 0; width: parent.width; height: parent.topEdge
+            color: root.matteColor
+            visible: height > 0
+        }
+        Rectangle {
+            x: 0; y: parent.bottomEdge; width: parent.width; height: parent.height - parent.bottomEdge
+            color: root.matteColor
+            visible: height > 0
+        }
+        Rectangle {
+            x: 0; y: parent.topEdge; width: parent.leftEdge; height: parent.bottomEdge - parent.topEdge
+            color: root.matteColor
+            visible: width > 0 && height > 0
+        }
+        Rectangle {
+            x: parent.rightEdge; y: parent.topEdge; width: parent.width - parent.rightEdge; height: parent.bottomEdge - parent.topEdge
+            color: root.matteColor
+            visible: width > 0 && height > 0
+        }
+
+        Item {
+            id: holeCutout
+            property bool _maskPainted: false
+            anchors.centerIn: parent
+            width: root.centeredMaskRenderSize
+            height: root.centeredMaskRenderSize
+            transformOrigin: Item.Center
+            scale: (root.centeredShapeSize() * root._holePad / root.centeredMaskRenderSize) * root._shapeZoom
+
+            layer.enabled: true
+            layer.smooth: true
+            layer.textureSize: Qt.size(root.centeredMaskTexturePx, root.centeredMaskTexturePx)
+            layer.effect: OpacityMask {
+                invert: true
+                maskSource: Item {
+                    width: root.centeredMaskRenderSize
+                    height: root.centeredMaskRenderSize
+                    MaterialShape {
+                        anchors.centerIn: parent
+                        width: Math.round(root.centeredMaskRenderSize / root._holePad)
+                        height: width
+                        shape: root.centeredWallpaperShape
+                        renderStrategy: Canvas.Immediate
+                        onPainted: holeCutout._maskPainted = true
+                    }
+                }
             }
-            Timer {
-                id: shapeCycleCooldown
-                interval: 400
+
+            Rectangle {
+                anchors.fill: parent
+                color: root.matteColor
+            }
+        }
+    }
+
+    MouseArea {
+        id: directShapeInteractArea
+        anchors.centerIn: parent
+        z: 1
+        width: Math.max(1, root.centeredShapeSize())
+        height: width
+        visible: root.centeredShapeActive && root._useInvertedMatte && !GlobalStates.screenLocked
+        acceptedButtons: Qt.LeftButton
+        onClicked: root.thump()
+        onWheel: (wheel) => {
+            if (!Config.options.background.centeredWallpaperShapeCycle) return
+            if (directShapeCycleCooldown.running) return
+            GlobalStates.cycleCenteredWallpaperShape(wheel.angleDelta.y > 0 ? 1 : -1)
+            directShapeCycleCooldown.restart()
+            wheel.accepted = true
+        }
+        Timer {
+            id: directShapeCycleCooldown
+            interval: 400
+        }
+    }
+
+    // Fallback positive-mask path only for collage mode or always-centered shape over a live video wallpaper
+    // (where the surrounding area must remain transparent).
+    Loader {
+        id: positiveMaskLoader
+        anchors.fill: parent
+        active: root.centeredWallpaperEnabled && !root._useInvertedMatte
+        sourceComponent: Item {
+            anchors.fill: parent
+            readonly property int imageStatus: fallbackCenteredImage.status
+
+            Item {
+                id: centeredWallpaperShapeItem
+                anchors.centerIn: parent
+                width: root.centeredShapeRenderSize
+                height: root.centeredShapeRenderSize
+                transformOrigin: Item.Center
+                visible: root.centeredShapeActive
+                opacity: root.transparentBg
+                    ? Math.max(0, Math.min(1, (0.98 - root.centeredProgress) / 0.18)) * root._liveRevealOpacity
+                    : 1
+                scale: (root.centeredShapeSize() / root.centeredShapeRenderSize) * root._shapeZoom
+
+                layer.enabled: true
+                layer.smooth: true
+                layer.textureSize: Qt.size(root.centeredLayerTexturePx, root.centeredLayerTexturePx)
+                layer.effect: OpacityMask {
+                    maskSource: MaterialShape {
+                        width: root.centeredMaskRenderSize
+                        height: root.centeredMaskRenderSize
+                        shape: root.centeredWallpaperShape
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: (root.transparentBg || root.wallpaperIsVideo || root.collageMode) ? "transparent" : root.matteColor
+                    visible: color.a > 0
+                }
+
+                Image {
+                    id: fallbackCenteredImage
+                    width: root.width
+                    height: root.height
+                    anchors.centerIn: parent
+                    source: root._currentImagePath
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: !root.wallpaperIsVideo
+                    retainWhileLoading: true
+                    cache: true
+                    smooth: true
+                    mipmap: true
+                    antialiasing: true
+                    sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
+                        Math.ceil(root.screen.height * root._dpr))
+                    scale: root.centeredImageScale() * (1 / root._shapeZoom) * root._imageZoom
+                    onStatusChanged: {
+                        if (root._pendingCrossfade && (status === Image.Ready || status === Image.Error)) {
+                            root._pendingCrossfade = false
+                            imageCrossfadeAnim.restart()
+                        }
+                    }
+                }
+
+                Image {
+                    width: root.width
+                    height: root.height
+                    anchors.centerIn: parent
+                    source: root._outgoingImagePath
+                    visible: root._outgoingImagePath !== "" && root._crossfadeOpacity > 0
+                    opacity: root._crossfadeOpacity
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: true
+                    smooth: true
+                    mipmap: true
+                    antialiasing: true
+                    sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
+                        Math.ceil(root.screen.height * root._dpr))
+                    scale: fallbackCenteredImage.scale
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    z: 1
+                    acceptedButtons: Qt.LeftButton
+                    onClicked: root.thump()
+                    onWheel: (wheel) => {
+                        if (!Config.options.background.centeredWallpaperShapeCycle) return
+                        if (shapeCycleCooldown.running) return
+                        GlobalStates.cycleCenteredWallpaperShape(wheel.angleDelta.y > 0 ? 1 : -1)
+                        shapeCycleCooldown.restart()
+                        wheel.accepted = true
+                    }
+                    Timer {
+                        id: shapeCycleCooldown
+                        interval: 400
+                    }
+                }
             }
         }
     }

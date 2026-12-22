@@ -25,11 +25,12 @@ Scope {
         }
         LazyLoader {
             id: barLoader
-            active: GlobalStates.barOpen && !GlobalStates.screenLocked
+            active: GlobalStates.barOpen && !GlobalStates.startupLockPending
             required property ShellScreen modelData
             component: PanelWindow {
                 id: barRoot
                 screen: barLoader.modelData
+                visible: !GlobalStates.screenLocked
 
                 property var brightnessMonitor: Brightness.getMonitorForScreen(barLoader.modelData)
                 
@@ -83,7 +84,7 @@ Scope {
                     Binding {
                         target: GlassLayers
                         property: "barZone"
-                        value: Math.max(0, barRoot.exclusiveZone)
+                        value: barRoot.visible ? Math.max(0, barRoot.exclusiveZone) : 0
                         restoreMode: Binding.RestoreBinding
                     }
                     Binding {

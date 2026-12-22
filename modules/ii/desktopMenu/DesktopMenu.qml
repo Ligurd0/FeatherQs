@@ -30,10 +30,7 @@ Scope {
     }
 
     function displayPathFor(path) {
-        if (!path) return path
-        return /\.(mp4|webm|mkv|avi|mov)$/i.test(path)
-            ? Config.options.background.thumbnailPath
-            : path
+        return Images.displayPathForWallpaper(path, Config.options.background.thumbnailPath)
     }
 
     // Wallpaper folder images
@@ -193,11 +190,11 @@ Scope {
                         spacing: 2
 
                         Repeater {
+                            id: rowsRepeater
                             model: [
                                 { icon: "format_paint", label: Translation.tr("Wallpaper & style"), kind: "wallpaper" },
                                 { icon: "widgets", label: Translation.tr("Widgets"), kind: "widgets" },
                                 { icon: "stacks", label: "DropShelf", kind: "dropshelf" },
-                                { icon: "video_template", label: Translation.tr("Live Wallpaper"), kind: "live" },
                                 { icon: "settings", label: Translation.tr("Settings"), kind: "settings" }
                             ]
 
@@ -206,7 +203,7 @@ Scope {
                                 required property var modelData
                                 required property int index
                                 readonly property bool isFirst: index === 0
-                                readonly property bool isLast: index === 4
+                                readonly property bool isLast: index === rowsRepeater.count - 1
 
                                 Layout.fillWidth: true
                                 implicitHeight: 56
@@ -281,13 +278,6 @@ Scope {
                                             GlobalStates.dropShelfX = GlobalStates.desktopMenuX
                                             GlobalStates.dropShelfY = GlobalStates.desktopMenuY
                                             GlobalStates.dropShelfOpen = true
-                                            break
-                                        case "live":
-                                            GlobalStates.desktopMenuOpen = false
-                                            Wallpapers.openFallbackPicker(
-                                                Appearance.m3colors.darkmode,
-                                                Config.options.wallpaperSelector.liveWallpapersPath ?? ""
-                                            )
                                             break
                                         case "settings":
                                             GlobalStates.desktopMenuOpen = false
