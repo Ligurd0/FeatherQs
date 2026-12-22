@@ -58,14 +58,38 @@ Singleton {
         root.previewPath = "";
     }
 
-    // Executions
+    // Single-flight switchwall.sh runner & burst debounce
+    property var _queuedSwitchArgs: null
+
     Process {
         id: applyProc
+        onExited: {
+            if (root._queuedSwitchArgs !== null) {
+                root._flushSwitchQueue();
+            } else {
+                root._maybeClearConfirmed();
+            }
+        }
     }
-    
+
+    Timer {
+        id: switchCommitTimer
+        interval: 250
+        repeat: false
+        onTriggered: root._flushSwitchQueue()
+    }
+
+    function _flushSwitchQueue() {
+        if (applyProc.running || root._queuedSwitchArgs === null) return;
+        const args = root._queuedSwitchArgs;
+        root._queuedSwitchArgs = null;
+        applyProc.command = args;
+        applyProc.running = true;
+    }
+
     Timer {
         id: confirmedClearTimer
-        interval: 5000
+        interval: 12000
         repeat: false
         onTriggered: {
             root.confirmedPath = "";
@@ -124,6 +148,7 @@ Singleton {
     function applyPrepared(cleanPath, darkMode = Appearance.m3colors.darkmode, startPaused = false, skipMpv = false, deferMpvStart = false) {
         if (!cleanPath || cleanPath.length === 0) return;
         const args = [Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light", "--image", cleanPath];
+        let needsImmediateFlush = false;
         if (Images.isValidLiveByName(cleanPath)) {
             const cachedFrame0 = WallpaperCache.frame0For(cleanPath);
             if (cachedFrame0 !== "") {
@@ -136,6 +161,7 @@ Singleton {
                 root.confirmedPath = "";
                 root.confirmedThumbnailPath = "";
                 confirmedClearTimer.stop();
+                needsImmediateFlush = true;
             }
             const mons = Quickshell.screens.map(s => s.name).filter(n => n && n.length > 0);
             if (mons.length > 0) {
@@ -155,7 +181,13 @@ Singleton {
         if (startPaused) {
             args.push("--start-paused");
         }
-        Quickshell.execDetached(args);
+        root._queuedSwitchArgs = args;
+        if (needsImmediateFlush) {
+            switchCommitTimer.stop();
+            root._flushSwitchQueue();
+        } else {
+            switchCommitTimer.restart();
+        }
         root.changed()
     }
 
@@ -184,6 +216,15 @@ Singleton {
     }
 
     function select(filePath, darkMode = Appearance.m3colors.darkmode, onFileSelected = null) {
+        const clean = FileUtils.trimFileProtocol(filePath);
+        if (Images.isValidImageByName(clean) || Images.isValidLiveByName(clean)) {
+            if (onFileSelected) {
+                onFileSelected(filePath);
+            } else {
+                root.apply(filePath, darkMode);
+            }
+            return;
+        }
         selectProc.select(filePath, darkMode, onFileSelected);
     }
 

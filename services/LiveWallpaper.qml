@@ -135,7 +135,9 @@ Singleton {
     signal dualLiveMpvBecameReady()
 
     // True once the shell can reveal mpvpaper underneath quickshell:background
-    readonly property bool videoVisible: root.hasVideoWallpaper
+    readonly property string effectiveLivePath: FileUtils.trimFileProtocol(Wallpapers.confirmedPath || root.wallpaperPath)
+    readonly property bool videoVisible: Images.isValidLiveByName(root.effectiveLivePath)
+        && !root._pendingApplyStatic
         && root.available
         && !root.stoppedByPolicy
         && !root.resumingFromFreeze
@@ -326,9 +328,12 @@ Singleton {
         root._pendingTargetKeepOutgoing = false;
         root._pendingTargetDualLive = false;
 
-        if (keepOutgoing) {
-            root._keepingOutgoingLiveForTransition = true;
+        if (keepOutgoing || dualLive) {
+            root._keepingOutgoingLiveForTransition = keepOutgoing;
             root._dualLiveTargetPath = dualLive ? path : "";
+        } else {
+            root._keepingOutgoingLiveForTransition = false;
+            root._dualLiveTargetPath = "";
         }
         if (waitTransition) {
             root.waitingForTransition = true;
@@ -347,10 +352,24 @@ Singleton {
         const wasKeepingOutgoing = root._keepingOutgoingLiveForTransition;
         const wasInHandoff = root._dualLiveHandoffActive;
         const wasHandoffMpvReady = root._dualLiveMpvReady;
-        const wasInActiveLiveTransition = root.waitingForTransition && root.available && !root.paused;
-        if (wasInHandoff || wasKeepingOutgoing) {
-            root._cancelDualLiveState();
-            root.waitingForTransition = false;
+        const targetIsLive = root._isLivePath(clean);
+        const anim = Config.options?.background?.wallpaperAnimation ?? "random";
+        const animEnabled = anim !== "";
+        const outgoingReadyInMpv = root.available && !root.stoppedByPolicy && !root.freezeStopActive
+            && (root.videoVisible || wasKeepingOutgoing || (wasInHandoff && wasHandoffMpvReady));
+        const needQuickUnpauseForOutgoing = outgoingReadyInMpv && root.paused && wasInHandoff && wasHandoffMpvReady;
+        const canKeepOutgoingLive = outgoingReadyInMpv && (!root.paused || needQuickUnpauseForOutgoing) && animEnabled;
+
+        if (wasInHandoff) {
+            handoffFailsafeTimer.stop();
+            root._dualLiveHandoffActive = false;
+            root._dualLiveMpvReady = false;
+            root._completingDualLiveHandoff = false;
+            root._dualLiveTargetSyncMs = 0;
+            root._startGen++;
+            if (!canKeepOutgoingLive && (startProc.running || root._maybeRunning) && !targetIsLive) {
+                root._stopMpvpaper();
+            }
         }
 
         stopDelayTimer.stop();
@@ -359,37 +378,68 @@ Singleton {
         freezeCleanupTimer.stop();
         root._ensureHyprLayerRule();
 
-        const targetIsLive = root._isLivePath(clean);
-        const anim = Config.options?.background?.wallpaperAnimation ?? "random";
-        const animEnabled = anim !== "";
-        const opaqueOnlyShader = (anim === "Doom" || anim === "crt" || anim === "glitch");
-        const outgoingReadyInMpv = root.available && !root.stoppedByPolicy && !root.freezeStopActive
-            && (root.videoVisible || wasKeepingOutgoing || wasInActiveLiveTransition || (wasInHandoff && wasHandoffMpvReady));
-        const needQuickUnpauseForOutgoing = outgoingReadyInMpv && root.paused && wasInHandoff && wasHandoffMpvReady;
-        const canKeepOutgoingLive = outgoingReadyInMpv && (!root.paused || needQuickUnpauseForOutgoing) && animEnabled && !opaqueOnlyShader;
-        const isVideoCodecForDual = targetIsLive && !/\.(gif|webp)$/i.test(clean);
-        const useDualLive = canKeepOutgoingLive && isVideoCodecForDual;
-        const useOutgoingLiveToStatic = canKeepOutgoingLive && !targetIsLive;
+        const isVideoCodec = targetIsLive && !/\.(gif|webp)$/i.test(clean);
 
-        if (useDualLive || useOutgoingLiveToStatic) {
-            if (needQuickUnpauseForOutgoing) {
-                root.paused = false;
-                commandProc.command = [root.scriptPath, "resume"];
-                commandProc.running = false;
-                commandProc.running = true;
-            }
+        if (needQuickUnpauseForOutgoing && canKeepOutgoingLive) {
+            root.paused = false;
+            commandProc.command = [root.scriptPath, "resume"];
+            commandProc.running = false;
+            commandProc.running = true;
+        }
+
+        // Unified incoming-live path: ALL 13 shaders support transparent alpha, so both
+        // Static->Live and Live->Live video switches animate on top of the stack using
+        // the single shared IncomingLiveTransition without churning mpvpaper mid-burst.
+        if (animEnabled && !root.freezeStopActive && isVideoCodec) {
             root._pendingTargetPath = clean;
             root._pendingTargetDarkMode = darkMode;
             root._pendingTargetStartPaused = false;
             root._pendingTargetWaitTransition = true;
-            root._pendingTargetKeepOutgoing = true;
-            root._pendingTargetDualLive = useDualLive;
+            root._pendingTargetKeepOutgoing = canKeepOutgoingLive;
+            root._pendingTargetDualLive = true;
             root._hasPendingPrepare = true;
             root._commitPreparedApply();
             return;
         }
 
-        const useStartPaused = targetIsLive && !root.freezeStopActive && animEnabled && opaqueOnlyShader;
+        // Live -> Static with animation: keep outgoing live playing underneath until final layer settles.
+        if (animEnabled && !root.freezeStopActive && !targetIsLive && canKeepOutgoingLive) {
+            root._dualLiveTargetPath = "";
+            root._pendingTargetPath = clean;
+            root._pendingTargetDarkMode = darkMode;
+            root._pendingTargetStartPaused = false;
+            root._pendingTargetWaitTransition = true;
+            root._pendingTargetKeepOutgoing = true;
+            root._pendingTargetDualLive = false;
+            root._hasPendingPrepare = true;
+            root._commitPreparedApply();
+            return;
+        }
+
+        // Cancel any lingering dual-live target when switching to static without outgoing live,
+        // or to a GIF/WebP live wallpaper.
+        if (root._dualLiveTargetPath !== "") {
+            root._dualLiveTargetPath = "";
+        }
+
+        if (targetIsLive && !isVideoCodec && canKeepOutgoingLive) {
+            // Defer GIF/WebP mpvpaper switch until the topmost parallel layer settles.
+            root._pendingTargetPath = clean;
+            root._pendingTargetDarkMode = darkMode;
+            root._pendingTargetStartPaused = false;
+            root._pendingTargetWaitTransition = true;
+            root._pendingTargetKeepOutgoing = true;
+            root._pendingTargetDualLive = false;
+            root._hasPendingPrepare = true;
+            root._commitPreparedApply();
+            return;
+        }
+
+        if (wasKeepingOutgoing && !canKeepOutgoingLive) {
+            root._keepingOutgoingLiveForTransition = false;
+        }
+
+        const useStartPaused = targetIsLive && !root.freezeStopActive && animEnabled;
 
         root._pendingTargetPath = clean;
         root._pendingTargetDarkMode = darkMode;
@@ -398,16 +448,6 @@ Singleton {
         root._pendingTargetKeepOutgoing = false;
         root._pendingTargetDualLive = false;
         root._hasPendingPrepare = true;
-
-        // If a live wallpaper is currently visible (opaque shader or gif/webp), capture its exact current frame.
-        if (root.available && root.videoVisible) {
-            root._freezeSeq++;
-            const outPath = `${root.runtimeDir}/mpvpaper-freeze-sw-${root._freezeSeq}.jpg`;
-            switchFreezeProc.command = [root.scriptPath, "switch-capture", outPath, root.wallpaperPath];
-            switchFreezeProc.running = false;
-            switchFreezeProc.running = true;
-            return;
-        }
 
         // If switching while already frozen in Power Saver, preserve the frozen frame as transition source.
         if (root.freezeFramePath !== "" && animEnabled) {
@@ -438,6 +478,7 @@ Singleton {
     }
 
     function beginDualLiveHandoff(targetPath, posSec, durSec, incomingReady) {
+        const mpvAlreadyRunning = root.available && root._maybeRunning;
         root._keepingOutgoingLiveForTransition = false;
         if (!incomingReady || posSec < 0) {
             root._dualLiveTargetPath = "";
@@ -450,7 +491,8 @@ Singleton {
         }
         root._dualLiveHandoffActive = true;
         root._dualLiveMpvReady = false;
-        let targetPos = posSec + 0.22;
+        const leadSec = mpvAlreadyRunning ? 0.48 : 0.65;
+        let targetPos = posSec + leadSec;
         if (durSec > 0.6 && targetPos >= durSec - 0.15) targetPos = 0.0;
         root._dualLiveTargetSyncMs = Math.round(targetPos * 1000);
         handoffFailsafeTimer.restart();
@@ -459,7 +501,7 @@ Singleton {
 
     function notifyDualLivePosition(positionMs) {
         if (!root._dualLiveHandoffActive || !root._dualLiveMpvReady || root._completingDualLiveHandoff) return;
-        const reached = positionMs >= root._dualLiveTargetSyncMs
+        const reached = (positionMs >= root._dualLiveTargetSyncMs - 20)
             || (root._dualLiveTargetSyncMs === 0 && positionMs < 250);
         if (reached) {
             root.completeDualLiveHandoff();
@@ -487,18 +529,33 @@ Singleton {
 
     function notifyTransitionFinished(incomingPosSec = -1, incomingDurSec = -1, incomingReady = false) {
         transitionWaitTimer.stop();
-        if (root._keepingOutgoingLiveForTransition && root._pendingApplyStatic) {
+        if (root._pendingApplyStatic) {
             root._keepingOutgoingLiveForTransition = false;
             root._pendingApplyStatic = false;
+            root._dualLiveTargetPath = "";
             root.waitingForTransition = false;
-            root.available = false;
-            root._lastStartedPath = "";
-            root._stopMpvpaper();
+            if (root.available || root._maybeRunning || startProc.running) {
+                root._startGen++;
+                startProc.running = false;
+                root.available = false;
+                root._lastStartedPath = "";
+                root._stopMpvpaper();
+            } else {
+                root.available = false;
+                root._lastStartedPath = "";
+            }
             root.syncHyprBlur();
             return;
         }
-        if (root._keepingOutgoingLiveForTransition && root._dualLiveTargetPath !== "") {
+        if (root._dualLiveTargetPath !== "") {
             root.beginDualLiveHandoff(root._dualLiveTargetPath, incomingPosSec, incomingDurSec, incomingReady);
+            return;
+        }
+        if (root._keepingOutgoingLiveForTransition && root._isLivePath(root._lastStartedPath)) {
+            root._keepingOutgoingLiveForTransition = false;
+            root.waitingForTransition = false;
+            root._switchMpvpaperIpc(root._lastStartedPath, 0, false);
+            root.syncHyprBlur();
             return;
         }
         const preserveFreeze = root._shouldPreserveFreezeFrame();
@@ -586,8 +643,7 @@ Singleton {
             root._autoStartOnProbeMiss = false;
             root.stoppedForPowerSaver = false;
             root.stoppedForLock = false;
-            root.available = true;
-            root._maybeRunning = true;
+            // Preserve actual mpvpaper running state so beginDualLiveHandoff knows cold start vs IPC switch.
             root.syncHyprBlur();
             return;
         }
@@ -627,6 +683,7 @@ Singleton {
         transitionWaitTimer.stop();
         root._startGen++;
         startProc.running = false;
+        const hadMpv = root.available || root._maybeRunning || startProc.running;
         root.available = false;
         root._maybeRunning = false;
         root.paused = false;
@@ -638,6 +695,9 @@ Singleton {
         root._preUnpausedForTransition = false;
         root._pendingStartAfterStop = null;
         root._lastStartedPath = "";
+        if (hadMpv) {
+            root._stopMpvpaper();
+        }
         if (preserveSwitchFrame) {
             root.savedTimePos = 0;
             root.savedTimePosPath = "";
@@ -907,6 +967,10 @@ Singleton {
     function resume() { root.setPaused(false); }
 
     onWallpaperPathChanged: {
+        // Ignore stale config.json updates while a newer wallpaper switch is already confirmed in QML.
+        if (Wallpapers.confirmedPath !== "" && FileUtils.trimFileProtocol(Wallpapers.confirmedPath) !== root.wallpaperPath) {
+            return;
+        }
         if (!root._keepingOutgoingLiveForTransition) {
             root._pendingApplyStatic = false;
         }
@@ -929,7 +993,7 @@ Singleton {
                 if (root.freezeStopActive) {
                     root.syncState(false);
                 } else {
-                    if (root._lastStartedPath === root.wallpaperPath && (startProc.running || root.available || root._keepingOutgoingLiveForTransition || root._dualLiveHandoffActive)) {
+                    if (root._lastStartedPath === root.wallpaperPath && (startProc.running || root.available || root._keepingOutgoingLiveForTransition || root._dualLiveHandoffActive || root.waitingForTransition || root._dualLiveTargetPath !== "")) {
                         return;
                     }
                     root.stoppedForPowerSaver = false;
@@ -1084,7 +1148,7 @@ Singleton {
 
     Timer {
         id: handoffFailsafeTimer
-        interval: 2500
+        interval: 3000
         repeat: false
         onTriggered: {
             if (root._dualLiveHandoffActive) {
@@ -1095,7 +1159,7 @@ Singleton {
 
     Timer {
         id: transitionWaitTimer
-        interval: 3500
+        interval: 6000
         repeat: false
         onTriggered: {
             if (root.waitingForTransition) {
@@ -1313,7 +1377,16 @@ Singleton {
         property int runGen: 0
         stdout: StdioCollector {
             onStreamFinished: {
-                if (startProc.runGen !== root._startGen) return;
+                if (startProc.runGen !== root._startGen) {
+                    const stillLive = root._isLivePath(root.wallpaperPath)
+                        || root._isLivePath(Wallpapers.confirmedPath)
+                        || root._keepingOutgoingLiveForTransition
+                        || root._dualLiveTargetPath !== "";
+                    if (!stillLive) {
+                        root._stopMpvpaper();
+                    }
+                    return;
+                }
                 const status = text.trim();
                 const wasPrewarm = root._prewarmingForUnlock;
                 root._prewarmingForUnlock = false;
@@ -1422,7 +1495,16 @@ Singleton {
             }
         }
         onExited: (exitCode) => {
-            if (startProc.runGen !== root._startGen) return;
+            if (startProc.runGen !== root._startGen) {
+                const stillLive = root._isLivePath(root.wallpaperPath)
+                    || root._isLivePath(Wallpapers.confirmedPath)
+                    || root._keepingOutgoingLiveForTransition
+                    || root._dualLiveTargetPath !== "";
+                if (!stillLive) {
+                    root._stopMpvpaper();
+                }
+                return;
+            }
             if (exitCode !== 0) {
                 root._prewarmingForUnlock = false;
                 prewarmIdleKillTimer.stop();

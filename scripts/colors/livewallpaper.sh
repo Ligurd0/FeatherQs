@@ -186,12 +186,47 @@ def connect_sock(path, deadline):
         time.sleep(0.005)
     return None
 
+class LineConn:
+    def __init__(self, s):
+        self.s = s
+        self._buf = bytearray()
+
+    def write(self, data):
+        self.s.sendall(data)
+
+    def readline(self):
+        nl = self._buf.find(b"\n")
+        if nl >= 0:
+            line = bytes(self._buf[:nl + 1])
+            del self._buf[:nl + 1]
+            return line
+        while True:
+            chunk = self.s.recv(4096)
+            if not chunk:
+                if self._buf:
+                    line = bytes(self._buf)
+                    self._buf.clear()
+                    return line
+                return b""
+            self._buf.extend(chunk)
+            nl = self._buf.find(b"\n")
+            if nl >= 0:
+                line = bytes(self._buf[:nl + 1])
+                del self._buf[:nl + 1]
+                return line
+
+    def close(self):
+        try:
+            self.s.close()
+        except Exception:
+            pass
+
 conns = []
 sock_deadline = time.monotonic() + 2.5
 for sp in socks:
     s = connect_sock(sp, sock_deadline)
     if s is not None:
-        conns.append((sp, s, s.makefile("rwb", buffering=0)))
+        conns.append((sp, s, LineConn(s)))
 
 try:
     pt_at_ready = None
@@ -540,13 +575,48 @@ resume_at = sys.argv[3]
 start_paused = sys.argv[4] == "1"
 socks = sys.argv[5:]
 
+class LineConn:
+    def __init__(self, s):
+        self.s = s
+        self._buf = bytearray()
+
+    def write(self, data):
+        self.s.sendall(data)
+
+    def readline(self):
+        nl = self._buf.find(b"\n")
+        if nl >= 0:
+            line = bytes(self._buf[:nl + 1])
+            del self._buf[:nl + 1]
+            return line
+        while True:
+            chunk = self.s.recv(4096)
+            if not chunk:
+                if self._buf:
+                    line = bytes(self._buf)
+                    self._buf.clear()
+                    return line
+                return b""
+            self._buf.extend(chunk)
+            nl = self._buf.find(b"\n")
+            if nl >= 0:
+                line = bytes(self._buf[:nl + 1])
+                del self._buf[:nl + 1]
+                return line
+
+    def close(self):
+        try:
+            self.s.close()
+        except Exception:
+            pass
+
 conns = []
 for sp in socks:
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(0.5)
     try:
         s.connect(sp)
-        conns.append((sp, s, s.makefile("rwb", buffering=0)))
+        conns.append((sp, s, LineConn(s)))
     except OSError:
         s.close()
 

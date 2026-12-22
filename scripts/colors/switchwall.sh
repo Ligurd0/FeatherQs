@@ -159,8 +159,8 @@ post_process() {
         return
     fi
 
-    handle_kde_material_you_colors &
-    "$SCRIPT_DIR/code/material-code-set-color.sh" &
+    handle_kde_material_you_colors </dev/null >/dev/null 2>&1 &
+    "$SCRIPT_DIR/code/material-code-set-color.sh" </dev/null >/dev/null 2>&1 &
 }
 
 apply_named_scheme() {
@@ -180,8 +180,8 @@ apply_named_scheme() {
         }
     "$SCRIPT_DIR"/applycolor.sh
     update_icon_scheme "$mode_flag"
-    apply_named_qt &
-    "$SCRIPT_DIR/code/material-code-set-color.sh" &
+    apply_named_qt </dev/null >/dev/null 2>&1 &
+    "$SCRIPT_DIR/code/material-code-set-color.sh" </dev/null >/dev/null 2>&1 &
 }
 
 apply_named_qt() {
@@ -198,20 +198,19 @@ check_and_prompt_upscale() {
     if [ -f "$SHELL_CONFIG_FILE" ] && [ "$(jq -r '.background.collage.enable // false' "$SHELL_CONFIG_FILE")" == "true" ]; then
         return
     fi
-    min_width_desired="$(hyprctl monitors -j | jq '([.[].width] | max)' | xargs)"
-    min_height_desired="$(hyprctl monitors -j | jq '([.[].height] | max)' | xargs)"
+    local min_width_desired="" min_height_desired=""
+    read -r min_width_desired min_height_desired < <(hyprctl monitors -j 2>/dev/null | jq -r '[([.[].width] | max), ([.[].height] | max)] | @tsv' 2>/dev/null || true)
 
-    if command -v identify &>/dev/null && [ -f "$img" ]; then
-        local img_width img_height
+    if command -v identify &>/dev/null && [ -f "$img" ] && [[ -n "$min_width_desired" && -n "$min_height_desired" ]]; then
+        local img_width="" img_height=""
         if is_video "$img"; then
             img_width=$min_width_desired
             img_height=$min_height_desired
         else
-            img_width=$(identify -format "%w" "$img" 2>/dev/null)
-            img_height=$(identify -format "%h" "$img" 2>/dev/null)
+            read -r img_width img_height < <(identify -format "%w %h\n" "$img" 2>/dev/null | head -n 1 || true)
         fi
-        if [[ "$img_width" -lt "$min_width_desired" || "$img_height" -lt "$min_height_desired" ]]; then
-            action=$(notify-send "Upscale?" \
+        if [[ -n "$img_width" && -n "$img_height" ]] && [[ "$img_width" -lt "$min_width_desired" || "$img_height" -lt "$min_height_desired" ]]; then
+            action=$(notify-send -t 8000 "Upscale?" \
                 "Image resolution (${img_width}x${img_height}) is lower than screen resolution (${min_width_desired}x${min_height_desired})" \
                 -A "open_upscayl=Open Upscayl"\
                 -a "Wallpaper switcher")
@@ -364,7 +363,7 @@ switch() {
     local theme_source=""
 
     if [[ "$CFG_AI_STYLING" == "true" && -z "$colors_only_flag" ]]; then
-        categorize_wallpaper "$imgpath" &
+        categorize_wallpaper "$imgpath" </dev/null >/dev/null 2>&1 &
     fi
 
     matugen_args=(--source-color-index 0)
@@ -442,7 +441,7 @@ switch() {
                 exit 1
             fi
         else
-            check_and_prompt_upscale "$imgpath" &
+            check_and_prompt_upscale "$imgpath" </dev/null >/dev/null 2>&1 &
             theme_source="$imgpath"
             matugen_args+=(image "$imgpath")
             generate_colors_material_args=(--path "$imgpath")
@@ -522,7 +521,7 @@ switch() {
                         nice -n 10 "$SCRIPT_DIR"/applycolor.sh
                         nice -n 10 update_icon_scheme "$mode_flag"
                         post_process "" "" "$imgpath" "$colors_lock_flag"
-                    ) >/dev/null 2>&1 &
+                    ) </dev/null >/dev/null 2>&1 &
                 fi
                 [[ -n "$mpv_start_pid" ]] && wait "$mpv_start_pid" || true
                 return

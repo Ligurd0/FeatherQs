@@ -7,7 +7,12 @@ Item {
     required property string videoPath
     property bool holdingForHandoff: false
 
-    readonly property bool ready: player.hasVideo
+    property string _readyPath: ""
+    property string _currentSourceUrl: ""
+
+    readonly property bool ready: root.videoPath !== ""
+        && root._readyPath === root.videoPath
+        && player.hasVideo
         && (player.position > 0 || player.playbackState === MediaPlayer.PlayingState)
     readonly property real positionSec: player.position / 1000.0
     readonly property real durationSec: player.duration / 1000.0
@@ -15,16 +20,56 @@ Item {
     signal positionUpdated(int positionMs)
     signal failed()
 
+    function _syncSource() {
+        const targetUrl = root.videoPath !== "" ? ("file://" + root.videoPath) : ""
+        if (root._currentSourceUrl === targetUrl) return
+        root._readyPath = ""
+        root._currentSourceUrl = targetUrl
+        player.stop()
+        player.source = targetUrl
+        if (targetUrl !== "") {
+            player.play()
+        }
+    }
+
+    function _updateReady() {
+        if (root.videoPath === "") {
+            root._readyPath = ""
+            return
+        }
+        const expected = "file://" + root.videoPath
+        const statusOk = player.mediaStatus === MediaPlayer.LoadedMedia
+            || player.mediaStatus === MediaPlayer.BufferedMedia
+            || player.mediaStatus === MediaPlayer.BufferingMedia
+        if (player.source.toString() === expected
+            && player.hasVideo
+            && statusOk
+            && (player.position > 0 || player.playbackState === MediaPlayer.PlayingState)) {
+            root._readyPath = root.videoPath
+        }
+    }
+
+    onVideoPathChanged: root._syncSource()
+    Component.onCompleted: root._syncSource()
+
     MediaPlayer {
         id: player
-        source: root.videoPath !== "" ? ("file://" + root.videoPath) : ""
         loops: MediaPlayer.Infinite
         videoOutput: videoOut
         autoPlay: true
         audioOutput: null
-        onPositionChanged: (position) => root.positionUpdated(position)
+        onHasVideoChanged: root._updateReady()
+        onPlaybackStateChanged: root._updateReady()
+        onMediaStatusChanged: root._updateReady()
+        onPositionChanged: (position) => {
+            root._updateReady()
+            if (root.ready) {
+                root.positionUpdated(position)
+            }
+        }
         onErrorOccurred: (error, errorString) => {
             console.warn("[IncomingLiveTransition]", error, errorString)
+            root._readyPath = ""
             root.failed()
         }
     }
@@ -36,6 +81,7 @@ Item {
     }
 
     Component.onDestruction: {
+        root._readyPath = ""
         player.stop()
         player.source = ""
     }

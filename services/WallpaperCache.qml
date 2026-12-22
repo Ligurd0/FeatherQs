@@ -38,6 +38,7 @@ Singleton {
     property string _activeBlurKey: ""
     property var _memBlur: ({})
     property var _memOrder: []
+    property int _blurForkCount: 0
     readonly property int maxMemEntries: 32
 
     // Persistent 0 ms RAM maps loaded from index.json
@@ -51,7 +52,6 @@ Singleton {
         && root.blurWidgetsEnabled
         && root.blurRadius > 0
         && root.widgetBlurPath !== ""
-        && root._activeBlurKey === root._desiredBlurKey()
 
     readonly property bool liveAvgReady: root.isLive
         && root.staticAvgEnabled
@@ -118,13 +118,14 @@ Singleton {
     }
 
     function _desiredBlurKey() {
+        if (!root.wallpaperPath) return "";
         const src = root._sourceForCurrent();
         if (!src) return "";
         const useAvg = root._useAvgForCurrent();
         const wantBlur = root.cacheEnabled && root.blurWidgetsEnabled && root.blurRadius > 0;
         if (!wantBlur && !useAvg) return "";
         const rad = wantBlur ? root.blurRadius : 0;
-        return `${src}|r${rad}|a${useAvg ? 1 : 0}`;
+        return `${root.wallpaperPath}|r${rad}|a${useAvg ? 1 : 0}`;
     }
 
     function _touchMem(key, entry) {
@@ -147,6 +148,7 @@ Singleton {
 
     function ensureWidgetBlur(force = false) {
         if (!Config.ready) return;
+        if (!force && !root._indexLoaded) return;
         const key = root._desiredBlurKey();
         if (!key) {
             if (blurProc.running) blurProc.running = false;
@@ -181,7 +183,7 @@ Singleton {
         const useAvg = root._useAvgForCurrent();
         const rad = (root.cacheEnabled && root.blurWidgetsEnabled && root.blurRadius > 0) ? root.blurRadius : 0;
 
-        const args = ["python3", root.cacheScriptPath, "blur", src, "--radius", String(rad)];
+        const args = ["python3", root.cacheScriptPath, "blur", src, "--key-path", root.wallpaperPath, "--radius", String(rad)];
         if (useAvg) args.push("--avg");
         if (force) args.push("--force");
 
@@ -190,6 +192,7 @@ Singleton {
         blurProc.targetRad = rad;
         blurProc.command = args;
         blurProc.running = false;
+        root._blurForkCount++;
         blurProc.running = true;
     }
 
@@ -197,19 +200,32 @@ Singleton {
         radiusDebounce.stop();
         if (Config.ready) {
             root.registerFrame0(root.wallpaperPath, root.thumbnailPath);
-            root.ensureWidgetBlur(false);
+            const key = root._desiredBlurKey();
+            if (key && Object.prototype.hasOwnProperty.call(root._memBlur, key)) {
+                blurDebounce.stop();
+                root.ensureWidgetBlur(false);
+            } else {
+                blurDebounce.restart();
+            }
         }
     }
     onThumbnailPathChanged: {
         if (Config.ready && root.isLive) {
             root.registerFrame0(root.wallpaperPath, root.thumbnailPath);
             if (!root.staticAvgEnabled) {
-                root.ensureWidgetBlur(false);
+                const key = root._desiredBlurKey();
+                if (key && Object.prototype.hasOwnProperty.call(root._memBlur, key)) {
+                    blurDebounce.stop();
+                    root.ensureWidgetBlur(false);
+                } else {
+                    blurDebounce.restart();
+                }
             }
         }
     }
     onCacheEnabledChanged: {
         radiusDebounce.stop();
+        blurDebounce.stop();
         if (!root.cacheEnabled) {
             root.widgetBlurPath = "";
         }
@@ -217,14 +233,26 @@ Singleton {
     }
     onStaticAvgEnabledChanged: {
         radiusDebounce.stop();
+        blurDebounce.stop();
         if (Config.ready) root.ensureWidgetBlur(false);
     }
     onBlurWidgetsEnabledChanged: {
         radiusDebounce.stop();
+        blurDebounce.stop();
+        if (!root.blurWidgetsEnabled) {
+            root.widgetBlurPath = "";
+        }
         if (Config.ready) root.ensureWidgetBlur(false);
     }
     onBlurRadiusChanged: {
         if (Config.ready) radiusDebounce.restart();
+    }
+
+    Timer {
+        id: blurDebounce
+        interval: 220
+        repeat: false
+        onTriggered: root.ensureWidgetBlur(false)
     }
 
     Timer {
@@ -261,13 +289,31 @@ Singleton {
                             const merged = Object.assign({}, parsed.frames, root.frame0Map);
                             root.frame0Map = merged;
                         }
+                        if (parsed.blur && typeof parsed.blur === "object") {
+                            for (const k in parsed.blur) {
+                                if (!Object.prototype.hasOwnProperty.call(parsed.blur, k)) continue;
+                                const entry = parsed.blur[k];
+                                if (entry && typeof entry === "object") {
+                                    root._touchMem(k, {
+                                        blurPath: entry.blurPath || "",
+                                        avgPath: entry.avgPath || ""
+                                    });
+                                }
+                            }
+                        }
                     }
                 }
             } catch (e) {}
             root._indexLoaded = true;
+            if (Config.ready) {
+                root.ensureWidgetBlur(false);
+            }
         }
         onLoadFailed: {
             root._indexLoaded = true;
+            if (Config.ready) {
+                root.ensureWidgetBlur(false);
+            }
         }
     }
 
@@ -377,6 +423,7 @@ Singleton {
                 liveAvgBasePath: root.liveAvgBasePath,
                 blurComputing: root.blurComputing,
                 memEntries: root._memOrder.length,
+                blurForkCount: root._blurForkCount,
                 thumbsIndexed: Object.keys(root.thumbMap).length,
                 framesIndexed: Object.keys(root.frame0Map).length,
                 disk: root._lastStatusJson

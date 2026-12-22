@@ -22,9 +22,26 @@ Variants {
         id: bgRoot
 
         required property var modelData
-        property string currentWallpaperSource: Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
-        property string previousWallpaperSource: ""
+        readonly property bool isPrimaryScreen: bgRoot.screen === Quickshell.screens[0]
+        property string baseWallpaperPath: ""
         property bool videoRevealed: false
+
+        // Parallel transition layer stack (oldest -> newest)
+        property var _activeLayers: []
+        property int _nextLayerId: 1
+        property bool hasActiveTransitions: false
+        property int activeLayerCount: 0
+        readonly property int maxActiveLayers: 6
+        property bool _baseCoveredByPromotedLayer: false
+        property var _pinnedLiveLayer: null
+        property var _handoffLiveLayer: null
+        property int activeLivePlayerCount: 0
+        readonly property int maxConcurrentLivePlayers: 3
+        // Lightweight live-transition telemetry (zero idle cost)
+        property int _statLiveLayersStarted: 0
+        property int _statLiveLayersWithVideo: 0
+        property int _statLastLiveReadyMs: -1
+        property int _statMaxConcurrentLivePlayers: 0
 
         readonly property real splitFraction: {
             switch (Config.options.background.splitRatio) {
@@ -38,17 +55,26 @@ Variants {
         readonly property bool blurFullScreen: bgRoot.overviewBlurActive || bgRoot.splitFraction >= 1.0
 
         property var shaderList: ["circlePit", "circleSelect", "magic", "Doom", "Peel", "transition", "pixelate", "stripes", "crt", "dissolve", "glitch", "ripple", "shatter"]
-        readonly property var alphaShaderList: ["circlePit", "circleSelect", "magic", "Peel", "transition", "pixelate", "dissolve", "ripple", "shatter", "stripes"]
         property string currentShader: "pixelate"
         property string wallpaperAnimation: Config.options.background.wallpaperAnimation ?? "random"
 
-        property list<HyprlandWorkspace> workspacesForMonitor: Hyprland.workspaces.values.filter(workspace => workspace.monitor && workspace.monitor.name == monitor.name)
-        property var activeWorkspaceWithFullscreen: workspacesForMonitor.filter(workspace => ((workspace.toplevels.values.filter(window => window.wayland?.fullscreen)[0] != undefined) && workspace.active))[0]
         visible: true
 
-        readonly property bool hiddenForFullscreen: !GlobalStates.screenLocked
-            && (activeWorkspaceWithFullscreen != undefined)
-            && Config?.options.background.hideWhenFullscreen
+        readonly property bool hiddenForFullscreen: {
+            if (GlobalStates.screenLocked || !Config?.options.background.hideWhenFullscreen || !bgRoot.monitor)
+                return false;
+            const monName = bgRoot.monitor.name;
+            const wsList = Hyprland.workspaces.values;
+            for (let i = 0; i < wsList.length; i++) {
+                const ws = wsList[i];
+                if (!ws || !ws.active || !ws.monitor || ws.monitor.name !== monName) continue;
+                const tls = ws.toplevels.values;
+                for (let j = 0; j < tls.length; j++) {
+                    if (tls[j]?.wayland?.fullscreen) return true;
+                }
+            }
+            return false;
+        }
 
         property HyprlandMonitor monitor: Hyprland.monitorFor(modelData)
 
@@ -87,35 +113,16 @@ Variants {
         readonly property bool lockBlurEnabled: Config.options.lock.blur.enable
             && (!centeredWallpaper.centeredWallpaperEnabled || Config.options.background.centeredWallpaperTransparent)
             && !(bgRoot.userBlurActive || bgRoot.overviewBlurActive)
-        readonly property bool alphaCapableShader: bgRoot.currentShader !== "Doom"
-            && bgRoot.currentShader !== "crt"
-            && bgRoot.currentShader !== "glitch"
-        readonly property bool liveTransitionPunchThrough: bgRoot.wallpaperIsVideo
-            && bgRoot.alphaCapableShader
+        readonly property bool keepingLiveUnderlayVisible: LiveWallpaper.keepingOutgoingLive
+            && !bgRoot._baseCoveredByPromotedLayer
+            && bgRoot._pinnedLiveLayer === null
+            && bgRoot._handoffLiveLayer === null
             && !GlobalStates.screenLocked
             && !blurLoader.opaque
             && !centeredWallpaper.centeredShapeActive
-            && !bgRoot.transitionPending
-            && bgRoot.transitionProgress < 1.0
-            && bgRoot.wallpaperAnimation !== ""
             && LiveWallpaper.available
             && !LiveWallpaper.paused
             && !LiveWallpaper.freezeStopActive
-            && LiveWallpaper.activeLivePath === bgRoot.effectiveWallpaperPath
-        readonly property bool liveOutgoingPunchThrough: LiveWallpaper.keepingOutgoingLive
-            && bgRoot.alphaCapableShader
-            && !GlobalStates.screenLocked
-            && !blurLoader.opaque
-            && !centeredWallpaper.centeredShapeActive
-            && !bgRoot.transitionPending
-            && bgRoot.transitionProgress < 1.0
-            && bgRoot.wallpaperAnimation !== ""
-            && LiveWallpaper.available
-            && !LiveWallpaper.paused
-            && !LiveWallpaper.freezeStopActive
-        readonly property bool dualLiveIncomingReady: incomingLiveLoader.item !== null
-            && incomingLiveLoader.item.ready
-            && LiveWallpaper.dualLiveTargetPath !== ""
         readonly property bool shouldRevealVideo: bgRoot.wallpaperIsVideo
             && (!GlobalStates.screenLocked || LiveWallpaper.freezeCapturing)
             && LiveWallpaper.videoVisible
@@ -125,8 +132,7 @@ Variants {
         readonly property bool showFreezeFrame: !bgRoot.videoRevealed
             && !blurLoader.opaque
             && !centeredWallpaper.centeredHidesFullWallpaper
-            && !bgRoot.transitionPending
-            && bgRoot.transitionProgress >= 1.0
+            && !bgRoot.hasActiveTransitions
             && LiveWallpaper.freezeFramePath !== ""
             && (!GlobalStates.screenLocked || !bgRoot.hasSeparateLockWall || Config.options.background.centeredWallpaperTransparent)
 
@@ -134,22 +140,16 @@ Variants {
             freezeFadeAnim.stop()
             if (bgRoot.showFreezeFrame) {
                 freezeImage.opacity = 1.0
-            } else if (!bgRoot.transitionPending && bgRoot.transitionProgress >= 1.0) {
+            } else if (!bgRoot.hasActiveTransitions) {
                 freezeFadeAnim.restart()
             } else {
-                freezeImage.opacity = 0.0
-            }
-        }
-        onTransitionPendingChanged: {
-            if (bgRoot.transitionPending) {
-                freezeFadeAnim.stop()
                 freezeImage.opacity = 0.0
             }
         }
         onShouldRevealVideoChanged: {
             if (!bgRoot.shouldRevealVideo) {
                 bgRoot.videoRevealed = false
-            } else if (!bgRoot.transitionPending && !transitionAnim.running) {
+            } else if (!bgRoot.hasActiveTransitions) {
                 bgRoot.videoRevealed = true
             }
         }
@@ -176,15 +176,6 @@ Variants {
         // stalls the render thread, and the GUI thread with it while an animation is running.
         readonly property size wallpaperSourceSize: Qt.size(Math.ceil(modelData.width * modelData.devicePixelRatio),
             Math.ceil(modelData.height * modelData.devicePixelRatio))
-
-        property real transitionProgress: 1.0
-        property bool transitionPending: false
-
-        onTransitionProgressChanged: {
-            if (transitionAnim.running && bgRoot.wallpaperIsVideo && bgRoot.transitionProgress >= 0.96) {
-                LiveWallpaper.preUnpauseForTransition()
-            }
-        }
 
         screen: modelData
         exclusionMode: ExclusionMode.Ignore
@@ -229,20 +220,320 @@ Variants {
             }
         }
 
+        function syncLayerFlags() {
+            bgRoot.activeLayerCount = bgRoot._activeLayers.length
+            let liveCount = 0
+            for (let i = 0; i < bgRoot._activeLayers.length; i++) {
+                const l = bgRoot._activeLayers[i]
+                if (l && !l.completed && l.livePlayerActive) liveCount++
+            }
+            if (bgRoot._pinnedLiveLayer && !bgRoot._pinnedLiveLayer.completed && bgRoot._pinnedLiveLayer.livePlayerActive) {
+                liveCount++
+            }
+            if (bgRoot._handoffLiveLayer && !bgRoot._handoffLiveLayer.completed && bgRoot._handoffLiveLayer.livePlayerActive) {
+                liveCount++
+            }
+            bgRoot.activeLivePlayerCount = liveCount
+            if (liveCount > bgRoot._statMaxConcurrentLivePlayers) {
+                bgRoot._statMaxConcurrentLivePlayers = liveCount
+            }
+            bgRoot.hasActiveTransitions = bgRoot._activeLayers.length > 0
+        }
+
+        function destroyPinnedLive() {
+            const p = bgRoot._pinnedLiveLayer
+            if (p) {
+                bgRoot._pinnedLiveLayer = null
+                p.cancel()
+                p.destroy()
+            }
+        }
+
+        function destroyHandoffLive() {
+            const h = bgRoot._handoffLiveLayer
+            if (h) {
+                bgRoot._handoffLiveLayer = null
+                h.cancel()
+                h.destroy()
+            }
+        }
+
+        function clearAllTransitions() {
+            const list = bgRoot._activeLayers
+            bgRoot._activeLayers = []
+            for (let i = 0; i < list.length; i++) {
+                const l = list[i]
+                if (l) {
+                    l.cancel()
+                    l.destroy()
+                }
+            }
+            bgRoot.destroyPinnedLive()
+            bgRoot.destroyHandoffLive()
+            bgRoot._baseCoveredByPromotedLayer = false
+            bgRoot.syncLayerFlags()
+        }
+
+        function pickShader() {
+            if (bgRoot.wallpaperAnimation === "random") {
+                return bgRoot.shaderList[Math.floor(Math.random() * bgRoot.shaderList.length)]
+            }
+            return bgRoot.wallpaperAnimation
+        }
+
+        function promoteAndTrimTo(idx) {
+            const list = bgRoot._activeLayers
+            if (idx < 0 || idx >= list.length) return
+            const layer = list[idx]
+            const wasTopmost = (idx === list.length - 1)
+            const promotedPath = layer ? layer.displayPath : ""
+
+            // Destroy all older layers strictly below idx (they are 100% occluded).
+            for (let i = 0; i < idx; i++) {
+                const l = list[i]
+                if (l) {
+                    l.cancel()
+                    l.destroy()
+                }
+            }
+            bgRoot._activeLayers = list.slice(idx + 1)
+
+            const keepLayerLive = layer
+                && layer.usesLiveTexture
+                && !GlobalStates.screenLocked
+                && !LiveWallpaper.freezeStopActive
+                && !blurLoader.opaque
+                && !centeredWallpaper.centeredShapeActive
+
+            if (!wasTopmost) {
+                bgRoot.destroyPinnedLive()
+                bgRoot.destroyHandoffLive()
+                if (promotedPath !== "") {
+                    bgRoot.baseWallpaperPath = promotedPath
+                    baseWallpaper.source = promotedPath
+                }
+                if (keepLayerLive) {
+                    layer.pinAsBase()
+                    bgRoot._pinnedLiveLayer = layer
+                } else if (layer) {
+                    layer.cancel()
+                    layer.destroy()
+                }
+                bgRoot._baseCoveredByPromotedLayer = true
+                bgRoot.syncLayerFlags()
+                return
+            }
+
+            // Topmost layer finished.
+            bgRoot.destroyPinnedLive()
+            if (keepLayerLive && LiveWallpaper.dualLiveTargetPath === layer.effectivePath) {
+                bgRoot.destroyHandoffLive()
+                if (promotedPath !== "") {
+                    bgRoot.baseWallpaperPath = promotedPath
+                    baseWallpaper.source = promotedPath
+                }
+                layer.pinForHandoff()
+                bgRoot._handoffLiveLayer = layer
+                bgRoot._baseCoveredByPromotedLayer = false
+                bgRoot.syncLayerFlags()
+                if (bgRoot.isPrimaryScreen) {
+                    LiveWallpaper.notifyTransitionFinished(
+                        layer.livePositionSec,
+                        layer.liveDurationSec,
+                        true
+                    )
+                }
+                return
+            }
+
+            bgRoot.destroyHandoffLive()
+            if (promotedPath !== "") {
+                bgRoot.baseWallpaperPath = promotedPath
+                baseWallpaper.source = promotedPath
+            }
+            if (layer) {
+                layer.cancel()
+                layer.destroy()
+            }
+            bgRoot._baseCoveredByPromotedLayer = false
+            bgRoot.syncLayerFlags()
+            if (bgRoot.isPrimaryScreen && (
+                LiveWallpaper.holdingForSwitch
+                || LiveWallpaper.waitingForTransition
+                || LiveWallpaper.switchSourceFrame !== ""
+                || LiveWallpaper.keepingOutgoingLive
+                || LiveWallpaper.dualLiveTargetPath !== ""
+            )) {
+                LiveWallpaper.notifyTransitionFinished(-1, -1, false)
+            }
+            bgRoot.videoRevealed = bgRoot.shouldRevealVideo
+        }
+
+        function pushTransitionLayer(effectivePath, displayPath, isLive) {
+            // If a live layer is currently pinned for handoff (or fading out), keep it playing
+            // seamlessly as the pinned base underneath the new incoming layer (0 stop-frames!).
+            if (bgRoot._handoffLiveLayer !== null) {
+                const h = bgRoot._handoffLiveLayer
+                bgRoot._handoffLiveLayer = null
+                if (!h.completed) {
+                    bgRoot.destroyPinnedLive()
+                    h.pinAsBase()
+                    bgRoot._pinnedLiveLayer = h
+                    bgRoot._baseCoveredByPromotedLayer = true
+                } else {
+                    h.destroy()
+                }
+            }
+
+            if (LiveWallpaper.switchSourceFrame !== "" && bgRoot._activeLayers.length === 0 && bgRoot._pinnedLiveLayer === null) {
+                const frozenSrc = "file://" + LiveWallpaper.switchSourceFrame
+                bgRoot.baseWallpaperPath = frozenSrc
+                baseWallpaper.source = frozenSrc
+            }
+
+            const isVideoCodec = isLive && !/\.(gif|webp)$/i.test(effectivePath)
+            const wantsLive = isVideoCodec
+                && !GlobalStates.screenLocked
+                && !LiveWallpaper.freezeStopActive
+                && bgRoot.wallpaperAnimation !== ""
+
+            bgRoot.syncLayerFlags()
+            if (wantsLive) {
+                let guard = 0
+                while (bgRoot.activeLivePlayerCount >= bgRoot.maxConcurrentLivePlayers && guard++ < 8) {
+                    if (bgRoot._pinnedLiveLayer !== null) {
+                        const pPath = bgRoot._pinnedLiveLayer.displayPath
+                        if (pPath !== "") {
+                            bgRoot.baseWallpaperPath = pPath
+                            baseWallpaper.source = pPath
+                        }
+                        bgRoot.destroyPinnedLive()
+                        bgRoot.syncLayerFlags()
+                        continue
+                    }
+                    let downgraded = false
+                    for (let i = 0; i < bgRoot._activeLayers.length; i++) {
+                        const existing = bgRoot._activeLayers[i]
+                        if (existing && !existing.completed && existing.livePlayerActive) {
+                            if (existing.started) {
+                                existing.stopLivePlayer()
+                            } else {
+                                existing.stopLivePlayer()
+                            }
+                            downgraded = true
+                            break
+                        }
+                    }
+                    bgRoot.syncLayerFlags()
+                    if (!downgraded) break
+                }
+            }
+
+            while (bgRoot._activeLayers.length >= bgRoot.maxActiveLayers) {
+                const oldest = bgRoot._activeLayers[0]
+                if (oldest && oldest.started) {
+                    bgRoot.promoteAndTrimTo(0)
+                } else {
+                    if (oldest) {
+                        oldest.cancel()
+                        oldest.destroy()
+                    }
+                    bgRoot._activeLayers = bgRoot._activeLayers.slice(1)
+                    bgRoot.syncLayerFlags()
+                }
+            }
+
+            const layerId = bgRoot._nextLayerId++
+            const shaderName = bgRoot.pickShader()
+            bgRoot.currentShader = shaderName
+
+            const layer = transitionLayerComponent.createObject(transitionStack, {
+                layerId: layerId,
+                effectivePath: effectivePath,
+                displayPath: displayPath,
+                isLive: isLive,
+                wantsLiveVideo: wantsLive,
+                shaderName: shaderName,
+                sourceSize: bgRoot.wallpaperSourceSize,
+                transparentSource: transparentLiveSource
+            })
+            if (!layer) {
+                bgRoot.baseWallpaperPath = displayPath
+                baseWallpaper.source = displayPath
+                return
+            }
+
+            layer.animationStarted.connect((startedId, usedLive) => {
+                if (isVideoCodec) {
+                    bgRoot._statLiveLayersStarted++
+                    if (usedLive) {
+                        bgRoot._statLiveLayersWithVideo++
+                        bgRoot._statLastLiveReadyMs = layer.liveReadyMs
+                    }
+                }
+                if (bgRoot.isPrimaryScreen) {
+                    LiveWallpaper.notifyTransitionStarted()
+                }
+            })
+            layer.animationFinished.connect((finishedId) => {
+                const idx = bgRoot._activeLayers.findIndex(l => l && l.layerId === finishedId)
+                if (idx >= 0) bgRoot.promoteAndTrimTo(idx)
+            })
+            layer.livePositionUpdated.connect((lid, posMs) => {
+                if (bgRoot.isPrimaryScreen && bgRoot._handoffLiveLayer && bgRoot._handoffLiveLayer.layerId === lid) {
+                    LiveWallpaper.notifyDualLivePosition(posMs)
+                }
+            })
+            layer.fadeOutFinished.connect((lid) => {
+                if (bgRoot._handoffLiveLayer && bgRoot._handoffLiveLayer.layerId === lid) {
+                    bgRoot._handoffLiveLayer = null
+                    bgRoot.syncLayerFlags()
+                }
+            })
+            layer.loadFailed.connect((failedId) => {
+                const idx = bgRoot._activeLayers.findIndex(l => l && l.layerId === failedId)
+                if (idx < 0) return
+                const failedLayer = bgRoot._activeLayers[idx]
+                const wasOnly = (bgRoot._activeLayers.length === 1)
+                if (failedLayer) {
+                    failedLayer.cancel()
+                    failedLayer.destroy()
+                }
+                bgRoot._activeLayers = bgRoot._activeLayers.slice(0, idx).concat(bgRoot._activeLayers.slice(idx + 1))
+                bgRoot.syncLayerFlags()
+                if (wasOnly) {
+                    bgRoot._baseCoveredByPromotedLayer = false
+                    if (bgRoot.isPrimaryScreen && (
+                        LiveWallpaper.holdingForSwitch
+                        || LiveWallpaper.waitingForTransition
+                        || LiveWallpaper.switchSourceFrame !== ""
+                        || LiveWallpaper.keepingOutgoingLive
+                        || LiveWallpaper.dualLiveTargetPath !== ""
+                    )) {
+                        LiveWallpaper.notifyTransitionFinished()
+                    }
+                    bgRoot.videoRevealed = bgRoot.shouldRevealVideo
+                }
+            })
+
+            bgRoot._activeLayers = bgRoot._activeLayers.concat([layer])
+            bgRoot.syncLayerFlags()
+        }
+
         Component.onCompleted: {
-            previousWallpaper.source = ""
-            wallpaper.source = bgRoot.wallpaperSafetyTriggered ? "" : bgRoot.wallpaperPath
-            bgRoot.currentWallpaperSource = bgRoot.wallpaperPath
-            bgRoot.previousWallpaperSource = ""
-            bgRoot.transitionProgress = 1.0
+            const initial = bgRoot.wallpaperSafetyTriggered ? "" : bgRoot.wallpaperPath
+            baseWallpaper.source = initial
+            bgRoot.baseWallpaperPath = initial
             if (bgRoot.wallpaperAnimation !== "") {
-                bgRoot.currentShader = bgRoot.wallpaperAnimation === "random"
-                    ? bgRoot.shaderList[Math.floor(Math.random() * bgRoot.shaderList.length)]
-                    : bgRoot.wallpaperAnimation
+                bgRoot.currentShader = bgRoot.pickShader()
             }
             bgRoot._lastEffectivePath = bgRoot.effectiveWallpaperPath
             bgRoot.videoRevealed = bgRoot.shouldRevealVideo
             bgRoot.requestWallpaperGrid()
+        }
+
+        Component.onDestruction: {
+            bgRoot.clearAllTransitions()
         }
 
         onWidthChanged: bgRoot.requestWallpaperGrid()
@@ -279,23 +570,23 @@ Variants {
             bgRoot.requestWallpaperGrid()
             const isLockTransition = (bgRoot._lastScreenLocked !== GlobalStates.screenLocked)
             bgRoot._lastScreenLocked = GlobalStates.screenLocked
-            const sameVideo = bgRoot.wallpaperIsVideo && bgRoot.effectiveWallpaperPath === bgRoot._lastEffectivePath
-            bgRoot._lastEffectivePath = bgRoot.effectiveWallpaperPath
+            // Read effectiveWallpaperPath/curIsVideo directly: QML may fire onWallpaperPathChanged
+            // before the bound wallpaperIsVideo property finishes re-evaluating on Static <-> Live.
+            const curEff = bgRoot.effectiveWallpaperPath
+            const curIsVideo = Images.isValidLiveByName(curEff)
+            const sameVideo = curIsVideo && curEff === bgRoot._lastEffectivePath
+            bgRoot._lastEffectivePath = curEff
             if ((isLockTransition && (centeredWallpaper.centeredWallpaperEnabled || bgRoot.lockBlurEnabled))
                 || (GlobalStates.screenLocked && bgRoot.lockBlurEnabled)
                 || centeredWallpaper.centeredShapeActive) {
-                if (transitionAnim.running) transitionAnim.stop()
-                bgRoot.transitionPending = false
-                bgRoot.transitionProgress = 1.0
-                previousWallpaper.source = ""
-                bgRoot.previousWallpaperSource = ""
-                bgRoot.currentWallpaperSource = wallpaperPath
+                bgRoot.clearAllTransitions()
+                bgRoot.baseWallpaperPath = wallpaperPath
                 if (bgRoot.lockBlurEnabled && GlobalStates.screenLocked) {
                     bgRoot._lockBlurSource = wallpaperPath
                 } else {
-                    wallpaper.source = wallpaperPath
+                    baseWallpaper.source = wallpaperPath
                 }
-                if (LiveWallpaper.holdingForSwitch || LiveWallpaper.waitingForTransition || LiveWallpaper.switchSourceFrame !== "") {
+                if (bgRoot.isPrimaryScreen && (LiveWallpaper.holdingForSwitch || LiveWallpaper.waitingForTransition || LiveWallpaper.switchSourceFrame !== "")) {
                     LiveWallpaper.notifyTransitionFinished()
                 }
                 if (!GlobalStates.screenLocked) {
@@ -305,41 +596,40 @@ Variants {
             }
             if (sameVideo && bgRoot.videoRevealed) {
                 // Silent backdrop swap (e.g., toggling static averaged blur) without hiding playing video
-                bgRoot.transitionPending = false
-                bgRoot.currentWallpaperSource = wallpaperPath
-                wallpaper.source = wallpaperPath
+                bgRoot.baseWallpaperPath = wallpaperPath
+                baseWallpaper.source = wallpaperPath
                 return
             }
-            if (sameVideo && (bgRoot.transitionPending || transitionAnim.running)) {
-                // JsonAdapter updated wallpaperPath a tick before thumbnailPath during Static->Live:
-                // preserve outgoing previousWallpaper and swap only the target thumbnail.
-                transitionAnim.stop()
-                bgRoot.transitionProgress = 1.0
-                bgRoot.transitionPending = true
-                bgRoot.currentWallpaperSource = wallpaperPath
-                wallpaper.source = wallpaperPath
-                if (wallpaper.status === Image.Ready) {
-                    bgRoot.transitionPending = false
-                    bgRoot.transitionProgress = 0.0
-                    LiveWallpaper.notifyTransitionStarted()
-                    transitionAnim.restart()
+            if (sameVideo && bgRoot.hasActiveTransitions) {
+                // thumbnailPath updated a tick after wallpaperPath during un-cached Static->Live:
+                // update the topmost matching layer's displayPath instead of spawning a duplicate layer.
+                for (let i = bgRoot._activeLayers.length - 1; i >= 0; i--) {
+                    const l = bgRoot._activeLayers[i]
+                    if (l && l.effectivePath === bgRoot.effectiveWallpaperPath) {
+                        l.displayPath = wallpaperPath
+                        return
+                    }
                 }
-                return
             }
-            bgRoot.videoRevealed = false
             if (wallpaperSafetyTriggered) {
-                bgRoot.transitionPending = false
-                previousWallpaper.source = ""
-                wallpaper.source = ""
-                bgRoot.transitionProgress = 1.0
+                bgRoot.videoRevealed = false
+                bgRoot.clearAllTransitions()
+                bgRoot.baseWallpaperPath = ""
+                baseWallpaper.source = ""
                 return
             }
             if (bgRoot.wallpaperAnimation === "" || GlobalStates.startupLockPending || wallpaperPath === "") {
-                bgRoot.transitionPending = false
-                wallpaper.source = wallpaperPath
-                previousWallpaper.source = ""
-                bgRoot.currentWallpaperSource = wallpaperPath
-                if (LiveWallpaper.holdingForSwitch || LiveWallpaper.waitingForTransition || LiveWallpaper.switchSourceFrame !== "") {
+                bgRoot.videoRevealed = false
+                bgRoot.clearAllTransitions()
+                bgRoot.baseWallpaperPath = wallpaperPath
+                baseWallpaper.source = wallpaperPath
+                if (bgRoot.isPrimaryScreen && (
+                    LiveWallpaper.holdingForSwitch
+                    || LiveWallpaper.waitingForTransition
+                    || LiveWallpaper.switchSourceFrame !== ""
+                    || LiveWallpaper.keepingOutgoingLive
+                    || LiveWallpaper.dualLiveTargetPath !== ""
+                )) {
                     LiveWallpaper.notifyTransitionFinished()
                 }
                 if (!bgRoot.shouldRevealVideo) return
@@ -347,77 +637,65 @@ Variants {
                 return
             }
 
-            if (transitionAnim.running) {
-                transitionAnim.stop()
-                bgRoot.transitionProgress = 1.0
+            if (!LiveWallpaper.keepingOutgoingLive) {
+                bgRoot.videoRevealed = false
+                bgRoot._baseCoveredByPromotedLayer = false
+            } else if (bgRoot._activeLayers.length === 0) {
+                bgRoot._baseCoveredByPromotedLayer = false
             }
-            previousWallpaper.source = LiveWallpaper.switchSourceFrame !== ""
-                ? ("file://" + LiveWallpaper.switchSourceFrame)
-                : bgRoot.currentWallpaperSource
-            bgRoot.currentWallpaperSource = wallpaperPath
-            if (bgRoot.wallpaperAnimation === "random") {
-                const pool = LiveWallpaper.keepingOutgoingLive ? bgRoot.alphaShaderList : bgRoot.shaderList
-                bgRoot.currentShader = pool[Math.floor(Math.random() * pool.length)]
-            } else {
-                bgRoot.currentShader = bgRoot.wallpaperAnimation
-            }
-            bgRoot.transitionPending = true
-            wallpaper.source = wallpaperPath
-            if (wallpaper.status === Image.Ready) {
-                bgRoot.transitionPending = false
-                bgRoot.transitionProgress = 0.0
-                if (transitionEffect.visible) {
-                    fromWallpaperSource.scheduleUpdate()
-                    toWallpaperSource.scheduleUpdate()
-                }
-                LiveWallpaper.notifyTransitionStarted()
-                transitionAnim.restart()
-            }
-        }
-
-        NumberAnimation {
-            id: transitionAnim
-            target: bgRoot
-            property: "transitionProgress"
-            from: 0.0
-            to: 1.0
-            duration: 1000
-            easing.type: Easing.InOutQuad
-            onFinished: {
-                if (bgRoot.transitionPending) return
-                previousWallpaper.source = ""
-                bgRoot.previousWallpaperSource = ""
-                bgRoot.transitionProgress = 1.0
-                if (LiveWallpaper.holdingForSwitch || LiveWallpaper.waitingForTransition || LiveWallpaper.switchSourceFrame !== "") {
-                    LiveWallpaper.notifyTransitionFinished(
-                        incomingLiveLoader.item ? incomingLiveLoader.item.positionSec : -1,
-                        incomingLiveLoader.item ? incomingLiveLoader.item.durationSec : -1,
-                        bgRoot.dualLiveIncomingReady
-                    )
-                }
-                bgRoot.videoRevealed = bgRoot.shouldRevealVideo
-            }
+            freezeFadeAnim.stop()
+            freezeImage.opacity = 0.0
+            bgRoot.pushTransitionLayer(curEff, bgRoot.wallpaperPath, curIsVideo)
         }
 
         Connections {
             target: LiveWallpaper
             function onDualLiveMpvBecameReady() {
-                if (incomingLiveLoader.item) {
-                    LiveWallpaper.notifyDualLivePosition(Math.round(incomingLiveLoader.item.positionSec * 1000))
+                if (bgRoot.isPrimaryScreen && bgRoot._handoffLiveLayer) {
+                    LiveWallpaper.notifyDualLivePosition(Math.round(bgRoot._handoffLiveLayer.livePositionSec * 1000))
                 }
             }
             function onDualLiveHandoffActiveChanged() {
-                if (!LiveWallpaper.dualLiveHandoffActive && incomingLiveLoader.opacity > 0 && !bgRoot.liveOutgoingPunchThrough) {
-                    incomingHandoffFade.restart()
-                } else if (LiveWallpaper.dualLiveHandoffActive) {
-                    incomingHandoffFade.stop()
-                    incomingLiveLoader.opacity = 1.0
+                if (!LiveWallpaper.dualLiveHandoffActive && bgRoot._handoffLiveLayer !== null) {
+                    bgRoot.videoRevealed = bgRoot.shouldRevealVideo
+                    bgRoot._handoffLiveLayer.fadeOutAndDestroy()
                 }
             }
-            function onDualLiveTargetPathChanged() {
-                if (LiveWallpaper.dualLiveTargetPath !== "") {
-                    incomingHandoffFade.stop()
-                    incomingLiveLoader.opacity = 1.0
+        }
+
+        Loader {
+            active: bgRoot.isPrimaryScreen
+            sourceComponent: IpcHandler {
+                target: "wallpaperTransitions"
+
+                function status(): string {
+                    return JSON.stringify({
+                        activeLayerCount: bgRoot.activeLayerCount,
+                        hasActiveTransitions: bgRoot.hasActiveTransitions,
+                        activeLivePlayerCount: bgRoot.activeLivePlayerCount,
+                        hasPinnedLive: bgRoot._pinnedLiveLayer !== null,
+                        hasHandoffLive: bgRoot._handoffLiveLayer !== null,
+                        prebakedBlurReady: prebakedBlurWallpaper.ready,
+                        baseWallpaperPath: bgRoot.baseWallpaperPath,
+                        effectiveWallpaperPath: bgRoot.effectiveWallpaperPath,
+                        wallpaperPath: bgRoot.wallpaperPath,
+                        videoRevealed: bgRoot.videoRevealed,
+                        keepingLiveUnderlayVisible: bgRoot.keepingLiveUnderlayVisible,
+                        wallpaperAnimation: bgRoot.wallpaperAnimation,
+                        stats: {
+                            liveStarted: bgRoot._statLiveLayersStarted,
+                            liveWithVideo: bgRoot._statLiveLayersWithVideo,
+                            lastLiveReadyMs: bgRoot._statLastLiveReadyMs,
+                            maxLivePlayers: bgRoot._statMaxConcurrentLivePlayers
+                        }
+                    })
+                }
+
+                function resetStats(): void {
+                    bgRoot._statLiveLayersStarted = 0
+                    bgRoot._statLiveLayersWithVideo = 0
+                    bgRoot._statLastLiveReadyMs = -1
+                    bgRoot._statMaxConcurrentLivePlayers = bgRoot.activeLivePlayerCount
                 }
             }
         }
@@ -467,131 +745,87 @@ Variants {
                     : ""
             }
 
-            Image {
-                id: previousWallpaper
-                anchors.fill: parent
-                clip: true
-                fillMode: Image.PreserveAspectCrop
-                // Same size as `wallpaper` so this Image reuses its cached pixmap without blocking GUI thread
-                sourceSize: bgRoot.wallpaperSourceSize
-                asynchronous: true
-                cache: !source.toString().includes("mpvpaper-freeze-")
-                mipmap: true
-                smooth: true
-                visible: !blurLoader.opaque && !bgRoot.videoRevealed
-                    && !bgRoot.liveOutgoingPunchThrough
-                    && !(LiveWallpaper.keepingOutgoingLive && bgRoot.transitionPending)
-                    && !LiveWallpaper.dualLiveHandoffActive
-                    && !centeredWallpaper.centeredHidesFullWallpaper
-                    && (bgRoot.transitionPending || bgRoot.transitionProgress < 1.0)
-                    && status === Image.Ready
-                opacity: 1
-                onStatusChanged: {
-                    if (status === Image.Ready && transitionEffect.visible) {
-                        fromWallpaperSource.scheduleUpdate()
-                    }
-                }
-            }
-
-            // Hidden pre-baked lossless 1280px PNG blur source shared by all FastBlurred cards (0 FastBlur/FBO passes).
+            // Hidden pre-baked lossless WebP blur source shared by all FastBlurred cards (0 FastBlur/FBO passes).
             Image {
                 id: prebakedBlurWallpaper
                 readonly property bool isPreblurred: true
+                property bool _everReady: false
                 readonly property bool ready: WallpaperCache.widgetBlurReady
                     && source !== ""
-                    && status === Image.Ready
+                    && (status === Image.Ready || _everReady)
                 anchors.fill: parent
                 fillMode: Image.PreserveAspectCrop
-                sourceSize: Qt.size(1280, 800)
+                retainWhileLoading: true
                 cache: true
                 asynchronous: true
                 smooth: true
                 visible: false
                 source: WallpaperCache.widgetBlurReady ? ("file://" + WallpaperCache.widgetBlurPath) : ""
+                onStatusChanged: {
+                    if (status === Image.Ready) _everReady = true
+                    else if (status === Image.Error) _everReady = false
+                }
+                onSourceChanged: {
+                    if (source.toString() === "") _everReady = false
+                }
             }
 
-            // Hidden temporal-average source fed ONLY to blurred desktop widgets (never shown fullscreen).
+            // Hidden temporal-average source fed ONLY to blurred desktop widgets when glass/fallback needs it.
             Image {
                 id: staticBlurWallpaper
                 anchors.fill: parent
                 fillMode: Image.PreserveAspectCrop
-                sourceSize: Qt.size(1280, 800)
                 cache: true
                 asynchronous: true
                 smooth: true
                 visible: false
-                source: LiveWallpaper.staticBlurActive ? ("file://" + LiveWallpaper.staticBlurImagePath) : ""
+                source: LiveWallpaper.staticBlurActive
+                    && (Config.options.background.widgets.glass.enable || !prebakedBlurWallpaper.ready)
+                    ? ("file://" + LiveWallpaper.staticBlurImagePath)
+                    : ""
             }
 
-            StyledImage {
-                id: wallpaper
+            Component {
+                id: transitionLayerComponent
+                WallpaperTransitionLayer {}
+            }
+
+            Item {
+                id: wallpaperScene
                 anchors.fill: parent
-                clip: true
-                fillMode: Image.PreserveAspectCrop
-                sourceSize: bgRoot.wallpaperSourceSize
-                cache: true
-                smooth: true
-                mipmap: true
-                asynchronous: true
-                layer.enabled: !bgRoot.wallpaperIsVideo && (
-                    fastBlurLoader.active
-                    || (Config.options.background.widgets.blurWidgets && !prebakedBlurWallpaper.ready)
-                    || Config.options.background.widgets.glass.enable
-                )
-                visible: !blurLoader.opaque && !bgRoot.videoRevealed
-                    && !bgRoot.liveTransitionPunchThrough
-                    && !(LiveWallpaper.keepingOutgoingLive && bgRoot.transitionPending)
-                    && !LiveWallpaper.dualLiveHandoffActive
-                    && !centeredWallpaper.centeredHidesFullWallpaper
-                    && !freezeImage.visible
-                    && (LiveWallpaper.freezeFramePath === "" || freezeImage.status === Image.Error)
-                    && !LiveWallpaper.resumingFromFreeze
-                    && (
-                        bgRoot.wallpaperAnimation === ""
-                        || (!bgRoot.transitionPending && bgRoot.transitionProgress >= 1.0)
-                        || (bgRoot.transitionPending && !(LiveWallpaper.switchSourceFrame !== "" && previousWallpaper.status === Image.Ready))
-                        || (!bgRoot.transitionPending && bgRoot.transitionProgress >= 0.5 && status === Image.Ready)
+
+                Image {
+                    id: baseWallpaper
+                    anchors.fill: parent
+                    clip: true
+                    fillMode: Image.PreserveAspectCrop
+                    sourceSize: bgRoot.wallpaperSourceSize
+                    retainWhileLoading: true
+                    cache: !source.toString().includes("mpvpaper-freeze-")
+                    smooth: true
+                    mipmap: false
+                    asynchronous: true
+                    layer.enabled: !bgRoot.wallpaperIsVideo && (
+                        fastBlurLoader.active
+                        || (Config.options.background.widgets.blurWidgets && !prebakedBlurWallpaper.ready)
+                        || Config.options.background.widgets.glass.enable
                     )
-                opacity: centeredWallpaper.centeredFullWallpaperOpacity()
-                onStatusChanged: {
-                    if (status === Image.Ready && bgRoot.transitionPending) {
-                        bgRoot.transitionPending = false
-                        bgRoot.transitionProgress = 0.0
-                        if (transitionEffect.visible) {
-                            fromWallpaperSource.scheduleUpdate()
-                            toWallpaperSource.scheduleUpdate()
-                        }
-                        LiveWallpaper.notifyTransitionStarted()
-                        transitionAnim.restart()
-                    } else if (status === Image.Error && bgRoot.transitionPending) {
-                        bgRoot.transitionPending = false
-                        bgRoot.transitionProgress = 1.0
-                        previousWallpaper.source = ""
-                        bgRoot.previousWallpaperSource = ""
-                        if (LiveWallpaper.holdingForSwitch || LiveWallpaper.waitingForTransition || LiveWallpaper.switchSourceFrame !== "") {
-                    LiveWallpaper.notifyTransitionFinished()
+                    visible: !blurLoader.opaque && !bgRoot.videoRevealed
+                        && !bgRoot.keepingLiveUnderlayVisible
+                        && bgRoot._pinnedLiveLayer === null
+                        && bgRoot._handoffLiveLayer === null
+                        && !LiveWallpaper.dualLiveHandoffActive
+                        && !centeredWallpaper.centeredHidesFullWallpaper
+                        && !freezeImage.visible
+                        && (LiveWallpaper.freezeFramePath === "" || freezeImage.status === Image.Error)
+                        && !LiveWallpaper.resumingFromFreeze
+                    opacity: centeredWallpaper.centeredFullWallpaperOpacity()
                 }
-                        bgRoot.videoRevealed = bgRoot.shouldRevealVideo
-                    }
+
+                Item {
+                    id: transitionStack
+                    anchors.fill: parent
                 }
-            }
-
-            ShaderEffectSource {
-                id: fromWallpaperSource
-                sourceItem: transitionEffect.visible ? previousWallpaper : null
-                hideSource: bgRoot.liveTransitionPunchThrough || bgRoot.liveOutgoingPunchThrough
-                live: false
-                smooth: true
-                onSourceItemChanged: if (sourceItem) scheduleUpdate()
-            }
-
-            ShaderEffectSource {
-                id: toWallpaperSource
-                sourceItem: transitionEffect.visible ? wallpaper : null
-                hideSource: bgRoot.liveOutgoingPunchThrough
-                live: false
-                smooth: true
-                onSourceItemChanged: if (sourceItem) scheduleUpdate()
             }
 
             Rectangle {
@@ -604,74 +838,11 @@ Variants {
 
             ShaderEffectSource {
                 id: transparentLiveSource
-                sourceItem: (bgRoot.liveTransitionPunchThrough || bgRoot.liveOutgoingPunchThrough) ? transparentLiveTarget : null
+                sourceItem: bgRoot.hasActiveTransitions ? transparentLiveTarget : null
                 textureSize: Qt.size(1, 1)
                 live: false
                 smooth: false
                 onSourceItemChanged: if (sourceItem) scheduleUpdate()
-            }
-
-            Loader {
-                id: incomingLiveLoader
-                anchors.fill: parent
-                active: LiveWallpaper.dualLiveTargetPath !== "" || LiveWallpaper.dualLiveHandoffActive || incomingHandoffFade.running
-                opacity: 1.0
-                visible: opacity > 0
-                sourceComponent: IncomingLiveTransition {
-                    videoPath: LiveWallpaper.dualLiveTargetPath
-                    holdingForHandoff: LiveWallpaper.dualLiveHandoffActive
-                    onPositionUpdated: (positionMs) => LiveWallpaper.notifyDualLivePosition(positionMs)
-                }
-                NumberAnimation {
-                    id: incomingHandoffFade
-                    target: incomingLiveLoader
-                    property: "opacity"
-                    to: 0.0
-                    duration: 50
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            ShaderEffectSource {
-                id: incomingLiveSource
-                sourceItem: incomingLiveLoader.item ? incomingLiveLoader.item : null
-                hideSource: !LiveWallpaper.dualLiveHandoffActive && !incomingHandoffFade.running
-                live: bgRoot.liveOutgoingPunchThrough && transitionEffect.visible
-                smooth: true
-            }
-
-            ShaderEffect {
-                id: transitionEffect
-                anchors.fill: parent
-                visible: !blurLoader.opaque && bgRoot.wallpaperAnimation !== "" && !centeredWallpaper.centeredShapeActive && !bgRoot.videoRevealed
-                    && bgRoot.transitionProgress < 1.0
-
-                property var fromImage: bgRoot.liveOutgoingPunchThrough ? transparentLiveSource : fromWallpaperSource
-                property var toImage: bgRoot.liveOutgoingPunchThrough
-                    ? (bgRoot.dualLiveIncomingReady ? incomingLiveSource : toWallpaperSource)
-                    : (bgRoot.liveTransitionPunchThrough ? transparentLiveSource : toWallpaperSource)
-                property var source1: bgRoot.liveOutgoingPunchThrough ? transparentLiveSource : fromWallpaperSource
-                property var source2: bgRoot.liveOutgoingPunchThrough
-                    ? (bgRoot.dualLiveIncomingReady ? incomingLiveSource : toWallpaperSource)
-                    : (bgRoot.liveTransitionPunchThrough ? transparentLiveSource : toWallpaperSource)
-                property real time: 0.0
-                property real progress: bgRoot.transitionProgress
-                property real aspectX: width / height
-                property real aspectY: 1.0
-                property vector2d aspectRatio: Qt.vector2d(aspectX, aspectY)
-                property vector2d origin: Qt.vector2d(0.5, 0.5)
-
-                fragmentShader: bgRoot.wallpaperAnimation !== ""
-                    ? Qt.resolvedUrl(`shaders/${bgRoot.currentShader}.frag.qsb`)
-                    : ""
-
-                Timer {
-                    interval: 16
-                    repeat: true
-                    running: transitionEffect.visible
-                    onTriggered: transitionEffect.time += interval / 1000.0
-                }
-                onVisibleChanged: if (!visible) transitionEffect.time = 0.0
             }
 
             Image {
@@ -682,8 +853,8 @@ Variants {
                 sourceSize: bgRoot.wallpaperSourceSize
                 source: LiveWallpaper.freezeFramePath
                 asynchronous: false
-                cache: true
-                mipmap: true
+                cache: false
+                mipmap: false
                 smooth: true
                 visible: opacity > 0 && status === Image.Ready
                 opacity: 0.0
@@ -726,8 +897,8 @@ Variants {
                     }
                 }
                 onOpaqueChanged: {
-                    if (opaque && GlobalStates.screenLocked && wallpaper.source !== bgRoot.wallpaperPath) {
-                        wallpaper.source = bgRoot.wallpaperPath
+                    if (opaque && GlobalStates.screenLocked && baseWallpaper.source !== bgRoot.wallpaperPath) {
+                        baseWallpaper.source = bgRoot.wallpaperPath
                     }
                 }
                 onActiveChanged: {
@@ -798,7 +969,7 @@ Variants {
                     FastBlur {
                         id: blurLayer
                         anchors.fill: parent
-                        source: bgRoot.wallpaperAnimation === "" || bgRoot.transitionProgress >= 1.0 ? wallpaper : transitionEffect
+                        source: bgRoot.hasActiveTransitions ? wallpaperScene : baseWallpaper
                         radius: Config.options.background.blurRadius
 
                         layer.enabled: !bgRoot.blurFullScreen
@@ -824,7 +995,7 @@ Variants {
                 active: Collage.enabled
                 sourceComponent: MultipleWalls {
                     screen: bgRoot.screen
-                    transitionDone: !bgRoot.transitionPending && bgRoot.transitionProgress >= 1.0
+                    transitionDone: !bgRoot.hasActiveTransitions
                 }
             }
 
@@ -903,7 +1074,7 @@ Variants {
                             ? prebakedBlurWallpaper
                             : (LiveWallpaper.staticBlurActive && staticBlurWallpaper.status === Image.Ready
                                 ? staticBlurWallpaper
-                                : wallpaper))
+                                : baseWallpaper))
                     wallpaperSafetyTriggered: bgRoot.wallpaperSafetyTriggered
                 }
             }

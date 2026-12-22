@@ -141,7 +141,7 @@ Item {
         height: root.blurSource ? root.blurSource.height : 0
         fillMode: Image.PreserveAspectCrop
         source: root._usePreblurred && root.blurSource ? (root.blurSource.source ?? "") : ""
-        sourceSize: Qt.size(1280, 800)
+        retainWhileLoading: true
         cache: true
         asynchronous: true
         smooth: true
