@@ -81,6 +81,7 @@ Singleton {
     readonly property var controls: ({
         "desktop:Preview wallpaper": root.optionSwitch("background.enableWallpaperPreview"),
         "desktop:Cache blur and colors": root.optionSwitch("background.cacheBlurAndColors"),
+        "desktop:Notify if wallpaper resolution is lower than the screen": root.optionSwitch("background.promptUpscale"),
         "desktop:Blur wall": root.optionSwitch("background.showBlur"),
         "desktop:Blur Size": root.optionSlider("background.blurRadius", 1, 64, [32], false),
         "desktop:Split blur amount": root.optionSelect("background.splitRatio", [

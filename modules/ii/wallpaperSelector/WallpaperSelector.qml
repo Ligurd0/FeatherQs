@@ -126,11 +126,19 @@ Scope {
         GlobalStates.wallpaperSelectorOpen = !GlobalStates.wallpaperSelectorOpen
     }
 
+    function toggleQmlWallpaperSelector() {
+        GlobalStates.wallpaperSelectorOpen = !GlobalStates.wallpaperSelectorOpen
+    }
+
     IpcHandler {
         target: "wallpaperSelector"
 
         function toggle(): void {
             root.toggleWallpaperSelector();
+        }
+
+        function toggleQml(): void {
+            root.toggleQmlWallpaperSelector();
         }
 
         function random(): void {
@@ -143,6 +151,14 @@ Scope {
         description: "Toggle wallpaper selector"
         onPressed: {
             root.toggleWallpaperSelector();
+        }
+    }
+
+    CompositorGlobalShortcut {
+        name: "wallpaperSelectorQmlToggle"
+        description: "Toggle QML wallpaper selector"
+        onPressed: {
+            root.toggleQmlWallpaperSelector();
         }
     }
 

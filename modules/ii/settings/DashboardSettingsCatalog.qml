@@ -484,7 +484,8 @@ QtObject {
                 { type: "select", key: "desktop:Split blur amount", title: Translation.tr("Split blur amount"), icon: "thumbnail_bar" },
                 { type: "select", key: "desktop:Split blur side", title: Translation.tr("Split blur side"), icon: "align_horizontal_left" },
                 { type: "combo", key: "desktop:Transitions", title: Translation.tr("Transitions"), icon: "animation" },
-                { type: "toggle", key: "desktop:Cache blur and colors", title: Translation.tr("Cache blur and colors"), icon: "cached", tip: Translation.tr("Significantly speeds up wallpaper loading, but uses local disk space") }
+                { type: "toggle", key: "desktop:Cache blur and colors", title: Translation.tr("Cache blur and colors"), icon: "cached", tip: Translation.tr("Significantly speeds up wallpaper loading, but uses local disk space") },
+                { type: "toggle", key: "desktop:Notify if wallpaper resolution is lower than the screen", title: Translation.tr("Notify if wallpaper resolution is lower than the screen"), icon: "high_quality", tip: Translation.tr("Notify when wallpaper resolution is lower than the screen") }
             ]
         },
         {
