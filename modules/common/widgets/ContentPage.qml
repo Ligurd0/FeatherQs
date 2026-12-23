@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Quickshell.Widgets
 import qs.modules.common
 
-/** Scrollable settings page with shared input handling and search highlights. */
+/** Scrollable settings page with shared input handling, viewport virtualization helpers, and search highlights. */
 Item {
     id: root
     clip: true
@@ -14,6 +14,18 @@ Item {
     property real bottomContentPadding: Config.options.settings.style === "minimal" ? 40 : 90
     property alias contentY: flickable.contentY
     readonly property alias contentHeight: flickable.contentHeight
+    readonly property alias flickableItem: flickable
+    property bool pageVisible: true
+
+    // Quantized viewport window for lazy ContentSection virtualization.
+    // Quantization to 120px avoids re-evaluating section visibility every scroll pixel.
+    property real viewportBuffer: 480
+    property real evictBuffer: 1400
+    readonly property real _effectiveViewportHeight: Math.max(flickable.height, 700)
+    readonly property real viewportTop: Math.floor(flickable.contentY / 120) * 120 - viewportBuffer
+    readonly property real viewportBottom: Math.ceil((flickable.contentY + _effectiveViewportHeight) / 120) * 120 + viewportBuffer
+    readonly property real evictTop: Math.floor(flickable.contentY / 120) * 120 - evictBuffer
+    readonly property real evictBottom: Math.ceil((flickable.contentY + _effectiveViewportHeight) / 120) * 120 + evictBuffer
 
     // Children placed in ContentPage appear inside the ColumnLayout
     default property alias data: contentColumn.data
@@ -31,7 +43,9 @@ Item {
 
         ColumnLayout {
             id: contentColumn
-            width: root.forceWidth ? root.baseWidth : Math.max(root.baseWidth, implicitWidth)
+            width: root.width > 0
+                ? Math.min(Math.max(200, root.width - 36), root.forceWidth ? Math.max(root.baseWidth, 660) : Math.max(root.baseWidth, implicitWidth))
+                : root.baseWidth
             anchors {
                 top: parent.top
                 horizontalCenter: parent.horizontalCenter
@@ -97,6 +111,7 @@ Item {
     }
 
     function _findItem(rootItem, predicate) {
+        if (!rootItem || !rootItem.children) return null
         for (let i = 0; i < rootItem.children.length; i++) {
             const child = rootItem.children[i]
             if (predicate(child)) return child
@@ -106,6 +121,18 @@ Item {
             if (found) return found
         }
         return null
+    }
+
+    function _collectLazySections(rootItem, out) {
+        if (!rootItem || !rootItem.children) return
+        for (let i = 0; i < rootItem.children.length; i++) {
+            const child = rootItem.children[i]
+            if (child.sectionId !== undefined && typeof child.ensureLoaded === "function") {
+                out.push(child)
+            } else {
+                _collectLazySections(child, out)
+            }
+        }
     }
 
     function _ownLabel(item) {
@@ -119,6 +146,18 @@ Item {
 
         const sectionItem = wantedSection === "" ? null
             : _findItem(contentColumn, item => item.sectionId !== undefined && _ownLabel(item) === wantedSection)
+
+        let expanded = false
+        if (sectionItem) {
+            if (sectionItem.collapsed === true && typeof sectionItem.toggleCollapsed === "function") {
+                sectionItem.toggleCollapsed()
+                expanded = true
+            }
+            if (typeof sectionItem.ensureLoaded === "function") {
+                sectionItem.ensureLoaded()
+            }
+        }
+
         const wantedSubsection = (subsection ?? "").toLowerCase().trim()
         const subsectionItem = wantedSubsection === "" ? null
             : _findItem(sectionItem ?? contentColumn, item => item.sectionId === undefined && typeof item.title === "string" && _ownLabel(item) === wantedSubsection)
@@ -127,9 +166,21 @@ Item {
         let target = sectionItem && (wantedLabel === "" || wantedLabel === wantedSection) ? sectionItem : null
         if (!target) target = _findItem(scope, item => _ownLabel(item) === wantedLabel)
         if (!target) target = _findItem(scope, item => _ownLabel(item).includes(wantedLabel))
+
+        // Fallback: if no section was specified or target lives in an unmaterialized lazy section, load lazily until found.
+        if (!target && wantedSection === "") {
+            const lazySections = []
+            _collectLazySections(contentColumn, lazySections)
+            for (let i = 0; i < lazySections.length; i++) {
+                const sec = lazySections[i]
+                sec.ensureLoaded()
+                target = _findItem(sec, item => _ownLabel(item) === wantedLabel)
+                if (!target) target = _findItem(sec, item => _ownLabel(item).includes(wantedLabel))
+                if (target) break
+            }
+        }
         if (!target) return
 
-        let expanded = false
         for (let parent = target; parent; parent = parent.parent) {
             if (parent.collapsed === true && typeof parent.toggleCollapsed === "function") {
                 parent.toggleCollapsed()
@@ -186,8 +237,7 @@ Item {
         id: _followTimer
         interval: 33
         repeat: true
-        running: highlight.visible
+        running: highlight.visible && root.pageVisible
         onTriggered: root._syncHighlight()
     }
-
 }

@@ -22,6 +22,7 @@ Scope {
     readonly property bool isPanelStyle: Config.options.settings.style !== "dashboard"
     readonly property bool panelRequested: GlobalStates.settingsOpen && isPanelStyle
     property bool panelLoaded: false
+    property int idleUnloadMs: 45000
 
     QtObject {
         id: settingsViewState
@@ -34,12 +35,27 @@ Scope {
         GlobalStates.settingsOpen = false;
     }
 
+    // Plays the close animation, then hides the PanelWindow (zero GPU/surface cost)
+    // while keeping it in warm standby for instant reopen.
     Timer {
         id: closeAnimTimer
-        interval: 210
+        interval: 170
+        onTriggered: {
+            if (!root.panelRequested) {
+                if (panelLoader.item) panelLoader.item.visible = false;
+                idleUnloadTimer.restart();
+            }
+        }
+    }
+
+    // Reclaims all RAM/VRAM after being closed idle for idleUnloadMs.
+    Timer {
+        id: idleUnloadTimer
+        interval: root.idleUnloadMs
         onTriggered: {
             if (!root.panelRequested) {
                 root.panelLoaded = false;
+                Qt.callLater(() => gc());
             }
         }
     }
@@ -47,9 +63,15 @@ Scope {
     onPanelRequestedChanged: {
         if (panelRequested) {
             closeAnimTimer.stop();
-            panelLoaded = true;
+            idleUnloadTimer.stop();
+            if (!panelLoaded) {
+                panelLoaded = true;
+            } else if (panelLoader.item) {
+                panelLoader.item.visible = true;
+            }
         } else if (!isPanelStyle) {
             closeAnimTimer.stop();
+            idleUnloadTimer.stop();
             panelLoaded = false;
         } else if (panelLoaded) {
             TouchOsk.suppressBriefly(700);
@@ -60,6 +82,7 @@ Scope {
     onIsPanelStyleChanged: {
         if (!isPanelStyle) {
             closeAnimTimer.stop();
+            idleUnloadTimer.stop();
             panelLoaded = false;
         }
     }
@@ -85,6 +108,7 @@ Scope {
 
             function syncOpenState() {
                 if (root.panelRequested) {
+                    panelWindow.visible = true;
                     GlobalFocusGrab.addDismissable(panelWindow);
                     settingsWindow.userMoved = false;
                     Qt.callLater(() => {
@@ -139,7 +163,7 @@ Scope {
                 opacity: panelWindow.animOpen ? 1 : 0
                 z: 0
                 Behavior on opacity {
-                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -159,8 +183,10 @@ Scope {
                     cardRadius: parent?.radius ?? 0
                     tint: parent?.color ?? "transparent"
                 }
-                width: Math.min(parent.width - (parent.width <= 1050 ? 28 : (Config.options.settings.style === "minimal" ? 70 : 80)), 980 * sizeScale)
-                height: Math.min(parent.height - (parent.height > parent.width ? 90 : 80), (parent.height > parent.width ? 920 : 665) * sizeScale)
+                readonly property real _availW: parent.width >= 600 ? parent.width : (panelWindow.screen?.width ?? 1600)
+                readonly property real _availH: parent.height >= 400 ? parent.height : (panelWindow.screen?.height ?? 1000)
+                width: Math.min(_availW - (_availW <= 1050 ? 28 : (Config.options.settings.style === "minimal" ? 70 : 80)), 980 * sizeScale)
+                height: Math.min(_availH - (_availH > _availW ? 90 : 80), (_availH > _availW ? 920 : 665) * sizeScale)
                 color: Appearance.colors.colUiBackground
                 border.width: Config.options.settings.borderSize
                 border.color: CF.ColorUtils.transparentize(Appearance.getColorFromName(Config.options.settings.borderColor), 0.8)
@@ -171,13 +197,13 @@ Scope {
                 anchors.centerIn: userMoved ? undefined : parent
 
                 opacity: panelWindow.animOpen ? 1 : 0
-                scale: panelWindow.animOpen ? 1 : 0.95
+                scale: panelWindow.animOpen ? 1 : 0.96
 
                 Behavior on opacity {
-                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
                 }
                 Behavior on scale {
-                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
                 }
 
                 Keys.onTabPressed: (event) => {
@@ -195,7 +221,17 @@ Scope {
                 }
 
                 Keys.onPressed: (event) => {
+                    if ((event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)) || event.key === Qt.Key_Slash) {
+                        settingsContent.focusSearch();
+                        event.accepted = true;
+                        return;
+                    }
+
                     if (event.key === Qt.Key_Escape) {
+                        if (settingsContent.closeSearchIfOpen()) {
+                            event.accepted = true;
+                            return;
+                        }
                         panelWindow.hide();
                         event.accepted = true;
                         return;
@@ -237,6 +273,7 @@ Scope {
                     id: settingsContent
                     anchors.fill: parent
                     viewState: settingsViewState
+                    panelActive: root.panelRequested
                 }
             }
         }

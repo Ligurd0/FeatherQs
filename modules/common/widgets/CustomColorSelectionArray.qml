@@ -42,13 +42,25 @@ Row {
                 border.color: Appearance.colors.colOnLayer0
 
                 Behavior on radius {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
                 }
                 Behavior on width {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
                 }
                 Behavior on height {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
                 }
             }
 
@@ -62,7 +74,11 @@ Row {
                 readonly property bool isRainbow: (slot.modelData.rainbow ?? false)
 
                 Behavior on radius {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
                 }
 
                 layer.enabled: swatch.isRainbow
@@ -74,18 +90,20 @@ Row {
                     }
                 }
 
-                ConicalGradient {
+                Loader {
                     anchors.fill: parent
-                    visible: swatch.isRainbow
-                    angle: 0.0
-                    gradient: Gradient {
-                        GradientStop { position: 0.0;   color: "#f44336" }
-                        GradientStop { position: 0.166; color: "#ff9800" }
-                        GradientStop { position: 0.333; color: "#ffeb3b" }
-                        GradientStop { position: 0.5;   color: "#4caf50" }
-                        GradientStop { position: 0.666; color: "#2196f3" }
-                        GradientStop { position: 0.833; color: "#9c27b0" }
-                        GradientStop { position: 1.0;   color: "#f44336" }
+                    active: swatch.isRainbow
+                    sourceComponent: ConicalGradient {
+                        angle: 0.0
+                        gradient: Gradient {
+                            GradientStop { position: 0.0;   color: "#f44336" }
+                            GradientStop { position: 0.166; color: "#ff9800" }
+                            GradientStop { position: 0.333; color: "#ffeb3b" }
+                            GradientStop { position: 0.5;   color: "#4caf50" }
+                            GradientStop { position: 0.666; color: "#2196f3" }
+                            GradientStop { position: 0.833; color: "#9c27b0" }
+                            GradientStop { position: 1.0;   color: "#f44336" }
+                        }
                     }
                 }
             }

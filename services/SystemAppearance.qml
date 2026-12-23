@@ -107,39 +107,60 @@ Singleton {
     property string monoFamily: ""
     property int monoSize: 11
 
+    readonly property var iconOptions: root.iconThemes.map(name => ({ displayName: name, value: name }))
+    readonly property var cursorOptions: root.cursorThemes.map(name => ({ displayName: name, value: name }))
+    readonly property var fontOptionsList: root.fonts.map(name => ({ displayName: name, value: name }))
+
     function toOptions(list) {
+        if (list === root.iconThemes) return root.iconOptions
+        if (list === root.cursorThemes) return root.cursorOptions
+        if (list === root.fonts) return root.fontOptionsList
         return list.map(name => ({ displayName: name, value: name }))
     }
 
     function fontOptions(current) {
-        const options = root.toOptions(root.fonts)
-        if (current && !root.fonts.includes(current)) options.unshift({ displayName: current, value: current })
-        return options
+        const base = root.fontOptionsList
+        if (!current || root.fonts.includes(current)) return base
+        return [{ displayName: current, value: current }].concat(base)
     }
 
-    property bool _listsLoaded: false
+    property bool _iconsLoaded: false
+    property bool _cursorsLoaded: false
+    property bool _fontsLoaded: false
+    readonly property bool _listsLoaded: _iconsLoaded && _cursorsLoaded && _fontsLoaded
 
-    function ensureListsLoaded() {
-        if (root._listsLoaded) return
-        root._listsLoaded = true
+    function ensureIconsLoaded() {
+        if (root._iconsLoaded) return
+        root._iconsLoaded = true
         iconsProc.running = true
+    }
+
+    function ensureCursorsLoaded() {
+        if (root._cursorsLoaded) return
+        root._cursorsLoaded = true
         cursorsProc.running = true
+    }
+
+    function ensureFontsLoaded() {
+        if (root._fontsLoaded) return
+        root._fontsLoaded = true
         fontsProc.running = true
     }
 
+    function ensureListsLoaded() {
+        root.ensureIconsLoaded()
+        root.ensureCursorsLoaded()
+        root.ensureFontsLoaded()
+    }
+
     function refresh() {
-        root._listsLoaded = true
+        root._iconsLoaded = true
+        root._cursorsLoaded = true
+        root._fontsLoaded = true
         iconsProc.running = true
         cursorsProc.running = true
         fontsProc.running = true
         currentProc.running = true
-    }
-
-    Connections {
-        target: GlobalStates
-        function onSettingsOpenChanged() {
-            if (GlobalStates.settingsOpen) root.ensureListsLoaded()
-        }
     }
 
     function run(args) {

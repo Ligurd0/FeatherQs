@@ -28,15 +28,25 @@ StyledImage {
     smooth: true
     mipmap: false
 
+    property bool _attemptedGenerate: false
+
     opacity: status === Image.Ready ? 1 : 0
     Behavior on opacity {
-        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+        NumberAnimation {
+            alwaysRunToEnd: true
+            duration: Appearance.animation.elementMoveFast.duration
+            easing.type: Appearance.animation.elementMoveFast.type
+            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+        }
     }
 
-    onSourceSizeChanged: {
-        if (!root.generateThumbnail) return;
-        thumbnailGeneration.running = false;
-        thumbnailGeneration.running = true;
+    onThumbnailPathChanged: root._attemptedGenerate = false
+    onStatusChanged: {
+        if (status === Image.Error && root.generateThumbnail && root.sourcePath.length > 0 && !root._attemptedGenerate) {
+            root._attemptedGenerate = true;
+            thumbnailGeneration.running = false;
+            thumbnailGeneration.running = true;
+        }
     }
     Process {
         id: thumbnailGeneration

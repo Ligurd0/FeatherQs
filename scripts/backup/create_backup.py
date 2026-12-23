@@ -17,7 +17,10 @@ import time
 import zipfile
 from pathlib import Path
 
-MAX_ASSET_BYTES = 50 * 1024 * 1024
+MAX_ASSET_BYTES = 200 * 1024 * 1024
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp"}
+AVATAR_DIR_MAX_FILES = 25
+AVATAR_DIR_MAX_BYTES = 25 * 1024 * 1024
 
 COMPANION_CONFIG_ENTRIES = (
     "matugen",
@@ -156,83 +159,221 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def collect_referenced_assets(home_path):
-    cfg_path = home_path / ".config" / "illogical-impulse" / "config.json"
-    if not cfg_path.is_file():
-        return []
+def _resolve_local_file(raw, home_resolved, backups_dir):
+    if not isinstance(raw, str):
+        return None
+    p_str = raw.strip()
+    if not p_str or p_str.startswith(("http://", "https://", "data:")):
+        return None
+    if p_str.startswith("file://"):
+        p_str = p_str[7:]
+    p_str = os.path.expanduser(p_str)
+    p = Path(p_str)
+    if not p.is_absolute():
+        p = home_resolved / p
     try:
-        data = json.loads(cfg_path.read_text(encoding="utf-8"))
-    except Exception:
-        return []
+        rp = p.resolve()
+    except OSError:
+        return None
+    try:
+        rel = rp.relative_to(home_resolved)
+    except ValueError:
+        return None
+    try:
+        rp.relative_to(backups_dir)
+        return None
+    except ValueError:
+        pass
+    if rp.is_file():
+        return (rel.as_posix(), rp)
+    return None
 
-    candidates = []
+
+def _collect_json_wallpaper_refs(obj, out_list):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in ("wallpaperPath", "lockWall", "centeredWallpaperImage", "thumbnailPath") and isinstance(v, str) and v:
+                out_list.append(v)
+            elif k == "tree" and isinstance(v, str) and v.strip():
+                try:
+                    _collect_collage_imgs(json.loads(v), out_list)
+                except Exception:
+                    pass
+            elif isinstance(v, (dict, list)):
+                _collect_json_wallpaper_refs(v, out_list)
+    elif isinstance(obj, list):
+        for item in obj:
+            if isinstance(item, (dict, list)):
+                _collect_json_wallpaper_refs(item, out_list)
+
+
+def _collect_collage_imgs(node, out_list):
+    stack = [node]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, dict):
+            if cur.get("t") == "leaf" and isinstance(cur.get("img"), str) and cur["img"]:
+                out_list.append(cur["img"])
+            for v in cur.values():
+                if isinstance(v, (dict, list)):
+                    stack.append(v)
+        elif isinstance(cur, list):
+            stack.extend(cur)
+
+
+def collect_referenced_assets(home_path):
+    """Return list of (category, rel_posix, abs_path) for wallpapers, avatars, and assets."""
+    home_resolved = home_path.resolve()
+    backups_dir = (home_resolved / "Backups").resolve()
+    cfg_path = home_path / ".config" / "illogical-impulse" / "config.json"
+    data = {}
+    if cfg_path.is_file():
+        try:
+            loaded = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+        except Exception:
+            data = {}
+
+    wallpapers_raw = []
+    avatars_raw = []
+    assets_raw = []
+
     bg = data.get("background") if isinstance(data.get("background"), dict) else {}
-    for key in ("wallpaperPath", "lockWall", "thumbnailPath"):
+    for key in ("wallpaperPath", "lockWall", "centeredWallpaperImage", "thumbnailPath"):
         val = bg.get(key)
         if isinstance(val, str) and val:
-            candidates.append(val)
-
-    widgets = bg.get("widgets") if isinstance(bg.get("widgets"), dict) else {}
-    custom_img = widgets.get("customImage") if isinstance(widgets.get("customImage"), dict) else {}
-    if isinstance(custom_img.get("path"), str) and custom_img["path"]:
-        candidates.append(custom_img["path"])
+            wallpapers_raw.append(val)
 
     collage = bg.get("collage") if isinstance(bg.get("collage"), dict) else {}
     tree_str = collage.get("tree")
     if isinstance(tree_str, str) and tree_str.strip():
         try:
-            tree_obj = json.loads(tree_str)
-            stack = [tree_obj]
-            while stack:
-                node = stack.pop()
-                if isinstance(node, dict):
-                    if node.get("t") == "leaf" and isinstance(node.get("img"), str) and node["img"]:
-                        candidates.append(node["img"])
-                    for v in node.values():
-                        if isinstance(v, (dict, list)):
-                            stack.append(v)
-                elif isinstance(node, list):
-                    stack.extend(node)
+            _collect_collage_imgs(json.loads(tree_str), wallpapers_raw)
         except Exception:
             pass
 
-    sb = data.get("sidebar") if isinstance(data.get("sidebar"), dict) else {}
-    if isinstance(sb.get("bannerImage"), str) and sb["bannerImage"]:
-        candidates.append(sb["bannerImage"])
+    presets_dir = home_path / ".config" / "illogical-impulse" / "presets"
+    if presets_dir.is_dir():
+        for pf in sorted(presets_dir.glob("*.json")):
+            try:
+                _collect_json_wallpaper_refs(json.loads(pf.read_text(encoding="utf-8")), wallpapers_raw)
+            except Exception:
+                continue
 
     prof = data.get("profile") if isinstance(data.get("profile"), dict) else {}
     if isinstance(prof.get("avatarPicture"), str) and prof["avatarPicture"]:
-        candidates.append(prof["avatarPicture"])
+        avatars_raw.append(prof["avatarPicture"])
+    for face_dot in (".face", ".face.icon"):
+        fp = home_path / face_dot
+        if fp.is_file():
+            avatars_raw.append(str(fp))
+
+    # Optional extra images from profile.avatarPath ONLY if directory is small & bounded
+    avatar_dir_str = prof.get("avatarPath")
+    if isinstance(avatar_dir_str, str) and avatar_dir_str.strip():
+        ad_str = avatar_dir_str[7:] if avatar_dir_str.startswith("file://") else avatar_dir_str
+        ad_path = Path(os.path.expanduser(ad_str.strip()))
+        if not ad_path.is_absolute():
+            ad_path = home_resolved / ad_path
+        if ad_path.is_dir():
+            try:
+                ad_resolved = ad_path.resolve()
+                ad_resolved.relative_to(home_resolved)
+                imgs = []
+                total_bytes = 0
+                too_big = False
+                for entry in sorted(os.scandir(ad_resolved), key=lambda e: e.name):
+                    if not entry.is_file():
+                        continue
+                    if Path(entry.name).suffix.lower() not in IMAGE_EXTS:
+                        continue
+                    sz = entry.stat().st_size
+                    total_bytes += sz
+                    imgs.append(entry.path)
+                    if len(imgs) > AVATAR_DIR_MAX_FILES or total_bytes > AVATAR_DIR_MAX_BYTES:
+                        too_big = True
+                        break
+                if not too_big:
+                    avatars_raw.extend(imgs)
+            except Exception:
+                pass
+
+    widgets = bg.get("widgets") if isinstance(bg.get("widgets"), dict) else {}
+    for wname in ("customImage", "imageCard", "sticker"):
+        wobj = widgets.get(wname) if isinstance(widgets.get(wname), dict) else {}
+        if isinstance(wobj.get("path"), str) and wobj["path"]:
+            assets_raw.append(wobj["path"])
+    sticker = widgets.get("sticker") if isinstance(widgets.get("sticker"), dict) else {}
+    sticker_items = sticker.get("items")
+    if isinstance(sticker_items, list):
+        for it in sticker_items:
+            if isinstance(it, str) and it:
+                assets_raw.append(it)
+            elif isinstance(it, dict) and isinstance(it.get("path"), str) and it["path"]:
+                assets_raw.append(it["path"])
+
+    sb = data.get("sidebar") if isinstance(data.get("sidebar"), dict) else {}
+    if isinstance(sb.get("bannerImage"), str) and sb["bannerImage"]:
+        assets_raw.append(sb["bannerImage"])
+    football = sb.get("football") if isinstance(sb.get("football"), dict) else {}
+    for skey in ("goalSoundPath", "cornerSoundPath"):
+        if isinstance(football.get(skey), str) and football[skey]:
+            assets_raw.append(football[skey])
+
+    ov = data.get("overlay") if isinstance(data.get("overlay"), dict) else {}
+    fi = ov.get("floatingImage") if isinstance(ov.get("floatingImage"), dict) else {}
+    if isinstance(fi.get("imageSource"), str) and fi["imageSource"]:
+        assets_raw.append(fi["imageSource"])
 
     resolved = []
     seen = set()
-    home_resolved = home_path.resolve()
-    backups_dir = (home_resolved / "Backups").resolve()
-    for raw in candidates:
-        p_str = raw[7:] if raw.startswith("file://") else raw
-        p_str = os.path.expanduser(p_str)
-        p = Path(p_str)
-        if not p.is_absolute():
-            p = home_resolved / p
-        try:
-            rp = p.resolve()
-        except OSError:
-            continue
-        if rp in seen:
-            continue
-        seen.add(rp)
-        try:
-            rel = rp.relative_to(home_resolved)
-        except ValueError:
-            continue
-        try:
-            rp.relative_to(backups_dir)
-            continue
-        except ValueError:
-            pass
-        if rp.is_file():
-            resolved.append((rel.as_posix(), rp))
+    for category, raw_list in (("wallpapers", wallpapers_raw), ("avatars", avatars_raw), ("assets", assets_raw)):
+        for raw in raw_list:
+            hit = _resolve_local_file(raw, home_resolved, backups_dir)
+            if not hit:
+                continue
+            rel_posix, rp = hit
+            if rp in seen:
+                continue
+            seen.add(rp)
+            resolved.append((category, rel_posix, rp))
     return resolved
+
+
+def find_latest_backup(output_dir):
+    if not output_dir.is_dir():
+        return {"found": False}
+    zips = sorted(
+        (p for p in output_dir.glob("*.zip") if p.is_file()),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    if not zips:
+        return {"found": False}
+    zp = zips[0]
+    size_bytes = zp.stat().st_size
+    file_count = 0
+    created_at = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(zp.stat().st_mtime))
+    try:
+        with zipfile.ZipFile(zp, "r") as zf:
+            if "manifest.json" in zf.namelist():
+                m = json.loads(zf.read("manifest.json").decode("utf-8"))
+                file_count = len(m.get("files", []))
+                if m.get("created_at"):
+                    created_at = str(m["created_at"])
+            else:
+                file_count = len(zf.namelist())
+    except Exception:
+        file_count = 0
+    return {
+        "found": True,
+        "zip_path": str(zp),
+        "zip_name": zp.name,
+        "file_count": file_count,
+        "size_bytes": size_bytes,
+        "created_at": created_at,
+    }
 
 
 def capture_gsettings():
@@ -303,10 +444,10 @@ if [[ ! -f "${MANIFEST}" || ! -d "${FILES_DIR}" ]]; then
 fi
 
 # 1. Verify integrity & print summary BEFORE modifying anything
-python3 - "${MANIFEST}" "${FILES_DIR}" <<'PY_VERIFY'
+python3 - "${MANIFEST}" "${SCRIPT_DIR}" "${FILES_DIR}" <<'PY_VERIFY'
 import hashlib, json, os, posixpath, sys
 
-manifest_path, files_dir = sys.argv[1], sys.argv[2]
+manifest_path, script_dir, files_dir = sys.argv[1], sys.argv[2], sys.argv[3]
 manifest = json.loads(open(manifest_path, "r", encoding="utf-8").read())
 
 def validate_rel(p):
@@ -321,9 +462,14 @@ def validate_rel(p):
 for entry in manifest.get("files", []):
     rel = entry["path"]
     validate_rel(rel)
-    src = os.path.join(files_dir, *rel.split("/"))
+    arc = entry.get("archive_path")
+    if arc:
+        validate_rel(arc)
+        src = os.path.join(script_dir, *arc.split("/"))
+    else:
+        src = os.path.join(files_dir, *rel.split("/"))
     if not os.path.isfile(src) or os.path.islink(src):
-        raise SystemExit(f"Missing or invalid payload file: {rel}")
+        raise SystemExit(f"Missing or invalid payload file: {rel} ({arc or 'files/' + rel})")
     h = hashlib.sha256()
     with open(src, "rb") as f:
         while True:
@@ -411,10 +557,10 @@ fi
 TIMESTAMP="$(date '+%Y-%m-%d_%H-%M-%S')"
 PRE_BACKUP_DIR="${HOME}/.local/share/end4-pC-pre-restore-backups/pre-restore-${TIMESTAMP}"
 
-python3 - "${MANIFEST}" "${FILES_DIR}" "${HOME}" "${PRE_BACKUP_DIR}" <<'PY_RESTORE'
+python3 - "${MANIFEST}" "${SCRIPT_DIR}" "${FILES_DIR}" "${HOME}" "${PRE_BACKUP_DIR}" <<'PY_RESTORE'
 import json, os, shutil, stat, subprocess, sys, tempfile
 
-manifest_path, files_dir, target_home, pre_backup_dir = sys.argv[1:5]
+manifest_path, script_dir, files_dir, target_home, pre_backup_dir = sys.argv[1:6]
 manifest = json.loads(open(manifest_path, "r", encoding="utf-8").read())
 
 os.makedirs(pre_backup_dir, exist_ok=True)
@@ -504,7 +650,8 @@ os.chmod(rollback_sh, 0o755)
 # Atomic file restore
 for entry in manifest.get("files", []):
     rel = entry["path"]
-    src = os.path.join(files_dir, *rel.split("/"))
+    arc = entry.get("archive_path")
+    src = os.path.join(script_dir, *arc.split("/")) if arc else os.path.join(files_dir, *rel.split("/"))
     dst = os.path.join(target_home, *rel.split("/"))
     parent = os.path.dirname(dst)
     os.makedirs(parent, exist_ok=True)
@@ -633,10 +780,15 @@ def main():
     parser.add_argument("--output-dir", default="~/Backups/end4-pC")
     parser.add_argument("--shell-dir", default="")
     parser.add_argument("--home-dir", default="")
+    parser.add_argument("--latest", action="store_true", help="Print JSON summary of the newest backup ZIP in --output-dir")
     args = parser.parse_args()
 
-    home_path = Path(os.path.expanduser(args.home_dir) if args.home_dir else os.path.expanduser("~")).resolve()
     output_dir = Path(os.path.expanduser(args.output_dir)).resolve()
+    if args.latest:
+        print(json.dumps(find_latest_backup(output_dir), ensure_ascii=False), flush=True)
+        return
+
+    home_path = Path(os.path.expanduser(args.home_dir) if args.home_dir else os.path.expanduser("~")).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     if args.shell_dir:
@@ -746,9 +898,9 @@ def main():
         if os.path.islink(p) or p.is_file():
             add_path(p, dot, "dotfiles")
 
-    # 6. Referenced wallpapers / avatar / collage images from config.json
-    for rel_posix, abs_p in collect_referenced_assets(home_path):
-        add_path(abs_p, rel_posix, "assets", max_bytes=MAX_ASSET_BYTES)
+    # 6. Referenced wallpapers / avatar / stickers / banners / sounds from config.json & presets
+    for category, rel_posix, abs_p in collect_referenced_assets(home_path):
+        add_path(abs_p, rel_posix, category, max_bytes=MAX_ASSET_BYTES)
 
     ts = time.strftime("%Y-%m-%d_%H-%M-%S")
     base_name = f"end4-pC-backup-{ts}"
@@ -762,10 +914,26 @@ def main():
     gsettings_snap = capture_gsettings()
 
     file_records = []
+    used_archive_paths = set()
     symlink_records = [
         {"path": rel, "target": target}
         for rel, (target, _grp) in sorted(symlinks_map.items())
     ]
+
+    def pick_archive_path(rel, grp):
+        if grp in ("wallpapers", "avatars", "assets"):
+            base = posixpath.basename(rel)
+            stem, ext = posixpath.splitext(base)
+            candidate = f"files/{grp}/{base}"
+            idx = 2
+            while candidate in used_archive_paths:
+                candidate = f"files/{grp}/{stem}_{idx}{ext}"
+                idx += 1
+            used_archive_paths.add(candidate)
+            return candidate
+        candidate = f"files/configs/{rel}"
+        used_archive_paths.add(candidate)
+        return candidate
 
     tmp_fd, tmp_zip_str = tempfile.mkstemp(dir=str(output_dir), prefix=".tmp_backup_", suffix=".zip")
     os.close(tmp_fd)
@@ -774,15 +942,18 @@ def main():
     try:
         with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
             for rel in sorted(files_map.keys()):
-                abs_p, mode, size, _grp = files_map[rel]
+                abs_p, mode, size, grp = files_map[rel]
+                archive_path = pick_archive_path(rel, grp)
                 digest = sha256_file(abs_p)
                 file_records.append({
                     "path": rel,
+                    "archive_path": archive_path,
                     "sha256": digest,
                     "mode": mode,
                     "size": size,
+                    "group": grp,
                 })
-                zi = zipfile.ZipInfo(filename=f"files/{rel}", date_time=time.localtime(os.stat(abs_p).st_mtime)[:6])
+                zi = zipfile.ZipInfo(filename=archive_path, date_time=time.localtime(os.stat(abs_p).st_mtime)[:6])
                 zi.create_system = 3
                 zi.external_attr = (stat.S_IFREG | mode) << 16
                 zi.compress_type = zipfile.ZIP_DEFLATED
@@ -790,7 +961,7 @@ def main():
                     zf.writestr(zi, rf.read())
 
             manifest = {
-                "version": 1,
+                "version": 2,
                 "created_at": created_at,
                 "hostname": socket.gethostname(),
                 "source_user": getpass.getuser(),

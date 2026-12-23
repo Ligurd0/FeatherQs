@@ -20,13 +20,17 @@ RowLayout {
     property bool usePercentTooltip: true
     property real from: slider.from
     property real to: slider.to
-    property real textWidth: 120
+    property real textWidth: 165
     property bool showLabel: true
 
     RowLayout {
         id: row
         visible: root.showLabel
         spacing: 10
+        Layout.fillWidth: false
+        Layout.preferredWidth: root.textWidth
+        Layout.minimumWidth: root.textWidth
+        Layout.maximumWidth: root.textWidth
 
         OptionalMaterialSymbol {
             id: iconWidget
@@ -35,13 +39,16 @@ RowLayout {
         }
         StyledText {
             id: labelWidget
-            Layout.preferredWidth: root.textWidth
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
             text: root.text
             color: Appearance.colors.colOnSecondaryContainer
         }
     }
     StyledSlider {
         id: slider
+        Layout.fillWidth: true
+        Layout.minimumWidth: 140
         configuration: StyledSlider.Configuration.XS
         usePercentTooltip: root.usePercentTooltip
         value: root.value

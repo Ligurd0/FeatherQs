@@ -13,6 +13,11 @@ SpinBox {
     property real radius: Appearance.rounding.small
     property real innerButtonRadius: Appearance.rounding.unsharpen
     editable: true
+    padding: 0
+    leftPadding: root.baseHeight
+    rightPadding: root.baseHeight
+    implicitHeight: root.baseHeight
+    implicitWidth: Math.max((contentItem ? contentItem.implicitWidth : 40) + leftPadding + rightPadding, root.baseHeight * 2 + 44)
 
     opacity: root.enabled ? 1 : 0.4
 
@@ -23,11 +28,12 @@ SpinBox {
 
     contentItem: Item {
         implicitHeight: root.baseHeight
-        implicitWidth: Math.max(labelText.implicitWidth, 40)
+        implicitWidth: Math.max(labelText.implicitWidth + 12, 44)
 
         StyledTextInput {
             id: labelText
             anchors.centerIn: parent
+            horizontalAlignment: Text.AlignHCenter
             text: root.value // displayText would make the numbers weird like 1,000 instead of 1000
             color: Appearance.colors.colOnLayer2
             font.family: Appearance.font.family.numbers
@@ -35,7 +41,8 @@ SpinBox {
             font.pixelSize: Appearance.font.pixelSize.small
             validator: root.validator
             onTextChanged: {
-                root.value = parseFloat(text);
+                const parsed = parseFloat(text);
+                if (!isNaN(parsed)) root.value = parsed;
             }
         }
     }
@@ -56,7 +63,11 @@ SpinBox {
             root.down.hovered ? Appearance.colors.colLayer2Hover : 
             ColorUtils.transparentize(Appearance.colors.colLayer2)
         Behavior on color {
-            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+            ColorAnimation {
+                duration: Appearance.animation.elementMoveFast.duration
+                easing.type: Appearance.animation.elementMoveFast.type
+                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            }
         }
 
         MaterialSymbol {
@@ -83,7 +94,11 @@ SpinBox {
             root.up.hovered ? Appearance.colors.colLayer2Hover : 
             ColorUtils.transparentize(Appearance.colors.colLayer2)
         Behavior on color {
-            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+            ColorAnimation {
+                duration: Appearance.animation.elementMoveFast.duration
+                easing.type: Appearance.animation.elementMoveFast.type
+                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            }
         }
 
         MaterialSymbol {

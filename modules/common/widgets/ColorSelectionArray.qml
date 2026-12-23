@@ -3,12 +3,12 @@ import QtQuick.Layouts
 import qs.modules.common
 import qs.modules.common.widgets
 
-RowLayout {
+// Plain Item root (no GridLayout) to prevent recursive rearrange & squished swatch rows.
+Item {
     id: root
     Layout.fillWidth: true
     Layout.leftMargin: 8
     Layout.rightMargin: 8
-    spacing: 10
 
     property string icon: "palette"
     property string text: "Color"
@@ -17,29 +17,75 @@ RowLayout {
     property bool showLabel: true
     property real itemSpacing: 10
     property bool showTooltip: false
+    readonly property real naturalSwatchesWidth: options.length * 40 + Math.max(0, options.length - 1) * itemSpacing
+    readonly property real naturalLabelWidth: root.showLabel ? (iconSymbol.implicitWidth + 10 + labelWidget.implicitWidth) : 0
+    property bool shouldStack: false
+    property bool _alive: true
+
     signal selected(string newValue)
 
-    MaterialSymbol {
-        visible: root.showLabel
-        text: root.icon
-        iconSize: Appearance.font.pixelSize.normal + 5
-        color: Appearance.colors.colOnLayer0
+    implicitHeight: !root.showLabel
+        ? swatchesFlow.implicitHeight
+        : (root.shouldStack
+            ? (labelRow.implicitHeight + 8 + swatchesFlow.implicitHeight)
+            : Math.max(labelRow.implicitHeight, swatchesFlow.implicitHeight))
+
+    function _updateStackMode() {
+        if (!root._alive) return;
+        if (!root.showLabel || root.width <= 0) {
+            root.shouldStack = false;
+            return;
+        }
+        root.shouldStack = (root.naturalLabelWidth + 16 + root.naturalSwatchesWidth) > root.width;
     }
 
-    StyledText {
-        visible: root.showLabel
-        text: root.text
-        color: Appearance.colors.colOnLayer0
+    function _safeUpdateStack() {
+        if (root && root._alive && typeof root._updateStackMode === "function") root._updateStackMode();
     }
 
-    Item {
+    Component.onDestruction: root._alive = false
+    onWidthChanged: _updateStackMode()
+    onShowLabelChanged: _updateStackMode()
+    onOptionsChanged: _updateStackMode()
+    Component.onCompleted: {
+        _updateStackMode();
+        Qt.callLater(root._safeUpdateStack);
+    }
+
+    Row {
+        id: labelRow
         visible: root.showLabel
-        Layout.fillWidth: true
+        x: 0
+        y: root.shouldStack ? 0 : Math.max(0, (root.height - height) / 2)
+        width: root.shouldStack ? root.width : Math.max(0, root.width - swatchesFlow.width - 12)
+        spacing: 10
+
+        MaterialSymbol {
+            id: iconSymbol
+            text: root.icon
+            iconSize: Appearance.font.pixelSize.normal + 5
+            color: Appearance.colors.colOnLayer0
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        StyledText {
+            id: labelWidget
+            width: Math.max(0, labelRow.width - iconSymbol.implicitWidth - labelRow.spacing)
+            wrapMode: Text.Wrap
+            text: root.text
+            color: Appearance.colors.colOnLayer0
+            anchors.verticalCenter: parent.verticalCenter
+            onImplicitWidthChanged: root._safeUpdateStack()
+        }
     }
 
     Flow {
-        Layout.fillWidth: !root.showLabel
-        Layout.preferredWidth: root.showLabel ? implicitWidth : -1
+        id: swatchesFlow
+        x: (root.shouldStack || !root.showLabel) ? 0 : Math.max(0, root.width - width)
+        y: (root.shouldStack && root.showLabel) ? (labelRow.implicitHeight + 8) : Math.max(0, (root.height - height) / 2)
+        width: (root.shouldStack || !root.showLabel)
+            ? root.width
+            : Math.min(root.width, Math.ceil(root.naturalSwatchesWidth))
         spacing: root.itemSpacing
 
         Repeater {
@@ -63,22 +109,37 @@ RowLayout {
                     border.color: Appearance.colors.colOnLayer0
 
                     Behavior on radius {
-                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                        NumberAnimation {
+                            alwaysRunToEnd: true
+                            duration: Appearance.animation.elementMoveFast.duration
+                            easing.type: Appearance.animation.elementMoveFast.type
+                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                        }
                     }
                     Behavior on width {
-                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                        NumberAnimation {
+                            alwaysRunToEnd: true
+                            duration: Appearance.animation.elementMoveFast.duration
+                            easing.type: Appearance.animation.elementMoveFast.type
+                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                        }
                     }
                     Behavior on height {
-                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                        NumberAnimation {
+                            alwaysRunToEnd: true
+                            duration: Appearance.animation.elementMoveFast.duration
+                            easing.type: Appearance.animation.elementMoveFast.type
+                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                        }
                     }
                 }
 
                 Rectangle {
                     id: swatch
                     anchors.centerIn: parent
-                    width: slot.isSelected ? parent.width - 8 : parent.width - 8
-                    height: slot.isSelected ? parent.height - 8 : parent.height - 8
-                    radius: slot.isSelected ? Appearance.rounding.normal - 4 : width / 2 
+                    width: parent.width - 8
+                    height: parent.height - 8
+                    radius: slot.isSelected ? Appearance.rounding.normal - 4 : width / 2
                     color: slot.modelData === "black" || slot.modelData === "transparent"
                         ? slot.modelData
                         : Appearance.colors["col" + slot.modelData.charAt(0).toUpperCase() + slot.modelData.slice(1)]
@@ -86,7 +147,12 @@ RowLayout {
                     border.color: Appearance.colors.colOutlineVariant
 
                     Behavior on radius {
-                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                        NumberAnimation {
+                            alwaysRunToEnd: true
+                            duration: Appearance.animation.elementMoveFast.duration
+                            easing.type: Appearance.animation.elementMoveFast.type
+                            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                        }
                     }
                 }
 

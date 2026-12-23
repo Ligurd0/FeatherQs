@@ -10,6 +10,7 @@ import qs.modules.common.functions
 Item {
     id: root
     visible: false
+    property bool active: false
 
     property var player: MprisController.activePlayer
     readonly property bool playing: player?.playbackState === MprisPlaybackState.Playing
@@ -42,7 +43,7 @@ Item {
         visible: false
         asynchronous: true
         cache: false
-        source: root.downloadedArtFilePath
+        source: root.active ? root.downloadedArtFilePath : ""
         onStatusChanged: {
             if (status === Image.Ready && implicitWidth > 0)
                 root.considerArt(source.toString(), implicitWidth);
@@ -59,6 +60,7 @@ Item {
     }
 
     function refreshArt() {
+        if (!root.active) return;
         if (!root.artUrl || root.artUrl.length === 0) {
             root.downloaded = false;
             return;
@@ -73,11 +75,14 @@ Item {
         downloader.running = true;
     }
 
+    onActiveChanged: {
+        if (root.active) root.refreshArt();
+    }
     onArtFilePathChanged: refreshArt()
-    Component.onCompleted: refreshArt()
+    Component.onCompleted: if (root.active) refreshArt()
 
     Timer {
-        running: root.playing
+        running: root.active && root.playing
         interval: Config.options.resources.updateInterval
         repeat: true
         onTriggered: root.player?.positionChanged()
@@ -101,7 +106,7 @@ Item {
 
     ColorQuantizer {
         id: quantizer
-        source: root.displayedArtFilePath
+        source: root.active ? root.displayedArtFilePath : ""
         depth: 0
         rescaleSize: 1
     }

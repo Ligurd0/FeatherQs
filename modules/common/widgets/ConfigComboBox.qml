@@ -18,6 +18,7 @@ RowLayout {
     property bool fixedWidth: false
     property bool searchable: false
 
+    readonly property real _effectiveFieldWidth: root.fixedWidth ? Math.max(root.fieldWidth, 120) : Math.max(root.fieldWidth, 180)
     readonly property alias comboBox: comboLoader.item
 
     signal selected(var newValue)
@@ -34,9 +35,11 @@ RowLayout {
 
     ColumnLayout {
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         spacing: 0
         StyledText {
             Layout.fillWidth: true
+            wrapMode: Text.Wrap
             text: root.text
             color: Appearance.colors.colOnSecondaryContainer
             opacity: root.enabled ? 1 : 0.4
@@ -55,7 +58,8 @@ RowLayout {
     Loader {
         id: comboLoader
         Layout.fillWidth: !root.fixedWidth
-        Layout.preferredWidth: root.fieldWidth
+        Layout.preferredWidth: root._effectiveFieldWidth
+        Layout.minimumWidth: Math.min(root._effectiveFieldWidth, 160)
         Layout.alignment: Qt.AlignVCenter
         sourceComponent: root.searchable ? searchableComboComponent : standardComboComponent
     }

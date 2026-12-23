@@ -48,17 +48,21 @@ Button {
             (root.glassActive ? "transparent" : colBackground)), root.enabled ? 0 : 1)
     property color rippleColor: root.toggled ? colRippleToggled : colRipple
 
+    property bool _rippleUsed: false
+
     function startRipple(x, y) {
-        const stateY = buttonBackground.y;
-        rippleAnim.x = x;
-        rippleAnim.y = y - stateY;
-
-        const dist = (ox,oy) => ox*ox + oy*oy
-        const stateEndY = stateY + buttonBackground.height
-        rippleAnim.radius = Math.sqrt(Math.max(dist(0, stateY), dist(0, stateEndY), dist(width, stateY), dist(width, stateEndY)))
-
-        rippleFadeAnim.complete();
-        rippleAnim.restart();
+        if (!root.rippleEnabled) return;
+        root._rippleUsed = true;
+        const w = buttonBackground.width;
+        const h = buttonBackground.height;
+        const sy = buttonBackground.y;
+        if (rippleLoader.item) {
+            rippleLoader.item.start(x, y, w, h, sy);
+        } else {
+            Qt.callLater(() => {
+                if (rippleLoader.item) rippleLoader.item.start(x, y, buttonBackground.width, buttonBackground.height, buttonBackground.y);
+            });
+        }
     }
 
     component RippleAnim: NumberAnimation {
@@ -102,53 +106,13 @@ Button {
             if (root.releaseAction) root.releaseAction();
             root.click() // Because the MouseArea already consumed the event
             if (!root.rippleEnabled) return;
-            rippleFadeAnim.restart();
+            if (rippleLoader.item) rippleLoader.item.fadeOut();
         }
         onCanceled: (event) => {
             root.down = false
             if (root.cancelAction) root.cancelAction();
             if (!root.rippleEnabled) return;
-            rippleFadeAnim.restart();
-        }
-    }
-
-    RippleAnim {
-        id: rippleFadeAnim
-        duration: rippleDuration * 2
-        target: ripple
-        property: "opacity"
-        to: 0
-    }
-
-    SequentialAnimation {
-        id: rippleAnim
-
-        property real x
-        property real y
-        property real radius
-
-        PropertyAction {
-            target: ripple
-            property: "x"
-            value: rippleAnim.x
-        }
-        PropertyAction {
-            target: ripple
-            property: "y"
-            value: rippleAnim.y
-        }
-        PropertyAction {
-            target: ripple
-            property: "opacity"
-            value: 1
-        }
-        ParallelAnimation {
-            RippleAnim {
-                target: ripple
-                properties: "implicitWidth,implicitHeight"
-                from: 0
-                to: rippleAnim.radius * 2
-            }
+            if (rippleLoader.item) rippleLoader.item.fadeOut();
         }
     }
 
@@ -168,7 +132,7 @@ Button {
             }
         }
 
-        layer.enabled: ripple.opacity > 0
+        layer.enabled: root._rippleUsed && (rippleLoader.item?.rippleActive ?? false)
         layer.effect: OpacityMask {
             maskSource: Rectangle {
                 width: buttonBackground.width
@@ -186,40 +150,101 @@ Button {
             }
         }
 
-        Item {
-            id: ripple
-            width: ripple.implicitWidth
-            height: ripple.implicitHeight
-            opacity: 0
-            visible: opacity > 0 && width > 0 && height > 0
+        Loader {
+            id: rippleLoader
+            anchors.fill: parent
+            active: root.rippleEnabled && root._rippleUsed
+            asynchronous: false
+            sourceComponent: Item {
+                readonly property bool rippleActive: ripple.opacity > 0
 
-            property real implicitWidth: 0
-            property real implicitHeight: 0
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Appearance?.animation.elementMoveFast.duration ?? 200
-                    easing.type: Appearance?.animation.elementMoveFast.type ?? Easing.BezierSpline
-                    easing.bezierCurve: Appearance?.animation.elementMoveFast.bezierCurve ?? [0.34, 0.80, 0.34, 1.00, 1, 1]
+                function start(x, y, w, h, stateY) {
+                    rippleAnim.x = x;
+                    rippleAnim.y = y - stateY;
+                    const dist = (ox, oy) => ox * ox + oy * oy;
+                    const stateEndY = stateY + h;
+                    rippleAnim.radius = Math.sqrt(Math.max(dist(0, stateY), dist(0, stateEndY), dist(w, stateY), dist(w, stateEndY)));
+                    rippleFadeAnim.complete();
+                    rippleAnim.restart();
                 }
-            }
 
-            Loader {
-                anchors.fill: parent
-                active: root.rippleEnabled && (root.down || ripple.opacity > 0)
+                function fadeOut() {
+                    rippleFadeAnim.restart();
+                }
 
-                sourceComponent: RadialGradient {
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: root.rippleColor }
-                        GradientStop { position: 0.3; color: root.rippleColor }
-                        GradientStop { position: 0.5; color: Qt.rgba(root.rippleColor.r, root.rippleColor.g, root.rippleColor.b, 0) }
+                RippleAnim {
+                    id: rippleFadeAnim
+                    duration: root.rippleDuration * 2
+                    target: ripple
+                    property: "opacity"
+                    to: 0
+                }
+
+                SequentialAnimation {
+                    id: rippleAnim
+
+                    property real x
+                    property real y
+                    property real radius
+
+                    PropertyAction {
+                        target: ripple
+                        property: "x"
+                        value: rippleAnim.x
+                    }
+                    PropertyAction {
+                        target: ripple
+                        property: "y"
+                        value: rippleAnim.y
+                    }
+                    PropertyAction {
+                        target: ripple
+                        property: "opacity"
+                        value: 1
+                    }
+                    ParallelAnimation {
+                        RippleAnim {
+                            target: ripple
+                            properties: "implicitWidth,implicitHeight"
+                            from: 0
+                            to: rippleAnim.radius * 2
+                        }
                     }
                 }
-            }
 
-            transform: Translate {
-                x: -ripple.width / 2
-                y: -ripple.height / 2
+                Item {
+                    id: ripple
+                    width: ripple.implicitWidth
+                    height: ripple.implicitHeight
+                    opacity: 0
+                    visible: opacity > 0 && width > 0 && height > 0
+
+                    property real implicitWidth: 0
+                    property real implicitHeight: 0
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Appearance?.animation.elementMoveFast.duration ?? 200
+                            easing.type: Appearance?.animation.elementMoveFast.type ?? Easing.BezierSpline
+                            easing.bezierCurve: Appearance?.animation.elementMoveFast.bezierCurve ?? [0.34, 0.80, 0.34, 1.00, 1, 1]
+                        }
+                    }
+
+                    RadialGradient {
+                        anchors.fill: parent
+                        visible: root.down || ripple.opacity > 0
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: root.rippleColor }
+                            GradientStop { position: 0.3; color: root.rippleColor }
+                            GradientStop { position: 0.5; color: Qt.rgba(root.rippleColor.r, root.rippleColor.g, root.rippleColor.b, 0) }
+                        }
+                    }
+
+                    transform: Translate {
+                        x: -ripple.width / 2
+                        y: -ripple.height / 2
+                    }
+                }
             }
         }
     }

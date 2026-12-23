@@ -183,7 +183,7 @@ Item {
         }
     }
 
-    StyledText {
+    AnimatedStyledText {
         id: trackTitle
         x: root.textX
         y: root.lerp(root.pad, root.lyricsTitleY)
@@ -197,7 +197,7 @@ Item {
         animationDistanceY: 0
     }
 
-    StyledText {
+    AnimatedStyledText {
         id: trackArtist
         x: root.textX
         y: trackTitle.y + trackTitle.implicitHeight + root.lerp(2, -2)

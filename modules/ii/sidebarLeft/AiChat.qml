@@ -263,7 +263,7 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                 iconSize: Appearance.font.pixelSize.huge
                 color: Appearance.colors.colSubtext
             }
-            StyledText {
+            AnimatedStyledText {
                 font.pixelSize: Appearance.font.pixelSize.small
                 text: statusItem.statusText
                 color: Appearance.colors.colSubtext

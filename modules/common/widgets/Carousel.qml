@@ -93,7 +93,11 @@ Item {
             height: listView.height
 
             Behavior on width {
-                animation: Appearance.animation.elementMoveSmall.numberAnimation.createObject(this)
+                NumberAnimation {
+                    duration: Appearance.animation.elementMoveSmall.duration
+                    easing.type: Appearance.animation.elementMoveSmall.type
+                    easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+                }
             }
 
             Rectangle {

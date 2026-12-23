@@ -1,0 +1,3588 @@
+{
+  "pages": {
+    "quick": {
+      "compileMs": 36,
+      "createMs": 30,
+      "totalColdMs": 66,
+      "contentHeight": 631,
+      "tree": {
+        "qobjects": 187,
+        "items": 147,
+        "canvas": 1,
+        "shapes": 0,
+        "glass": 0,
+        "multieffect": 0,
+        "loaders": 21,
+        "activeLoaders": 0,
+        "repeaters": 0,
+        "timers": 9,
+        "images": 0,
+        "opacityMask": 2
+      }
+    },
+    "general": {
+      "compileMs": 45,
+      "createMs": 58,
+      "totalColdMs": 106,
+      "contentHeight": 2798,
+      "tree": {
+        "qobjects": 1471,
+        "items": 1226,
+        "canvas": 10,
+        "shapes": 0,
+        "glass": 46,
+        "multieffect": 19,
+        "loaders": 110,
+        "activeLoaders": 11,
+        "repeaters": 12,
+        "timers": 108,
+        "images": 0,
+        "opacityMask": 0
+      }
+    },
+    "bar": {
+      "compileMs": 25,
+      "createMs": 88,
+      "totalColdMs": 133,
+      "contentHeight": 5217,
+      "tree": {
+        "qobjects": 4752,
+        "items": 3850,
+        "canvas": 16,
+        "shapes": 0,
+        "glass": 173,
+        "multieffect": 41,
+        "loaders": 419,
+        "activeLoaders": 144,
+        "repeaters": 64,
+        "timers": 383,
+        "images": 31,
+        "opacityMask": 0
+      }
+    },
+    "desktop": {
+      "compileMs": 25,
+      "createMs": 141,
+      "totalColdMs": 189,
+      "contentHeight": 5971,
+      "tree": {
+        "qobjects": 4566,
+        "items": 3670,
+        "canvas": 69,
+        "shapes": 0,
+        "glass": 199,
+        "multieffect": 50,
+        "loaders": 414,
+        "activeLoaders": 75,
+        "repeaters": 82,
+        "timers": 413,
+        "images": 0,
+        "opacityMask": 3
+      }
+    },
+    "interface": {
+      "compileMs": 23,
+      "createMs": 67,
+      "totalColdMs": 101,
+      "contentHeight": 9014,
+      "tree": {
+        "qobjects": 4558,
+        "items": 3813,
+        "canvas": 15,
+        "shapes": 0,
+        "glass": 141,
+        "multieffect": 64,
+        "loaders": 344,
+        "activeLoaders": 48,
+        "repeaters": 53,
+        "timers": 304,
+        "images": 0,
+        "opacityMask": 0
+      }
+    },
+    "services": {
+      "compileMs": 14,
+      "createMs": 68,
+      "totalColdMs": 97,
+      "contentHeight": 2933,
+      "tree": {
+        "qobjects": 944,
+        "items": 798,
+        "canvas": 9,
+        "shapes": 0,
+        "glass": 24,
+        "multieffect": 10,
+        "loaders": 44,
+        "activeLoaders": 0,
+        "repeaters": 11,
+        "timers": 63,
+        "images": 0,
+        "opacityMask": 0
+      }
+    },
+    "hyprland": {
+      "compileMs": 20,
+      "createMs": 53,
+      "totalColdMs": 77,
+      "contentHeight": 5622,
+      "tree": {
+        "qobjects": 3416,
+        "items": 2813,
+        "canvas": 9,
+        "shapes": 0,
+        "glass": 130,
+        "multieffect": 34,
+        "loaders": 262,
+        "activeLoaders": 49,
+        "repeaters": 35,
+        "timers": 278,
+        "images": 0,
+        "opacityMask": 0
+      }
+    },
+    "about": {
+      "compileMs": 4,
+      "createMs": 6,
+      "totalColdMs": 22,
+      "contentHeight": 600,
+      "tree": {
+        "qobjects": 108,
+        "items": 101,
+        "canvas": 8,
+        "shapes": 0,
+        "glass": 0,
+        "multieffect": 0,
+        "loaders": 2,
+        "activeLoaders": 0,
+        "repeaters": 1,
+        "timers": 3,
+        "images": 1,
+        "opacityMask": 0
+      }
+    },
+    "profile": {
+      "compileMs": 14,
+      "createMs": 11,
+      "totalColdMs": 31,
+      "contentHeight": 1048,
+      "tree": {
+        "qobjects": 694,
+        "items": 555,
+        "canvas": 8,
+        "shapes": 0,
+        "glass": 21,
+        "multieffect": 1,
+        "loaders": 54,
+        "activeLoaders": 2,
+        "repeaters": 11,
+        "timers": 52,
+        "images": 0,
+        "opacityMask": 3
+      }
+    }
+  },
+  "settingsCycles": [],
+  "memory": {
+    "before_pages": {
+      "VmPeak_MB": 610.11,
+      "VmSize_MB": 610.1,
+      "VmRSS_MB": 180.79,
+      "Rss_MB": 180.79,
+      "Pss_MB": 108.54,
+      "Private_Dirty_MB": 91.12
+    },
+    "with_desktop": {
+      "VmPeak_MB": 1320.86,
+      "VmSize_MB": 1320.64,
+      "VmRSS_MB": 363.11,
+      "Rss_MB": 363.16,
+      "Pss_MB": 259.07,
+      "Private_Dirty_MB": 231.8
+    },
+    "after_pages": {
+      "VmPeak_MB": 1430.44,
+      "VmSize_MB": 1430.38,
+      "VmRSS_MB": 400.8,
+      "Rss_MB": 400.8,
+      "Pss_MB": 288.68,
+      "Private_Dirty_MB": 258.85
+    },
+    "desktop_destroyed": {
+      "VmPeak_MB": 1430.66,
+      "VmSize_MB": 1430.66,
+      "VmRSS_MB": 401.26,
+      "Rss_MB": 401.26,
+      "Pss_MB": 289.1,
+      "Private_Dirty_MB": 259.24
+    },
+    "after_4_tabs": {
+      "VmPeak_MB": 1525.23,
+      "VmSize_MB": 1525.23,
+      "VmRSS_MB": 476.13,
+      "Rss_MB": 476.13,
+      "Pss_MB": 361.03,
+      "Private_Dirty_MB": 330.83
+    },
+    "final": {
+      "VmPeak_MB": 1525.23,
+      "VmSize_MB": 1524.51,
+      "VmRSS_MB": 473.2,
+      "Rss_MB": 473.2,
+      "Pss_MB": 358.09,
+      "Private_Dirty_MB": 327.89
+    }
+  },
+  "cpu": {
+    "desktop_open": {
+      "wallMs": 757.8,
+      "cpuMs": 30.0,
+      "cpuPct": 3.96
+    },
+    "closed_idle": {
+      "wallMs": 650.1,
+      "cpuMs": 50.0,
+      "cpuPct": 7.69
+    }
+  },
+  "dashboard": {
+    "compileMs": 62,
+    "createMs": 60,
+    "totalColdMs": 127,
+    "allEntriesCount": 447,
+    "layoutItemCount": 66,
+    "allTree": {
+      "qobjects": 1379,
+      "items": 1214,
+      "canvas": 13,
+      "shapes": 0,
+      "glass": 0,
+      "multieffect": 6,
+      "loaders": 541,
+      "activeLoaders": 10,
+      "repeaters": 21,
+      "timers": 3,
+      "images": 0,
+      "opacityMask": 0
+    },
+    "desktopGroupSwitchMs": 9,
+    "desktopGroupTree": {
+      "qobjects": 846,
+      "items": 762,
+      "canvas": 3,
+      "shapes": 0,
+      "glass": 0,
+      "multieffect": 3,
+      "loaders": 492,
+      "activeLoaders": 18,
+      "repeaters": 3,
+      "timers": 2,
+      "images": 0,
+      "opacityMask": 0
+    }
+  },
+  "searchIndex": {
+    "quick": 1,
+    "general": 54,
+    "bar": 80,
+    "desktop": 97,
+    "interface": 145,
+    "services": 39,
+    "hyprland": 61,
+    "about": 0
+  },
+  "warnings": [],
+  "desktopGoToMs": 13,
+  "desktopAfterGoToTree": {
+    "qobjects": 4566,
+    "items": 3670,
+    "canvas": 69,
+    "shapes": 0,
+    "glass": 199,
+    "multieffect": 50,
+    "loaders": 414,
+    "activeLoaders": 75,
+    "repeaters": 82,
+    "timers": 413,
+    "images": 0,
+    "opacityMask": 3
+  },
+  "settingsContentDesktopInitMs": 8,
+  "settingsTabCycle4Ms": 1262,
+  "settingsContentAfterCycleTree": {
+    "qobjects": 15477,
+    "items": 12666,
+    "canvas": 110,
+    "shapes": 0,
+    "glass": 559,
+    "multieffect": 174,
+    "loaders": 1299,
+    "activeLoaders": 283,
+    "repeaters": 213,
+    "timers": 1218,
+    "images": 32,
+    "opacityMask": 4
+  },
+  "searchTotal": 14,
+  "runtimeWarnings": [],
+  "parsedEntries": {
+    "About": [],
+    "BackgroundConfig": [
+      {
+        "kind": "section",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Wallpaper"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Use same wallpaper for both"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Preview wallpaper"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Blur wall"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Blur Size"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Split blur amount"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Split blur side"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Wallpaper change interval (min)"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Transitions"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Cache blur and colors"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Notify if wallpaper resolution is lower than the screen"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Live wallpaper"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Live wallpaper",
+        "label": "Stop in Power Saver mode"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Live wallpaper",
+        "label": "Stop on lock screen"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Live wallpaper",
+        "label": "Static blur for live wallpapers"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Live wallpaper",
+        "label": "Pause on battery"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Live wallpaper",
+        "label": "Pause below charge (%, 0 to ignore)"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "",
+        "label": "Centered wallpaper"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Centered wallpaper",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Centered wallpaper",
+        "label": "Show only when locked"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Centered wallpaper",
+        "label": "Transparent background"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Centered wallpaper",
+        "label": "Blur background when locked"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Centered wallpaper",
+        "label": "Background Color"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper",
+        "subsection": "Centered wallpaper",
+        "label": "Size"
+      },
+      {
+        "kind": "section",
+        "section": "Multiple wallpapers",
+        "subsection": "",
+        "label": "Multiple wallpapers"
+      },
+      {
+        "kind": "option",
+        "section": "Multiple wallpapers",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Multiple wallpapers",
+        "subsection": "",
+        "label": "Layout"
+      },
+      {
+        "kind": "option",
+        "section": "Multiple wallpapers",
+        "subsection": "",
+        "label": "Spacing"
+      },
+      {
+        "kind": "option",
+        "section": "Multiple wallpapers",
+        "subsection": "",
+        "label": "Outer margin"
+      },
+      {
+        "kind": "option",
+        "section": "Multiple wallpapers",
+        "subsection": "",
+        "label": "Corner radius"
+      },
+      {
+        "kind": "section",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Clock"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Show only when locked"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Placement strategy"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Clock style"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Clock style (locked)"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Digital clock settings"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Vertical"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Animate time change"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Show date"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Use adaptive alignment"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Automatic colors"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Color"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Font family"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Font weight"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Font size"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Font width"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Digital clock settings",
+        "label": "Font roundness"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Cookie clock settings"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Cookie clock settings",
+        "label": "Auto styling with Gemini"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Cookie clock settings",
+        "label": "Use old sine wave cookie implementation"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Cookie clock settings",
+        "label": "Sides"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Cookie clock settings",
+        "label": "Constantly rotate"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Cookie clock settings",
+        "label": "Hour marks"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Cookie clock settings",
+        "label": "Digits in the middle"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Cookie clock settings",
+        "label": "Hour hand"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Cookie clock settings",
+        "label": "Minute hand"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Cookie clock settings",
+        "label": "Second hand"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Cookie clock settings",
+        "label": "Date style"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Pixel Clock Settings"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Pixel Clock Settings",
+        "label": "Pixel clock orientation"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Quote"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Quote",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Quote",
+        "label": "Follow Clock Font"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "Quote",
+        "label": "Quote"
+      },
+      {
+        "kind": "section",
+        "section": "Custom Image",
+        "subsection": "",
+        "label": "Custom Image"
+      },
+      {
+        "kind": "option",
+        "section": "Custom Image",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Custom Image",
+        "subsection": "",
+        "label": "Image card"
+      },
+      {
+        "kind": "option",
+        "section": "Custom Image",
+        "subsection": "",
+        "label": "Image card layout"
+      },
+      {
+        "kind": "section",
+        "section": "Visualizer",
+        "subsection": "",
+        "label": "Visualizer"
+      },
+      {
+        "kind": "option",
+        "section": "Visualizer",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Visualizer",
+        "subsection": "",
+        "label": "Style"
+      },
+      {
+        "kind": "option",
+        "section": "Visualizer",
+        "subsection": "",
+        "label": "Colors"
+      },
+      {
+        "kind": "option",
+        "section": "Visualizer",
+        "subsection": "",
+        "label": "Sensitivity (%)"
+      },
+      {
+        "kind": "option",
+        "section": "Visualizer",
+        "subsection": "",
+        "label": "Height"
+      },
+      {
+        "kind": "option",
+        "section": "Visualizer",
+        "subsection": "",
+        "label": "Size"
+      },
+      {
+        "kind": "section",
+        "section": "Text",
+        "subsection": "",
+        "label": "Text"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "",
+        "label": "Shadow"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "",
+        "label": "Text to display"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "",
+        "label": "Font"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "Font",
+        "label": "Font family"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "Font",
+        "label": "Custom Font"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "Font",
+        "label": "Font size"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "Font",
+        "label": "Alignment"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "",
+        "label": "Colors"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "Colors",
+        "label": "Automatic colors"
+      },
+      {
+        "kind": "option",
+        "section": "Text",
+        "subsection": "Colors",
+        "label": "Color"
+      },
+      {
+        "kind": "section",
+        "section": "Widgets",
+        "subsection": "",
+        "label": "Widgets"
+      },
+      {
+        "kind": "option",
+        "section": "Widgets",
+        "subsection": "",
+        "label": "Show widgets on"
+      },
+      {
+        "kind": "option",
+        "section": "Widgets",
+        "subsection": "",
+        "label": "Also in the desktop menu"
+      },
+      {
+        "kind": "option",
+        "section": "Widgets",
+        "subsection": "Also in the desktop menu",
+        "label": "Clock"
+      },
+      {
+        "kind": "option",
+        "section": "Widgets",
+        "subsection": "Also in the desktop menu",
+        "label": "Visualizer"
+      },
+      {
+        "kind": "option",
+        "section": "Widgets",
+        "subsection": "Also in the desktop menu",
+        "label": "Custom Image"
+      },
+      {
+        "kind": "option",
+        "section": "Widgets",
+        "subsection": "",
+        "label": "Canvas"
+      },
+      {
+        "kind": "option",
+        "section": "Widgets",
+        "subsection": "Canvas",
+        "label": "Show alignment grid while dragging"
+      },
+      {
+        "kind": "option",
+        "section": "Widgets",
+        "subsection": "Canvas",
+        "label": "Show snap lines when dropping"
+      }
+    ],
+    "BarConfig": [
+      {
+        "kind": "section",
+        "section": "Screens",
+        "subsection": "",
+        "label": "Screens"
+      },
+      {
+        "kind": "option",
+        "section": "Screens",
+        "subsection": "",
+        "label": "Show bar on"
+      },
+      {
+        "kind": "section",
+        "section": "Bar layout",
+        "subsection": "",
+        "label": "Bar layout"
+      },
+      {
+        "kind": "section",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Positioning & Styles"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Bar position"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Bar style"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Group style"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Group Color"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Show Background"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Autohide"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Overlap windows when center-only"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Show Frame"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Follow Frame Color"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Frame thickness"
+      },
+      {
+        "kind": "option",
+        "section": "Positioning & Styles",
+        "subsection": "",
+        "label": "Frame Color"
+      },
+      {
+        "kind": "section",
+        "section": "Dynamic Island",
+        "subsection": "",
+        "label": "Dynamic Island"
+      },
+      {
+        "kind": "option",
+        "section": "Dynamic Island",
+        "subsection": "",
+        "label": "Left widget"
+      },
+      {
+        "kind": "option",
+        "section": "Dynamic Island",
+        "subsection": "",
+        "label": "Right widget"
+      },
+      {
+        "kind": "option",
+        "section": "Dynamic Island",
+        "subsection": "",
+        "label": "Media"
+      },
+      {
+        "kind": "option",
+        "section": "Dynamic Island",
+        "subsection": "Media",
+        "label": "Visualizer style"
+      },
+      {
+        "kind": "option",
+        "section": "Dynamic Island",
+        "subsection": "Media",
+        "label": "Show media controls"
+      },
+      {
+        "kind": "section",
+        "section": "Notifications",
+        "subsection": "",
+        "label": "Notifications"
+      },
+      {
+        "kind": "option",
+        "section": "Notifications",
+        "subsection": "",
+        "label": "Popup position"
+      },
+      {
+        "kind": "option",
+        "section": "Notifications",
+        "subsection": "",
+        "label": "Unread indicator: show count"
+      },
+      {
+        "kind": "option",
+        "section": "Notifications",
+        "subsection": "",
+        "label": "Timeout duration (if not defined by notification) (ms)"
+      },
+      {
+        "kind": "section",
+        "section": "Tray",
+        "subsection": "",
+        "label": "Tray"
+      },
+      {
+        "kind": "section",
+        "section": "Left sidebar button",
+        "subsection": "",
+        "label": "Left sidebar button"
+      },
+      {
+        "kind": "option",
+        "section": "Left sidebar button",
+        "subsection": "",
+        "label": "Custom icons folder"
+      },
+      {
+        "kind": "option",
+        "section": "Left sidebar button",
+        "subsection": "",
+        "label": "Colorize icon"
+      },
+      {
+        "kind": "option",
+        "section": "Left sidebar button",
+        "subsection": "",
+        "label": "Icon color"
+      },
+      {
+        "kind": "section",
+        "section": "Divider",
+        "subsection": "",
+        "label": "Divider"
+      },
+      {
+        "kind": "option",
+        "section": "Divider",
+        "subsection": "",
+        "label": "Style"
+      },
+      {
+        "kind": "option",
+        "section": "Divider",
+        "subsection": "",
+        "label": "Space width (px)"
+      },
+      {
+        "kind": "section",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Utility buttons"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Screen snip"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Color picker"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Keyboard toggle"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Mic toggle"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Dark/Light toggle"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Performance Profile"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Record Screen"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Wallpapers Toggle"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Style"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Numbers style"
+      },
+      {
+        "kind": "option",
+        "section": "Utility buttons",
+        "subsection": "",
+        "label": "Indicator style"
+      },
+      {
+        "kind": "section",
+        "section": "Battery",
+        "subsection": "",
+        "label": "Battery"
+      },
+      {
+        "kind": "option",
+        "section": "Battery",
+        "subsection": "",
+        "label": "Battery style"
+      },
+      {
+        "kind": "option",
+        "section": "Battery",
+        "subsection": "",
+        "label": "Show percentage"
+      },
+      {
+        "kind": "option",
+        "section": "Battery",
+        "subsection": "",
+        "label": "Charging bolt"
+      },
+      {
+        "kind": "section",
+        "section": "Resources",
+        "subsection": "",
+        "label": "Resources"
+      },
+      {
+        "kind": "option",
+        "section": "Resources",
+        "subsection": "",
+        "label": "CPU"
+      },
+      {
+        "kind": "option",
+        "section": "Resources",
+        "subsection": "",
+        "label": "CPU Temperature"
+      },
+      {
+        "kind": "option",
+        "section": "Resources",
+        "subsection": "",
+        "label": "RAM"
+      },
+      {
+        "kind": "option",
+        "section": "Resources",
+        "subsection": "",
+        "label": "Disk"
+      },
+      {
+        "kind": "option",
+        "section": "Resources",
+        "subsection": "",
+        "label": "Swap"
+      },
+      {
+        "kind": "option",
+        "section": "Resources",
+        "subsection": "",
+        "label": "Network"
+      },
+      {
+        "kind": "option",
+        "section": "Resources",
+        "subsection": "",
+        "label": "Style"
+      },
+      {
+        "kind": "option",
+        "section": "Resources",
+        "subsection": "",
+        "label": "Polling interval (ms)"
+      },
+      {
+        "kind": "option",
+        "section": "Resources",
+        "subsection": "",
+        "label": "Popup cards"
+      },
+      {
+        "kind": "section",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Clock"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Clock style"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Show date"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Show weekday"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Show seconds"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Animate time change"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Format"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Automatic colors"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Color"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Font family"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Font weight"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Font size"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Font width"
+      },
+      {
+        "kind": "option",
+        "section": "Clock",
+        "subsection": "",
+        "label": "Font roundness"
+      },
+      {
+        "kind": "section",
+        "section": "AI Usage",
+        "subsection": "",
+        "label": "AI Usage"
+      },
+      {
+        "kind": "option",
+        "section": "AI Usage",
+        "subsection": "",
+        "label": "Claude Code"
+      },
+      {
+        "kind": "option",
+        "section": "AI Usage",
+        "subsection": "",
+        "label": "Codex"
+      },
+      {
+        "kind": "section",
+        "section": "Media",
+        "subsection": "",
+        "label": "Media"
+      },
+      {
+        "kind": "option",
+        "section": "Media",
+        "subsection": "",
+        "label": "Preferred Player"
+      },
+      {
+        "kind": "option",
+        "section": "Media",
+        "subsection": "",
+        "label": "Max media width"
+      },
+      {
+        "kind": "option",
+        "section": "Media",
+        "subsection": "",
+        "label": "Style"
+      }
+    ],
+    "GeneralConfig": [
+      {
+        "kind": "section",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "System Appearance"
+      },
+      {
+        "kind": "option",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "Icon theme"
+      },
+      {
+        "kind": "option",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "Follow color scheme"
+      },
+      {
+        "kind": "option",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "Dynamic accent colors"
+      },
+      {
+        "kind": "option",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "Prevent Breeze override"
+      },
+      {
+        "kind": "option",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "Cursor theme"
+      },
+      {
+        "kind": "option",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "Cursor size"
+      },
+      {
+        "kind": "option",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "System font"
+      },
+      {
+        "kind": "option",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "System font size"
+      },
+      {
+        "kind": "option",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "Monospace font"
+      },
+      {
+        "kind": "option",
+        "section": "System Appearance",
+        "subsection": "",
+        "label": "Monospace font size"
+      },
+      {
+        "kind": "section",
+        "section": "Time",
+        "subsection": "",
+        "label": "Time"
+      },
+      {
+        "kind": "option",
+        "section": "Time",
+        "subsection": "",
+        "label": "Format"
+      },
+      {
+        "kind": "option",
+        "section": "Time",
+        "subsection": "",
+        "label": "Second precision"
+      },
+      {
+        "kind": "option",
+        "section": "Time",
+        "subsection": "",
+        "label": "Show date"
+      },
+      {
+        "kind": "option",
+        "section": "Time",
+        "subsection": "",
+        "label": "Clock String Format"
+      },
+      {
+        "kind": "option",
+        "section": "Time",
+        "subsection": "",
+        "label": "Date String Format"
+      },
+      {
+        "kind": "section",
+        "section": "Device batteries",
+        "subsection": "",
+        "label": "Device batteries"
+      },
+      {
+        "kind": "option",
+        "section": "Device batteries",
+        "subsection": "",
+        "label": "Low warning"
+      },
+      {
+        "kind": "option",
+        "section": "Device batteries",
+        "subsection": "",
+        "label": "Critical warning"
+      },
+      {
+        "kind": "option",
+        "section": "Device batteries",
+        "subsection": "",
+        "label": "Notify when a device battery is low"
+      },
+      {
+        "kind": "section",
+        "section": "Battery",
+        "subsection": "",
+        "label": "Battery"
+      },
+      {
+        "kind": "option",
+        "section": "Battery",
+        "subsection": "",
+        "label": "Low warning"
+      },
+      {
+        "kind": "option",
+        "section": "Battery",
+        "subsection": "",
+        "label": "Critical warning"
+      },
+      {
+        "kind": "option",
+        "section": "Battery",
+        "subsection": "",
+        "label": "Automatic suspend"
+      },
+      {
+        "kind": "option",
+        "section": "Battery",
+        "subsection": "",
+        "label": "at"
+      },
+      {
+        "kind": "option",
+        "section": "Battery",
+        "subsection": "",
+        "label": "Full warning"
+      },
+      {
+        "kind": "section",
+        "section": "Audio",
+        "subsection": "",
+        "label": "Audio"
+      },
+      {
+        "kind": "option",
+        "section": "Audio",
+        "subsection": "",
+        "label": "Earbang protection"
+      },
+      {
+        "kind": "option",
+        "section": "Audio",
+        "subsection": "",
+        "label": "Max allowed increase"
+      },
+      {
+        "kind": "option",
+        "section": "Audio",
+        "subsection": "",
+        "label": "Volume limit"
+      },
+      {
+        "kind": "section",
+        "section": "Sounds",
+        "subsection": "",
+        "label": "Sounds"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "",
+        "label": "Battery"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "",
+        "label": "Pomodoro"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "",
+        "label": "Football"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "Football",
+        "label": "Live alerts"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "Football",
+        "label": "Alerts for"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "Football",
+        "label": "Goal sound"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "Football",
+        "label": "Goal sound file (empty = default)"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "Football",
+        "label": "Corner sound"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "Football",
+        "label": "Corner sound file (empty = default)"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "Football",
+        "label": "Goal notifications"
+      },
+      {
+        "kind": "option",
+        "section": "Sounds",
+        "subsection": "Football",
+        "label": "Sound volume"
+      },
+      {
+        "kind": "section",
+        "section": "Language",
+        "subsection": "",
+        "label": "Language"
+      },
+      {
+        "kind": "option",
+        "section": "Language",
+        "subsection": "",
+        "label": "Interface Language"
+      },
+      {
+        "kind": "option",
+        "section": "Language",
+        "subsection": "",
+        "label": "Locale code"
+      },
+      {
+        "kind": "section",
+        "section": "Touchscreen & Keyboard",
+        "subsection": "",
+        "label": "Touchscreen & Keyboard"
+      },
+      {
+        "kind": "option",
+        "section": "Touchscreen & Keyboard",
+        "subsection": "",
+        "label": "Auto-show on-screen keyboard on touch"
+      },
+      {
+        "kind": "option",
+        "section": "Touchscreen & Keyboard",
+        "subsection": "",
+        "label": "Touch edge gestures"
+      },
+      {
+        "kind": "option",
+        "section": "Touchscreen & Keyboard",
+        "subsection": "",
+        "label": "Show function keys row (F1–F12)"
+      },
+      {
+        "kind": "option",
+        "section": "Touchscreen & Keyboard",
+        "subsection": "",
+        "label": "On-screen keyboard scale (%)"
+      },
+      {
+        "kind": "section",
+        "section": "Work safety",
+        "subsection": "",
+        "label": "Work safety"
+      },
+      {
+        "kind": "option",
+        "section": "Work safety",
+        "subsection": "",
+        "label": "Hide clipboard images copied from sussy sources"
+      },
+      {
+        "kind": "option",
+        "section": "Work safety",
+        "subsection": "",
+        "label": "Hide sussy/anime wallpapers"
+      }
+    ],
+    "HyprlandConfig": [
+      {
+        "kind": "section",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Displays"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Enabled"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Resolution & Refresh Rate"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Orientation"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Scale"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Position X"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Position Y"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "HDR & Color Management"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "HDR & Color Management",
+        "label": "Bit depth"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "HDR & Color Management",
+        "label": "Color management"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "HDR & Color Management",
+        "label": "SDR brightness"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "HDR & Color Management",
+        "label": "SDR saturation"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "HDR & Color Management",
+        "label": "SDR min (nits)"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "HDR & Color Management",
+        "label": "SDR max (nits)"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "HDR & Color Management",
+        "label": "HDR min (nits)"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "HDR & Color Management",
+        "label": "HDR peak (nits)"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "HDR & Color Management",
+        "label": "HDR max average luminance (nits)"
+      },
+      {
+        "kind": "section",
+        "section": "Layout",
+        "subsection": "",
+        "label": "Layout"
+      },
+      {
+        "kind": "option",
+        "section": "Layout",
+        "subsection": "",
+        "label": "Tiling Layout"
+      },
+      {
+        "kind": "option",
+        "section": "Layout",
+        "subsection": "",
+        "label": "Dwindle"
+      },
+      {
+        "kind": "option",
+        "section": "Layout",
+        "subsection": "",
+        "label": "Master"
+      },
+      {
+        "kind": "section",
+        "section": "Input",
+        "subsection": "",
+        "label": "Input"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "",
+        "label": "Keyboard"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Keyboard",
+        "label": "Keyboard layout"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Keyboard",
+        "label": "Numlock by default"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Keyboard",
+        "label": "Repeat delay (ms)"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Keyboard",
+        "label": "Repeat rate"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Keyboard",
+        "label": "Follow mouse"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "",
+        "label": "Mouse"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "",
+        "label": "Touchpad"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Touchpad",
+        "label": "Natural scroll"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Touchpad",
+        "label": "Disable while typing"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Touchpad",
+        "label": "Clickfinger behavior"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Touchpad",
+        "label": "Scroll factor"
+      },
+      {
+        "kind": "section",
+        "section": "Idle",
+        "subsection": "",
+        "label": "Idle"
+      },
+      {
+        "kind": "section",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Visual & Aesthetics"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Window Rounding"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Blur"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Blur Size"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Blur Passes"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Gaps In"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Gaps Out"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Active Opacity"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Inactive Opacity"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Border Size"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Custom border colors"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Border Color Management"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "Border Color Management",
+        "label": "Active border"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "Border Color Management",
+        "label": "Active border opacity"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "Border Color Management",
+        "label": "Inactive border"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "Border Color Management",
+        "label": "Inactive border opacity"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Shadows, dimming & blur"
+      },
+      {
+        "kind": "section",
+        "section": "Misc",
+        "subsection": "",
+        "label": "Misc"
+      },
+      {
+        "kind": "option",
+        "section": "Misc",
+        "subsection": "",
+        "label": "Focus on activate"
+      },
+      {
+        "kind": "section",
+        "section": "Windows & Cursor",
+        "subsection": "",
+        "label": "Windows & Cursor"
+      },
+      {
+        "kind": "option",
+        "section": "Windows & Cursor",
+        "subsection": "",
+        "label": "Windows"
+      },
+      {
+        "kind": "option",
+        "section": "Windows & Cursor",
+        "subsection": "",
+        "label": "Cursor"
+      },
+      {
+        "kind": "section",
+        "section": "Autostart Apps",
+        "subsection": "",
+        "label": "Autostart Apps"
+      },
+      {
+        "kind": "section",
+        "section": "Animations",
+        "subsection": "",
+        "label": "Animations"
+      },
+      {
+        "kind": "option",
+        "section": "Animations",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Animations",
+        "subsection": "",
+        "label": "Presets"
+      }
+    ],
+    "InterfaceConfig": [
+      {
+        "kind": "section",
+        "section": "Color Schemes",
+        "subsection": "",
+        "label": "Color Schemes"
+      },
+      {
+        "kind": "option",
+        "section": "Color Schemes",
+        "subsection": "",
+        "label": "Color scheme"
+      },
+      {
+        "kind": "section",
+        "section": "Transparency",
+        "subsection": "",
+        "label": "Transparency"
+      },
+      {
+        "kind": "option",
+        "section": "Transparency",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Transparency",
+        "subsection": "",
+        "label": "Automatic (from wallpaper)"
+      },
+      {
+        "kind": "option",
+        "section": "Transparency",
+        "subsection": "",
+        "label": "Glassy UI"
+      },
+      {
+        "kind": "option",
+        "section": "Transparency",
+        "subsection": "",
+        "label": "Background"
+      },
+      {
+        "kind": "option",
+        "section": "Transparency",
+        "subsection": "",
+        "label": "Content"
+      },
+      {
+        "kind": "section",
+        "section": "Settings Panel",
+        "subsection": "",
+        "label": "Settings Panel"
+      },
+      {
+        "kind": "option",
+        "section": "Settings Panel",
+        "subsection": "",
+        "label": "Style"
+      },
+      {
+        "kind": "option",
+        "section": "Settings Panel",
+        "subsection": "",
+        "label": "Dashboard animation speed"
+      },
+      {
+        "kind": "option",
+        "section": "Settings Panel",
+        "subsection": "",
+        "label": "Border width"
+      },
+      {
+        "kind": "option",
+        "section": "Settings Panel",
+        "subsection": "",
+        "label": "Border Color"
+      },
+      {
+        "kind": "section",
+        "section": "Left Sidebar",
+        "subsection": "",
+        "label": "Left Sidebar"
+      },
+      {
+        "kind": "option",
+        "section": "Left Sidebar",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Left Sidebar",
+        "subsection": "",
+        "label": "Follow Album Colors"
+      },
+      {
+        "kind": "option",
+        "section": "Left Sidebar",
+        "subsection": "",
+        "label": "Enable Translator"
+      },
+      {
+        "kind": "option",
+        "section": "Left Sidebar",
+        "subsection": "",
+        "label": "Football"
+      },
+      {
+        "kind": "section",
+        "section": "Right Sidebar",
+        "subsection": "",
+        "label": "Right Sidebar"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "",
+        "label": "Banner"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "",
+        "label": "Bottom Group"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "",
+        "label": "Media Player"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "",
+        "label": "Keep right sidebar loaded"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "",
+        "label": "Quick toggles"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "Quick toggles",
+        "label": "Style"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "Quick toggles",
+        "label": "Columns"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "",
+        "label": "Sliders"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "Sliders",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "Sliders",
+        "label": "Brightness"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "Sliders",
+        "label": "Volume"
+      },
+      {
+        "kind": "option",
+        "section": "Right Sidebar",
+        "subsection": "Sliders",
+        "label": "Microphone"
+      },
+      {
+        "kind": "section",
+        "section": "Hot Corners",
+        "subsection": "",
+        "label": "Hot Corners"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "",
+        "label": "Top"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Top",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Top",
+        "label": "Hover to trigger"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Top",
+        "label": "Place at bottom"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Top",
+        "label": "Value scroll"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Top",
+        "label": "Visualize region"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Top",
+        "label": "Force hover at absolute corner"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Top",
+        "label": "Vertical offset"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Top",
+        "label": "Region width"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Top",
+        "label": "Region height"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "",
+        "label": "Bottom"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Bottom",
+        "label": "Bottom-left"
+      },
+      {
+        "kind": "option",
+        "section": "Hot Corners",
+        "subsection": "Bottom",
+        "label": "Bottom-right"
+      },
+      {
+        "kind": "section",
+        "section": "Overview",
+        "subsection": "",
+        "label": "Overview"
+      },
+      {
+        "kind": "option",
+        "section": "Overview",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Overview",
+        "subsection": "",
+        "label": "Center icons"
+      },
+      {
+        "kind": "option",
+        "section": "Overview",
+        "subsection": "",
+        "label": "Scale (%)"
+      },
+      {
+        "kind": "option",
+        "section": "Overview",
+        "subsection": "",
+        "label": "Style"
+      },
+      {
+        "kind": "option",
+        "section": "Overview",
+        "subsection": "",
+        "label": "Default Settings"
+      },
+      {
+        "kind": "option",
+        "section": "Overview",
+        "subsection": "Default Settings",
+        "label": "Rows"
+      },
+      {
+        "kind": "option",
+        "section": "Overview",
+        "subsection": "Default Settings",
+        "label": "Columns"
+      },
+      {
+        "kind": "section",
+        "section": "Dock",
+        "subsection": "",
+        "label": "Dock"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "",
+        "label": "Background"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "",
+        "label": "Hover to reveal"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "",
+        "label": "Pinned on startup"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "",
+        "label": "Appearance"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Appearance",
+        "label": "Style"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Appearance",
+        "label": "Magnification"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Appearance",
+        "label": "Magnification amount (%)"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Appearance",
+        "label": "Position"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Appearance",
+        "label": "Corner radius"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Appearance",
+        "label": "Background color"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Appearance",
+        "label": "Follow frame color"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Appearance",
+        "label": "Border"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Appearance",
+        "label": "Border width"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Appearance",
+        "label": "Border color"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "",
+        "label": "Icons"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Icons",
+        "label": "Window previews"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Icons",
+        "label": "App name tooltips"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Icons",
+        "label": "Scroll to switch windows"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Icons",
+        "label": "Icon size"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Icons",
+        "label": "Icon spacing"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "",
+        "label": "Buttons & Media"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Buttons & Media",
+        "label": "Media Player"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Buttons & Media",
+        "label": "Show Pin Button"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Buttons & Media",
+        "label": "Show Apps Button"
+      },
+      {
+        "kind": "option",
+        "section": "Dock",
+        "subsection": "Buttons & Media",
+        "label": "Tint app icons"
+      },
+      {
+        "kind": "section",
+        "section": "Lock screen",
+        "subsection": "",
+        "label": "Lock screen"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "",
+        "label": "Use Hyprlock (instead of Quickshell)"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "",
+        "label": "Launch on startup"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "",
+        "label": "Show Widgets"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "",
+        "label": "Show Toolbars"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "",
+        "label": "Show media player info"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "",
+        "label": "Security"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "Security",
+        "label": "Require password to power off/restart"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "Security",
+        "label": "Also unlock keyring"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "",
+        "label": "Style: General"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "Style: General",
+        "label": "Center clock"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "Style: General",
+        "label": "Show \"Locked\" text"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "Style: General",
+        "label": "Use varying shapes for password characters"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "",
+        "label": "Style: Blurred"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "Style: Blurred",
+        "label": "Enable blur"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "Style: Blurred",
+        "label": "Samples"
+      },
+      {
+        "kind": "option",
+        "section": "Lock screen",
+        "subsection": "Style: Blurred",
+        "label": "Extra wallpaper zoom (%)"
+      },
+      {
+        "kind": "section",
+        "section": "Overlay",
+        "subsection": "",
+        "label": "Overlay"
+      },
+      {
+        "kind": "option",
+        "section": "Overlay",
+        "subsection": "",
+        "label": "Enable opening zoom animation"
+      },
+      {
+        "kind": "option",
+        "section": "Overlay",
+        "subsection": "",
+        "label": "Darken screen"
+      },
+      {
+        "kind": "option",
+        "section": "Overlay",
+        "subsection": "",
+        "label": "Floating Image"
+      },
+      {
+        "kind": "option",
+        "section": "Overlay",
+        "subsection": "Floating Image",
+        "label": "Image source"
+      },
+      {
+        "kind": "option",
+        "section": "Overlay",
+        "subsection": "",
+        "label": "Crosshair"
+      },
+      {
+        "kind": "option",
+        "section": "Overlay",
+        "subsection": "Crosshair",
+        "label": "Crosshair code"
+      },
+      {
+        "kind": "section",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "",
+        "label": "Region selector (screen snipping/Google Lens)"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "",
+        "label": "Hint target regions"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "Hint target regions",
+        "label": "Windows"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "Hint target regions",
+        "label": "Layers"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "Hint target regions",
+        "label": "Content"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "",
+        "label": "Google Lens"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "Google Lens",
+        "label": "Selection Type"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "",
+        "label": "Rectangular selection"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "Rectangular selection",
+        "label": "Show aim lines"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "",
+        "label": "Circle selection"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "Circle selection",
+        "label": "Stroke width"
+      },
+      {
+        "kind": "option",
+        "section": "Region selector (screen snipping/Google Lens)",
+        "subsection": "Circle selection",
+        "label": "Padding"
+      },
+      {
+        "kind": "section",
+        "section": "On-screen display",
+        "subsection": "",
+        "label": "On-screen display"
+      },
+      {
+        "kind": "option",
+        "section": "On-screen display",
+        "subsection": "",
+        "label": "Timeout (ms)"
+      },
+      {
+        "kind": "section",
+        "section": "Wallpaper selector",
+        "subsection": "",
+        "label": "Wallpaper selector"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper selector",
+        "subsection": "",
+        "label": "Use system file picker"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper selector",
+        "subsection": "",
+        "label": "Show home directory in quick access"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper selector",
+        "subsection": "",
+        "label": "Close after selection"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper selector",
+        "subsection": "",
+        "label": "Show blur background"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper selector",
+        "subsection": "",
+        "label": "Columns in grid view"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper selector",
+        "subsection": "",
+        "label": "Wallpaper change interval (min)"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper selector",
+        "subsection": "",
+        "label": "Always show search bar"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper selector",
+        "subsection": "",
+        "label": "Custom Wallpaper Folder"
+      },
+      {
+        "kind": "option",
+        "section": "Wallpaper selector",
+        "subsection": "",
+        "label": "Live Wallpaper Folder"
+      },
+      {
+        "kind": "section",
+        "section": "Fonts",
+        "subsection": "",
+        "label": "Fonts"
+      },
+      {
+        "kind": "option",
+        "section": "Fonts",
+        "subsection": "",
+        "label": "Main font"
+      },
+      {
+        "kind": "option",
+        "section": "Fonts",
+        "subsection": "",
+        "label": "Numbers font"
+      },
+      {
+        "kind": "option",
+        "section": "Fonts",
+        "subsection": "",
+        "label": "Title font"
+      },
+      {
+        "kind": "option",
+        "section": "Fonts",
+        "subsection": "",
+        "label": "Monospace font"
+      },
+      {
+        "kind": "option",
+        "section": "Fonts",
+        "subsection": "",
+        "label": "Nerd Fonts icons"
+      },
+      {
+        "kind": "option",
+        "section": "Fonts",
+        "subsection": "",
+        "label": "Reading font"
+      },
+      {
+        "kind": "option",
+        "section": "Fonts",
+        "subsection": "",
+        "label": "Expressive font"
+      },
+      {
+        "kind": "section",
+        "section": "Color generation",
+        "subsection": "",
+        "label": "Color generation"
+      },
+      {
+        "kind": "option",
+        "section": "Color generation",
+        "subsection": "",
+        "label": "Shell & utilities"
+      },
+      {
+        "kind": "option",
+        "section": "Color generation",
+        "subsection": "",
+        "label": "Qt apps"
+      },
+      {
+        "kind": "option",
+        "section": "Color generation",
+        "subsection": "",
+        "label": "Terminal"
+      },
+      {
+        "kind": "option",
+        "section": "Color generation",
+        "subsection": "",
+        "label": "Keep Konsole color scheme"
+      },
+      {
+        "kind": "option",
+        "section": "Color generation",
+        "subsection": "",
+        "label": "Force dark mode in terminal"
+      },
+      {
+        "kind": "option",
+        "section": "Color generation",
+        "subsection": "",
+        "label": "Terminal: Harmony (%)"
+      },
+      {
+        "kind": "option",
+        "section": "Color generation",
+        "subsection": "",
+        "label": "Terminal: Harmonize threshold"
+      },
+      {
+        "kind": "option",
+        "section": "Color generation",
+        "subsection": "",
+        "label": "Terminal: Foreground boost (%)"
+      }
+    ],
+    "NiriConfig": [
+      {
+        "kind": "section",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Displays"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Enabled"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Resolution & Refresh Rate"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Orientation"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Variable refresh rate (VRR)"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Scale"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Position X"
+      },
+      {
+        "kind": "option",
+        "section": "Displays",
+        "subsection": "",
+        "label": "Position Y"
+      },
+      {
+        "kind": "section",
+        "section": "Layout",
+        "subsection": "",
+        "label": "Layout"
+      },
+      {
+        "kind": "option",
+        "section": "Layout",
+        "subsection": "",
+        "label": "Gaps"
+      },
+      {
+        "kind": "option",
+        "section": "Layout",
+        "subsection": "",
+        "label": "Center focused column"
+      },
+      {
+        "kind": "option",
+        "section": "Layout",
+        "subsection": "",
+        "label": "Default column width"
+      },
+      {
+        "kind": "section",
+        "section": "Input",
+        "subsection": "",
+        "label": "Input"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "",
+        "label": "Keyboard"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Keyboard",
+        "label": "Keyboard layout"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Keyboard",
+        "label": "Numlock by default"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Keyboard",
+        "label": "Repeat delay (ms)"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Keyboard",
+        "label": "Repeat rate"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Keyboard",
+        "label": "Focus follows mouse"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "",
+        "label": "Touchpad"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Touchpad",
+        "label": "Tap to click"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Touchpad",
+        "label": "Natural scroll"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Touchpad",
+        "label": "Disable while typing"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Touchpad",
+        "label": "Scroll factor"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Touchpad",
+        "label": "Acceleration speed"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "",
+        "label": "Mouse"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Mouse",
+        "label": "Natural scroll"
+      },
+      {
+        "kind": "option",
+        "section": "Input",
+        "subsection": "Mouse",
+        "label": "Acceleration speed"
+      },
+      {
+        "kind": "section",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Visual & Aesthetics"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Window Rounding"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Border"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Border Size"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Focus ring"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Focus ring width"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Shadows"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Shadow softness"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Shadow spread"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "",
+        "label": "Blur"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "Blur",
+        "label": "Blur"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "Blur",
+        "label": "Blur Passes"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "Blur",
+        "label": "Blur Offset"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "Blur",
+        "label": "Blur Noise (%)"
+      },
+      {
+        "kind": "option",
+        "section": "Visual & Aesthetics",
+        "subsection": "Blur",
+        "label": "Blur Saturation (%)"
+      },
+      {
+        "kind": "section",
+        "section": "Cursor",
+        "subsection": "",
+        "label": "Cursor"
+      },
+      {
+        "kind": "option",
+        "section": "Cursor",
+        "subsection": "",
+        "label": "Cursor theme"
+      },
+      {
+        "kind": "option",
+        "section": "Cursor",
+        "subsection": "",
+        "label": "Cursor size"
+      },
+      {
+        "kind": "option",
+        "section": "Cursor",
+        "subsection": "",
+        "label": "Hide while typing"
+      },
+      {
+        "kind": "section",
+        "section": "Animations",
+        "subsection": "",
+        "label": "Animations"
+      },
+      {
+        "kind": "option",
+        "section": "Animations",
+        "subsection": "",
+        "label": "Enable"
+      },
+      {
+        "kind": "option",
+        "section": "Animations",
+        "subsection": "",
+        "label": "Slowdown (×10)"
+      }
+    ],
+    "Profile": [
+      {
+        "kind": "section",
+        "section": "Avatar",
+        "subsection": "",
+        "label": "Avatar"
+      },
+      {
+        "kind": "option",
+        "section": "Avatar",
+        "subsection": "",
+        "label": "Avatar path"
+      },
+      {
+        "kind": "option",
+        "section": "Avatar",
+        "subsection": "",
+        "label": "Identity"
+      },
+      {
+        "kind": "option",
+        "section": "Avatar",
+        "subsection": "Identity",
+        "label": "Display name"
+      },
+      {
+        "kind": "option",
+        "section": "Avatar",
+        "subsection": "Identity",
+        "label": "Hostname"
+      },
+      {
+        "kind": "option",
+        "section": "Avatar",
+        "subsection": "Identity",
+        "label": "Description text"
+      },
+      {
+        "kind": "section",
+        "section": "Full backup",
+        "subsection": "",
+        "label": "Full backup"
+      },
+      {
+        "kind": "section",
+        "section": "Presets",
+        "subsection": "",
+        "label": "Presets"
+      },
+      {
+        "kind": "option",
+        "section": "Presets",
+        "subsection": "",
+        "label": "Save as"
+      },
+      {
+        "kind": "option",
+        "section": "Presets",
+        "subsection": "",
+        "label": "Show online presets"
+      },
+      {
+        "kind": "option",
+        "section": "Presets",
+        "subsection": "",
+        "label": "Downloaded"
+      },
+      {
+        "kind": "section",
+        "section": "Imported",
+        "subsection": "",
+        "label": "Imported"
+      },
+      {
+        "kind": "section",
+        "section": "Browse Online",
+        "subsection": "",
+        "label": "Browse Online"
+      }
+    ],
+    "QuickConfig": [
+      {
+        "kind": "section",
+        "section": "Wallpaper & Colors",
+        "subsection": "",
+        "label": "Wallpaper & Colors"
+      }
+    ],
+    "ServicesConfig": [
+      {
+        "kind": "section",
+        "section": "AI",
+        "subsection": "",
+        "label": "AI"
+      },
+      {
+        "kind": "section",
+        "section": "Networking",
+        "subsection": "",
+        "label": "Networking"
+      },
+      {
+        "kind": "section",
+        "section": "Music Recognition",
+        "subsection": "",
+        "label": "Music Recognition"
+      },
+      {
+        "kind": "option",
+        "section": "Music Recognition",
+        "subsection": "",
+        "label": "Total duration timeout (s)"
+      },
+      {
+        "kind": "option",
+        "section": "Music Recognition",
+        "subsection": "",
+        "label": "Polling interval (s)"
+      },
+      {
+        "kind": "section",
+        "section": "Save paths",
+        "subsection": "",
+        "label": "Save paths"
+      },
+      {
+        "kind": "option",
+        "section": "Save paths",
+        "subsection": "",
+        "label": "Video Recording Path"
+      },
+      {
+        "kind": "option",
+        "section": "Save paths",
+        "subsection": "",
+        "label": "Screenshot Path (leave empty to just copy)"
+      },
+      {
+        "kind": "section",
+        "section": "Search",
+        "subsection": "",
+        "label": "Search"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "",
+        "label": "Use Levenshtein distance-based algorithm instead of fuzzy"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "",
+        "label": "Show clipboard preview popups"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "",
+        "label": "Prefixes"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Prefixes",
+        "label": "Action"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Prefixes",
+        "label": "Clipboard"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Prefixes",
+        "label": "Emojis"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Prefixes",
+        "label": "Icons"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Prefixes",
+        "label": "Shell command"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Prefixes",
+        "label": "Web search"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Prefixes",
+        "label": "Apps"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Prefixes",
+        "label": "Keybinds"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "",
+        "label": "Web search"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Web search",
+        "label": "Base URL"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "",
+        "label": "Omni-search"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Omni-search",
+        "label": "File & folder search (/)"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Omni-search",
+        "label": "Browser & launcher history suggestions"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Omni-search",
+        "label": "Direct URL / domain launch"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Omni-search",
+        "label": "AI quick-launch shortcuts"
+      },
+      {
+        "kind": "option",
+        "section": "Search",
+        "subsection": "Omni-search",
+        "label": "Spotify play & queue shortcuts"
+      },
+      {
+        "kind": "section",
+        "section": "Webapps",
+        "subsection": "",
+        "label": "Webapps"
+      },
+      {
+        "kind": "option",
+        "section": "Webapps",
+        "subsection": "",
+        "label": "Website URL"
+      },
+      {
+        "kind": "option",
+        "section": "Webapps",
+        "subsection": "",
+        "label": "Your webapps"
+      },
+      {
+        "kind": "section",
+        "section": "System updates (Arch only)",
+        "subsection": "",
+        "label": "System updates (Arch only)"
+      },
+      {
+        "kind": "option",
+        "section": "System updates (Arch only)",
+        "subsection": "",
+        "label": "Enable update checks"
+      },
+      {
+        "kind": "option",
+        "section": "System updates (Arch only)",
+        "subsection": "",
+        "label": "Check interval (mins)"
+      },
+      {
+        "kind": "section",
+        "section": "Weather",
+        "subsection": "",
+        "label": "Weather"
+      },
+      {
+        "kind": "option",
+        "section": "Weather",
+        "subsection": "",
+        "label": "Enable GPS based location"
+      },
+      {
+        "kind": "option",
+        "section": "Weather",
+        "subsection": "",
+        "label": "Fahrenheit unit"
+      },
+      {
+        "kind": "option",
+        "section": "Weather",
+        "subsection": "",
+        "label": "Polling interval (m)"
+      },
+      {
+        "kind": "option",
+        "section": "Weather",
+        "subsection": "",
+        "label": "City name"
+      }
+    ]
+  }
+}

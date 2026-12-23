@@ -642,7 +642,7 @@ MouseArea {
                 root.forceFieldFocus();
             }
 
-            contentItem: StyledText {
+            contentItem: AnimatedStyledText {
                 id: layoutLabel
                 anchors.centerIn: parent
                 horizontalAlignment: Text.AlignHCenter
@@ -894,7 +894,7 @@ MouseArea {
                             else HyprlandXkb.switchNextLayout();
                             root.forceFieldFocus();
                         }
-                        contentItem: StyledText {
+                        contentItem: AnimatedStyledText {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             text: root.currentLayoutCode

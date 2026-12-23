@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Effects
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -76,13 +75,13 @@ DashboardCard {
                     x: root.checked ? track.width - width - 2 : 2
                     color: root.checked ? Appearance.colors.colOnPrimary : Appearance.colors.colPrimary
 
-                    layer.enabled: true
-                    layer.effect: MultiEffect {
-                        shadowEnabled: true
-                        shadowColor: Qt.rgba(0, 0, 0, 0.55)
-                        shadowVerticalOffset: 2
-                        shadowHorizontalOffset: 0
-                        shadowBlur: 0.4
+                    Rectangle {
+                        z: -1
+                        width: parent.width
+                        height: parent.height
+                        y: 1.5
+                        radius: parent.radius
+                        color: Qt.rgba(0, 0, 0, 0.28)
                     }
 
                     Behavior on x {

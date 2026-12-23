@@ -1929,9 +1929,20 @@
   "Good for static live wallpapers, improves battery life": "Хорош на статичных живых обоях, положительно влияет на автономность",
   "Cache blur and colors": "Кеширование блюра и цветов",
   "Significantly speeds up wallpaper loading, but uses local disk space": "Значительно ускоряет загрузку обоев, но требует место на локальном диске",
+  "Notify if wallpaper resolution is lower than the screen": "Уведомлять если разрешение обоев ниже чем экрана",
+  "Notify when wallpaper resolution is lower than the screen": "Уведомлять, если разрешение обоев ниже экрана",
   "Stop on lock screen": "Останавливать на экране блокировки",
   "Freezes and stops live wallpaper while locked, resuming from the exact frame": "Останавливает живые обои при блокировке и продолжает с того же кадра",
   "Transparent background": "Прозрачный фон",
   "Replaces solid color around the shape with a transparent background": "Заменяет сплошной цвет вокруг фигуры на прозрачный фон",
-  "Blur background when locked": "Размывать фон при блокировке"
+  "Blur background when locked": "Размывать фон при блокировке",
+  "Dial Style": "Стиль циферблата",
+  "Change accent color": "Изменить акцентный цвет",
+  "Copy file": "Копировать файл",
+  "Backup file copied": "Файл бэкапа скопирован",
+  "Left-click: copy ZIP file\nRight-click: copy restore command": "ЛКМ: скопировать ZIP-файл\nПКМ: скопировать команду восстановления",
+  "No images found in folder": "В папке нет изображений",
+  "Archives Hyprland, end4-pC, shell configs, themes, wallpapers, avatar, assets, and an auto-restore script into a single ZIP": "Архивирует Hyprland, end4-pC, конфиги, темы, обои, аватар, ассеты и скрипт автовосстановления в один ZIP",
+  "Generate\nTypically takes 2 minutes": "Сгенерировать\nОбычно занимает 2 минуты",
+  "Generating...\nDon't close this window!": "Генерация...\nНе закрывайте это окно!"
 }

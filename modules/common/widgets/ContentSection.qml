@@ -16,12 +16,120 @@ ColumnLayout {
     property string hintIcon: "info"
     default property alias data: sectionContent.data
 
+    // Opt-in viewport-driven lazy loading for heavy settings sections.
+    property Component contentComponent: null
+    property real estimatedHeight: 320
+    property Item contentPage: null
+
+    readonly property bool _useLazy: contentComponent !== null
+    property Item _resolvedPage: contentPage
+    property bool forceLoaded: false
+    property real _measuredHeight: -1
+    property bool _isMaterialized: false
+
     readonly property string sectionId: root.title
     readonly property bool collapsed: root.collapsible && Config.options.settings.collapsedSections.includes(root.sectionId)
 
     property real flashScan: 0
     property real flashPop: 0
     property real flashTint: 0
+
+    function _findContentPage() {
+        if (root.contentPage) return root.contentPage
+        let p = root.parent
+        while (p) {
+            if (p.flickableItem !== undefined && p.viewportTop !== undefined) return p
+            p = p.parent
+        }
+        return null
+    }
+
+    function ensureLoaded() {
+        if (!root._useLazy) return
+        root.forceLoaded = true
+        root._isMaterialized = true
+    }
+
+    function _updateMaterialized() {
+        if (!root._useLazy) return
+        if (root.collapsed) {
+            if (sectionLoader.item && sectionLoader.item.implicitHeight > 0) {
+                root._measuredHeight = sectionLoader.item.implicitHeight
+            }
+            root._isMaterialized = false
+            return
+        }
+        if (root.forceLoaded) {
+            root._isMaterialized = true
+            return
+        }
+        const page = root._resolvedPage
+        if (!page || !page.flickableItem) {
+            root._isMaterialized = true
+            return
+        }
+        const topY = root.mapToItem(page.flickableItem.contentItem, 0, 0).y
+        const h = sectionLoader.item
+            ? sectionLoader.item.implicitHeight
+            : (root._measuredHeight > 0 ? root._measuredHeight : root.estimatedHeight)
+        const botY = topY + h
+        const inLoadWindow = botY >= page.viewportTop && topY <= page.viewportBottom
+        if (inLoadWindow) {
+            root._isMaterialized = true
+        }
+        // Keep sections materialized once viewed while this page stays open (unloaded when
+        // collapsed, evicted by SettingsContent LRU, or on Settings idle unload). This avoids
+        // mid-scroll jumps and layout glitches.
+    }
+
+    onContentPageChanged: {
+        root._resolvedPage = root._findContentPage()
+        root._updateMaterialized()
+    }
+    property bool _initialized: false
+    property bool _collapseAnimating: false
+    Timer {
+        id: collapseAnimTimer
+        interval: 220
+        onTriggered: {
+            root._collapseAnimating = false
+            if (root.collapsed) root._updateMaterialized()
+        }
+    }
+
+    onCollapsedChanged: {
+        if (root._initialized) {
+            root._collapseAnimating = true
+            collapseAnimTimer.restart()
+            if (!root.collapsed) {
+                root._updateMaterialized()
+            }
+        } else {
+            root._collapseAnimating = false
+            root._updateMaterialized()
+        }
+    }
+    onYChanged: if (root._useLazy) root._updateMaterialized()
+    onForceLoadedChanged: if (root.forceLoaded) root._isMaterialized = true
+
+    Component.onCompleted: {
+        if (root._useLazy) {
+            root._resolvedPage = root._findContentPage()
+            root._updateMaterialized()
+            Qt.callLater(root._updateMaterialized)
+        }
+        Qt.callLater(() => { root._initialized = true })
+    }
+
+    Connections {
+        target: root._resolvedPage
+        enabled: root._useLazy && root._resolvedPage !== null && !root.collapsed
+        ignoreUnknownSignals: true
+        function onViewportTopChanged() { root._updateMaterialized() }
+        function onViewportBottomChanged() { root._updateMaterialized() }
+        function onEvictTopChanged() { root._updateMaterialized() }
+        function onEvictBottomChanged() { root._updateMaterialized() }
+    }
 
     function flashTitle() {
         titleFlash.restart()
@@ -80,7 +188,8 @@ ColumnLayout {
     }
 
     Layout.fillWidth: true
-    spacing: 6
+    Layout.fillHeight: false
+    spacing: 0
 
     Item {
         id: header
@@ -104,7 +213,9 @@ ColumnLayout {
                 text: root.title
                 font.pixelSize: Appearance.font.pixelSize.larger
                 font.weight: Font.Medium
-                color: Qt.tint(Appearance.colors.colOnSecondaryContainer, Qt.rgba(Appearance.colors.colPrimary.r, Appearance.colors.colPrimary.g, Appearance.colors.colPrimary.b, root.flashTint))
+                color: root.flashTint > 0
+                    ? Qt.tint(Appearance.colors.colOnSecondaryContainer, Qt.rgba(Appearance.colors.colPrimary.r, Appearance.colors.colPrimary.g, Appearance.colors.colPrimary.b, root.flashTint))
+                    : Appearance.colors.colOnSecondaryContainer
 
                 TitleScanLine {
                     anchors.left: parent.left
@@ -113,6 +224,7 @@ ColumnLayout {
                     width: parent.width
                     position: root.flashScan
                     opacity: root.flashTint
+                    visible: root.flashTint > 0
                 }
             }
 
@@ -133,12 +245,13 @@ ColumnLayout {
                     id: hintArea
                     anchors.fill: parent
                     anchors.margins: -4
-                    hoverEnabled: true
+                    enabled: root.hint.length > 0
+                    hoverEnabled: root.hint.length > 0
                     cursorShape: Qt.WhatsThisCursor
                 }
 
                 StyledToolTip {
-                    extraVisibleCondition: hintArea.containsMouse
+                    extraVisibleCondition: root.hint.length > 0 && hintArea.containsMouse
                     text: root.hint
                 }
             }
@@ -146,8 +259,8 @@ ColumnLayout {
             Item { Layout.fillWidth: true }
 
             MaterialSymbol {
-                visible: root.collapsible
-                text: root.collapsed ? "expand_more" : ""
+                visible: root.collapsible && root.collapsed
+                text: "expand_more"
                 iconSize: Appearance.font.pixelSize.larger
                 color: Appearance.colors.colOnSecondaryContainer
                 opacity: 0.7
@@ -173,19 +286,44 @@ ColumnLayout {
     }
 
     Item {
+        id: bodyWrapper
         Layout.fillWidth: true
-        clip: true
-        implicitHeight: root.collapsed ? 0 : sectionContent.implicitHeight
-        visible: implicitHeight > 0
+        clip: root.collapsed || root._collapseAnimating
+        readonly property real _rawContentHeight: root._useLazy
+            ? (sectionLoader.item
+                ? sectionLoader.item.implicitHeight
+                : (root._measuredHeight > 0 ? root._measuredHeight : root.estimatedHeight))
+            : sectionContent.implicitHeight
+        readonly property real _contentTargetHeight: _rawContentHeight > 0 ? _rawContentHeight + 6 : 0
+        implicitHeight: root.collapsed ? 0 : _contentTargetHeight
+        visible: !root.collapsed || root._collapseAnimating
 
         Behavior on implicitHeight {
+            enabled: root.collapsible && root._collapseAnimating
             NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
         }
 
         ColumnLayout {
             id: sectionContent
+            y: 6
             width: parent.width
             spacing: 4
+            visible: !root._useLazy
+        }
+
+        Loader {
+            id: sectionLoader
+            y: 6
+            width: parent.width
+            height: item ? item.implicitHeight : 0
+            active: root._useLazy && (!root.collapsed || root._collapseAnimating) && root._isMaterialized
+            asynchronous: false
+            sourceComponent: root.contentComponent
+            onLoaded: {
+                if (item && item.implicitHeight > 0) {
+                    root._measuredHeight = item.implicitHeight
+                }
+            }
         }
     }
 }

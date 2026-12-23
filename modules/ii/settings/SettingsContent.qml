@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
-import Qt5Compat.GraphicalEffects
 import qs
 import qs.services
 import qs.modules.common
@@ -17,8 +16,66 @@ Item {
     property real contentPadding: 8
     property int currentPage: viewState ? viewState.currentPage : 0
     property bool showingProfile: viewState ? viewState.showingProfile : false
+    property bool panelActive: true
     property bool isMinimal: Config.options.settings.style === "minimal"
     property bool _hasPendingTarget: GlobalStates.settingsTarget !== null
+    property bool _animationsReady: false
+
+    Timer {
+        id: animReadyTimer
+        interval: 250
+        running: root.panelActive && root.width > 0 && !root._animationsReady
+        onTriggered: root._animationsReady = true
+    }
+
+    // Bounded LRU cache: keep at most 2 pages materialized while active, 1 when hidden in warm standby.
+    readonly property int maxCachedPages: root.panelActive ? 2 : 1
+    property var lruPages: [currentPage]
+
+    // Built-in lightweight search state (zero idle overhead when inactive).
+    property bool searchOpen: false
+    property string searchQuery: ""
+    property var searchResults: root.searchQuery.trim().length > 0 ? SettingsSearchIndex.search(root.searchQuery, 12) : []
+
+    function touchLru(pageIdx) {
+        const next = [pageIdx];
+        for (let i = 0; i < root.lruPages.length && next.length < root.maxCachedPages; i++) {
+            if (root.lruPages[i] !== pageIdx) next.push(root.lruPages[i]);
+        }
+        root.lruPages = next;
+    }
+
+    function focusSearch() {
+        root.searchOpen = true;
+        Qt.callLater(() => searchField.forceActiveFocus());
+    }
+
+    function closeSearchIfOpen() {
+        if (!root.searchOpen && root.searchQuery.length === 0) return false;
+        root.searchQuery = "";
+        searchField.text = "";
+        root.searchOpen = false;
+        return true;
+    }
+
+    function activateSearchResult(entry) {
+        if (!entry) return;
+        root.closeSearchIfOpen();
+        if (entry.kind === "page") {
+            const idx = root.pages.findIndex(p => p.id === entry.pageId);
+            if (idx >= 0) {
+                root.currentPage = idx;
+                root.showingProfile = false;
+            }
+            return;
+        }
+        root.goToTarget({
+            page: entry.pageId,
+            label: entry.label ?? "",
+            section: entry.section ?? "",
+            subsection: entry.subsection ?? ""
+        });
+    }
 
     function getSavedScroll(key) {
         if (!root.viewState || root._hasPendingTarget) return 0;
@@ -42,13 +99,17 @@ Item {
 
         const loader = pagesRepeater.itemAt(idx);
         if (!loader) return;
-        const run = () => loader.item?.goTo(target.label, target.section, target.subsection);
+        const run = () => {
+            if (loader.item && typeof loader.item.goTo === "function") {
+                loader.item.goTo(target.label, target.section, target.subsection);
+            }
+        };
         if (loader.item) {
-            run();
+            Qt.callLater(run);
         } else {
             const onceLoaded = () => {
                 loader.loaded.disconnect(onceLoaded);
-                run();
+                Qt.callLater(run);
             };
             loader.loaded.connect(onceLoaded);
         }
@@ -66,19 +127,34 @@ Item {
 
     onCurrentPageChanged: {
         if (root.viewState) root.viewState.currentPage = currentPage;
+        root.touchLru(currentPage);
         if (root.pages[currentPage]?.id === "about") {
-            if (SystemInfo.cpu === "") SystemInfo.refresh()
-            Updates.refresh()
+            if (SystemInfo.cpu === "") SystemInfo.refresh();
+            Updates.refresh();
+        }
+    }
+
+    onPanelActiveChanged: {
+        if (!root.panelActive) {
+            root._animationsReady = false;
+            animReadyTimer.stop();
+            root.closeSearchIfOpen();
+            // Trim LRU cache to active page when hidden in warm standby.
+            root.lruPages = [root.currentPage];
+        } else {
+            root.touchLru(root.currentPage);
+            if (root.width > 0) animReadyTimer.restart();
         }
     }
 
     onShowingProfileChanged: {
         if (root.viewState) root.viewState.showingProfile = showingProfile;
     }
-    
+
     property var pages: SettingsPages.pages
 
     Component.onCompleted: {
+        root.touchLru(root.currentPage);
         if (GlobalStates.settingsTarget) {
             const target = GlobalStates.settingsTarget;
             GlobalStates.settingsTarget = null;
@@ -114,11 +190,13 @@ Item {
                 id: navRailWrapper
                 Layout.fillHeight: true
                 Layout.margins: 0
-                implicitWidth: navRail.expanded ? 195 : fab.baseSize
+                clip: true
+                implicitWidth: navRail.expanded ? 212 : (isMinimal ? fab.baseSize + 16 : 112)
                 color: isMinimal ? "transparent" : Appearance.colors.colLayer1
                 radius: Appearance.rounding.normal
 
                 Behavior on implicitWidth {
+                    enabled: root._animationsReady
                     NumberAnimation {
                         duration: Appearance.animation.elementMoveFast.duration
                         easing.type: Appearance.animation.elementMoveFast.type
@@ -128,71 +206,112 @@ Item {
 
                 NavigationRail {
                     id: navRail
-                    anchors { left: parent.left; top: parent.top; bottom: parent.bottom; leftMargin: 20 }
-                    spacing: 10
-                    expanded: root.width > 900
+                    anchors {
+                        left: parent.left
+                        right: parent.right
+                        top: parent.top
+                        bottom: parent.bottom
+                        leftMargin: navRail.expanded ? 12 : (isMinimal ? 4 : 6)
+                        rightMargin: navRail.expanded ? 12 : (isMinimal ? 4 : 6)
+                    }
+                    spacing: isMinimal ? 4 : 8
+                    expanded: !root.isMinimal && (root.width > 0 ? root.width > 900 : true)
 
-                    Item {
-                        id: profileRowContainer
-                        visible: true
-                        Layout.fillWidth: false
-                        Layout.margins: isMinimal ? 0 : 5
-                        Layout.topMargin: 15
-                        Layout.bottomMargin: isMinimal ? -30 : 0
-                        implicitHeight: profileRow.implicitHeight
-                        implicitWidth: profileRow.implicitWidth
+                    RowLayout {
+                        Layout.fillWidth: navRail.expanded
+                        Layout.alignment: navRail.expanded ? Qt.AlignLeft : Qt.AlignHCenter
+                        Layout.topMargin: isMinimal ? 6 : 12
+                        Layout.leftMargin: isMinimal ? 0 : (navRail.expanded ? 4 : 0)
+                        Layout.rightMargin: isMinimal ? 0 : (navRail.expanded ? 2 : 0)
+                        spacing: 6
 
-                        RowLayout {
-                            id: profileRow
-                            anchors.fill: parent
-                            spacing: 10
+                        Item {
+                            id: profileRowContainer
+                            visible: true
+                            Layout.fillWidth: navRail.expanded
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitHeight: 48
+                            implicitWidth: (!isMinimal && navRail.expanded) ? profileRow.implicitWidth : 48
 
-                            UserAvatar {
-                                width: 48
-                                height: 48
-                            }
+                            RowLayout {
+                                id: profileRow
+                                anchors.fill: parent
+                                spacing: 10
 
-                            ColumnLayout {
-                                spacing: 2
-                                Layout.fillWidth: true
-                                visible: !isMinimal
-
-                                StyledText {
-                                    text: Config.options.profile.displayName === "" ? SystemInfo.username : Config.options.profile.displayName
-                                    font.pixelSize: Appearance.font.pixelSize.normal
-                                    color: Appearance.colors.colOnLayer1
-                                    font.weight: Font.Medium
-                                    elide: Text.ElideRight
-                                    Layout.maximumWidth: 100
+                                UserAvatar {
+                                    Layout.preferredWidth: 48
+                                    Layout.preferredHeight: 48
                                 }
 
-                                StyledText {
-                                    id: distroText
-                                    font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: Appearance.colors.colSubtext
-                                    elide: Text.ElideRight
-                                    Layout.maximumWidth: 100
+                                ColumnLayout {
+                                    spacing: 2
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    visible: !isMinimal && navRail.expanded
 
-                                    text: {
-                                        const d = Config.options.profile.descriptionText
-                                        if (d === "::uptime::") return Translation.tr("Up • %1").arg(DateTime.uptime)
-                                        return SystemInfo.distroName
+                                    StyledText {
+                                        text: Config.options.profile.displayName === "" ? SystemInfo.username : Config.options.profile.displayName
+                                        font.pixelSize: Appearance.font.pixelSize.normal
+                                        color: Appearance.colors.colOnLayer1
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: 92
+                                    }
+
+                                    StyledText {
+                                        id: distroText
+                                        font.pixelSize: Appearance.font.pixelSize.smaller
+                                        color: Appearance.colors.colSubtext
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: 92
+
+                                        text: {
+                                            const d = Config.options.profile.descriptionText;
+                                            if (d === "::uptime::") return Translation.tr("Up • %1").arg(DateTime.uptime);
+                                            return SystemInfo.distroName;
+                                        }
                                     }
                                 }
                             }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.showingProfile = !root.showingProfile
+                            }
                         }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.showingProfile = !root.showingProfile
+                        RippleButton {
+                            id: searchTriggerBtnExpanded
+                            visible: navRail.expanded
+                            opacity: root.searchOpen ? 0.55 : 1
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 34
+                            Layout.alignment: Qt.AlignVCenter
+                            buttonRadius: 17
+                            colBackground: Appearance.colors.colLayer2
+                            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                            onClicked: root.searchOpen ? root.closeSearchIfOpen() : root.focusSearch()
+                            contentItem: MaterialSymbol {
+                                anchors.centerIn: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                text: root.searchOpen ? "close" : "search"
+                                iconSize: Appearance.font.pixelSize.larger
+                                color: Appearance.colors.colOnLayer1
+                            }
+                            StyledToolTip {
+                                text: Translation.tr("Search settings") + " (Ctrl+F)"
+                            }
                         }
                     }
 
                     Rectangle {
-                        Layout.preferredWidth: isMinimal ? 50 : 160
-                        Layout.topMargin: isMinimal ? 30 : -5
-                        Layout.bottomMargin: isMinimal ? -30 : 0
+                        Layout.preferredWidth: navRail.expanded ? 180 : (isMinimal ? 44 : 72)
+                        Layout.alignment: navRail.expanded ? Qt.AlignHCenter : Qt.AlignHCenter
+                        Layout.topMargin: 0
+                        Layout.bottomMargin: 0
                         height: 2
                         gradient: Gradient {
                             orientation: Gradient.Horizontal
@@ -204,21 +323,46 @@ Item {
                         opacity: 0.15
                     }
 
+                    RippleButton {
+                        id: searchTriggerBtnCompact
+                        visible: !navRail.expanded
+                        opacity: root.searchOpen ? 0.55 : 1
+                        Layout.preferredWidth: isMinimal ? 32 : 34
+                        Layout.preferredHeight: isMinimal ? 32 : 34
+                        Layout.alignment: Qt.AlignHCenter
+                        buttonRadius: 17
+                        colBackground: isMinimal ? CF.ColorUtils.transparentize(Appearance.colors.colLayer1, 0.2) : Appearance.colors.colLayer2
+                        colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                        onClicked: root.searchOpen ? root.closeSearchIfOpen() : root.focusSearch()
+                        contentItem: MaterialSymbol {
+                            anchors.centerIn: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            text: root.searchOpen ? "close" : "search"
+                            iconSize: Appearance.font.pixelSize.larger
+                            color: Appearance.colors.colOnLayer1
+                        }
+                        StyledToolTip {
+                            text: Translation.tr("Search settings") + " (Ctrl+F)"
+                        }
+                    }
+
                     FloatingActionButton {
                         id: fab
                         visible: !isMinimal
-                        Layout.bottomMargin: -25
+                        Layout.alignment: navRail.expanded ? Qt.AlignLeft : Qt.AlignHCenter
+                        Layout.bottomMargin: 0
                         property bool justCopied: false
                         iconText: justCopied ? "check" : "edit"
                         buttonText: justCopied ? Translation.tr("Path copied") : Translation.tr("Config file")
                         expanded: navRail.expanded
+                        animateChanges: root._animationsReady
                         downAction: () => {
                             Qt.openUrlExternally(`${Directories.config}/illogical-impulse/config.json`);
                         }
                         altAction: () => {
                             Quickshell.clipboardText = CF.FileUtils.trimFileProtocol(`${Directories.config}/illogical-impulse/config.json`);
                             fab.justCopied = true;
-                            revertTextTimer.restart()
+                            revertTextTimer.restart();
                         }
                         Timer {
                             id: revertTextTimer
@@ -231,8 +375,10 @@ Item {
                     }
 
                     NavigationRailTabArray {
+                        Layout.topMargin: isMinimal ? 2 : (navRail.expanded ? 8 : 4)
                         currentIndex: root.currentPage
                         expanded: navRail.expanded
+                        animateChanges: root._animationsReady
                         colToggled: root.showingProfile ? "transparent" : Appearance.colors.colSecondaryContainer
                         Repeater {
                             model: root.pages
@@ -241,10 +387,11 @@ Item {
                                 required property var modelData
                                 toggled: root.currentPage === index && !root.showingProfile
                                 onPressed: {
-                                    root.currentPage = index
-                                    root.showingProfile = false
+                                    root.currentPage = index;
+                                    root.showingProfile = false;
                                 }
                                 expanded: navRail.expanded
+                                animateChanges: root._animationsReady
                                 buttonIcon: modelData.icon
                                 buttonIconRotation: modelData.iconRotation || 0
                                 buttonText: modelData.name
@@ -252,6 +399,8 @@ Item {
                             }
                         }
                     }
+
+                    Item { Layout.fillHeight: true }
                 }
             }
 
@@ -264,6 +413,141 @@ Item {
                 Item {
                     anchors.fill: parent
 
+                    // Expandable Quick Search bar & lazy results dropdown
+                    Rectangle {
+                        id: searchBar
+                        z: 25
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 8
+                        anchors.rightMargin: 12
+                        width: root.searchOpen ? Math.min(340, parent.width - 24) : 0
+                        height: 36
+                        radius: 18
+                        visible: root.searchOpen
+                        color: Appearance.colors.colLayer2
+                        border.width: 1
+                        border.color: searchField.activeFocus ? Appearance.colors.colPrimary : Appearance.colors.colOutlineVariant
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 6
+                            spacing: 6
+
+                            MaterialSymbol {
+                                text: "search"
+                                iconSize: Appearance.font.pixelSize.larger
+                                color: Appearance.colors.colSubtext
+                            }
+
+                            TextField {
+                                id: searchField
+                                Layout.fillWidth: true
+                                placeholderText: Translation.tr("Search settings") + "..."
+                                placeholderTextColor: Appearance.colors.colSubtext
+                                color: Appearance.colors.colOnLayer1
+                                background: null
+                                font.family: Appearance.font.family.main
+                                font.pixelSize: Appearance.font.pixelSize.small
+                                padding: 0
+                                onTextChanged: root.searchQuery = text
+                                Keys.onEscapePressed: event => {
+                                    root.closeSearchIfOpen();
+                                    event.accepted = true;
+                                }
+                                Keys.onReturnPressed: event => {
+                                    if (root.searchResults.length > 0) {
+                                        root.activateSearchResult(root.searchResults[0]);
+                                    }
+                                    event.accepted = true;
+                                }
+                            }
+
+                            RippleButton {
+                                implicitWidth: 26
+                                implicitHeight: 26
+                                buttonRadius: 13
+                                colBackground: "transparent"
+                                onClicked: root.closeSearchIfOpen()
+                                contentItem: MaterialSymbol {
+                                    anchors.centerIn: parent
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: "close"
+                                    iconSize: Appearance.font.pixelSize.normal
+                                    color: Appearance.colors.colSubtext
+                                }
+                            }
+                        }
+                    }
+
+                    Loader {
+                        id: searchResultsLoader
+                        z: 24
+                        active: root.searchOpen && root.searchResults.length > 0
+                        anchors.top: searchBar.bottom
+                        anchors.right: searchBar.right
+                        anchors.topMargin: 6
+                        width: searchBar.width
+                        sourceComponent: Rectangle {
+                            height: Math.min(340, resultsList.contentHeight + 12)
+                            radius: Appearance.rounding.normal
+                            color: Appearance.m3colors.m3surfaceContainerHigh
+                            border.width: 1
+                            border.color: Appearance.colors.colOutlineVariant
+                            clip: true
+
+                            ListView {
+                                id: resultsList
+                                anchors.fill: parent
+                                anchors.margins: 6
+                                clip: true
+                                spacing: 2
+                                model: root.searchResults
+                                delegate: RippleButton {
+                                    required property var modelData
+                                    width: resultsList.width
+                                    implicitHeight: 42
+                                    buttonRadius: Appearance.rounding.small
+                                    colBackground: "transparent"
+                                    colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                                    onClicked: root.activateSearchResult(modelData)
+                                    contentItem: RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        spacing: 8
+
+                                        MaterialSymbol {
+                                            text: modelData.icon ?? "tune"
+                                            iconSize: Appearance.font.pixelSize.larger
+                                            color: Appearance.colors.colPrimary
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 0
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: modelData.label ?? ""
+                                                font.pixelSize: Appearance.font.pixelSize.small
+                                                color: Appearance.colors.colOnLayer1
+                                                elide: Text.ElideRight
+                                            }
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                visible: (modelData.section ?? "").length > 0
+                                                text: modelData.pageName + " • " + modelData.section
+                                                font.pixelSize: Appearance.font.pixelSize.smaller
+                                                color: Appearance.colors.colSubtext
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Repeater {
                         id: pagesRepeater
                         model: root.pages
@@ -272,9 +556,9 @@ Item {
                             required property var modelData
                             required property var index
                             source: modelData.component
-                            asynchronous: true
+                            asynchronous: false
 
-                            active: Config.ready && ((!root.showingProfile && root.currentPage === index) || item !== null)
+                            active: Config.ready && !root.showingProfile && root.lruPages.includes(index)
 
                             anchors.fill: parent
 
@@ -284,6 +568,12 @@ Item {
                             enabled: isActive
                             visible: isActive
                             anchors.topMargin: (isActive && scrollReady) ? 0 : 12
+
+                            function syncPageVisible() {
+                                if (item && item.pageVisible !== undefined) {
+                                    item.pageVisible = isActive && root.panelActive;
+                                }
+                            }
 
                             function tryRestoreScroll(force) {
                                 if (scrollReady) return;
@@ -318,6 +608,7 @@ Item {
                             }
 
                             onLoaded: {
+                                syncPageVisible();
                                 if (!scrollReady) {
                                     tryRestoreScroll(false);
                                     if (!scrollReady) scrollFallbackTimer.restart();
@@ -328,6 +619,7 @@ Item {
                             }
 
                             onIsActiveChanged: {
+                                syncPageVisible();
                                 if (!isActive && item) {
                                     root.savePageScroll(String(index), item, scrollReady);
                                 }
@@ -338,21 +630,26 @@ Item {
                                 }
                             }
 
+                            Connections {
+                                target: root
+                                function onPanelActiveChanged() { pageLoader.syncPageVisible(); }
+                            }
+
                             Component.onDestruction: root.savePageScroll(String(index), item, scrollReady)
 
                             Behavior on opacity {
-                                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                             }
                             Behavior on anchors.topMargin {
-                                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                             }
                         }
                     }
 
                     Loader {
                         id: profileLoader
-                        asynchronous: true
-                        active: Config.ready && (root.showingProfile || item !== null)
+                        asynchronous: false
+                        active: Config.ready && root.showingProfile
                         anchors.fill: parent
                         source: Qt.resolvedUrl("pages/Profile.qml")
 
@@ -419,10 +716,10 @@ Item {
                         Component.onDestruction: root.savePageScroll("profile", item, scrollReady)
 
                         Behavior on opacity {
-                            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                         }
                         Behavior on anchors.topMargin {
-                            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                         }
                     }
                 }

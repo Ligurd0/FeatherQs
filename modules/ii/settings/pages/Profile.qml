@@ -13,6 +13,7 @@ import qs.modules.common.models
 
 ContentPage {
     id: page
+    forceWidth: true
     property string descriptionMode: {
         if (Config.options.profile.descriptionText === "::uptime::") return "uptime"
         return "distro"
@@ -90,6 +91,7 @@ ContentPage {
     }
 
     Component.onCompleted: {
+        Backup.refreshLatestBackup()
         if (Config.options.profile.onlinePresets) page.refreshOnlinePresets()
     }
 
@@ -324,10 +326,12 @@ ContentPage {
 
                 Item {
                     Layout.fillWidth: true
-                    implicitHeight: Config.options.profile.avatarPath === "" ? placeholderCol.implicitHeight : avatarFlow.implicitHeight
+                    readonly property bool showEmptyState: Config.options.profile.avatarPath === "" || avatarFolderModel.count === 0
+                    implicitHeight: showEmptyState ? placeholderCol.implicitHeight : avatarFlow.implicitHeight
 
                     Flow {
                         id: avatarFlow
+                        visible: !parent.showEmptyState
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.leftMargin: 8
@@ -351,8 +355,9 @@ ContentPage {
                                     anchors.fill: parent
                                     source: filePath
                                     fillMode: Image.PreserveAspectCrop
-                                    sourceSize.width: avatarImage.width * 2
-                                    sourceSize.height: avatarImage.height * 2
+                                    asynchronous: true
+                                    sourceSize.width: 128
+                                    sourceSize.height: 128
                                     layer.enabled: true
                                     layer.effect: OpacityMask {
                                         maskSource: Rectangle {
@@ -391,7 +396,7 @@ ContentPage {
 
                     ColumnLayout {
                         id: placeholderCol
-                        visible: Config.options.profile.avatarPath === ""
+                        visible: parent.showEmptyState
                         anchors.centerIn: parent
                         z: 1
                         spacing: 4
@@ -404,7 +409,9 @@ ContentPage {
                         }
                         StyledText {
                             Layout.alignment: Qt.AlignHCenter
-                            text: Translation.tr("Pick a folder above to see avatars here")
+                            text: Config.options.profile.avatarPath === ""
+                                ? Translation.tr("Pick a folder above to see avatars here")
+                                : Translation.tr("No images found in folder")
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: Appearance.colors.colSubtext
                         }
@@ -508,7 +515,7 @@ ContentPage {
                             StyledText {
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
-                                text: Translation.tr("Archives Hyprland, end4-pC, shell configs, themes, and an auto-restore script into a dated ZIP")
+                                text: Translation.tr("Archives Hyprland, end4-pC, shell configs, themes, wallpapers, avatar, assets, and an auto-restore script into a single ZIP")
                                 color: Appearance.colors.colSubtext
                                 font.pixelSize: Appearance.font.pixelSize.smaller
                             }
@@ -617,16 +624,21 @@ ContentPage {
 
                         RippleButton {
                             visible: Backup.lastError === "" && Backup.lastZipPath !== ""
-                            implicitWidth: copyCmdRow.implicitWidth + 20
+                            implicitWidth: copyFileRow.implicitWidth + 20
                             implicitHeight: 32
                             buttonRadius: Appearance.rounding.full
                             colBackground: Appearance.colors.colSecondaryContainer
                             colBackgroundHover: Appearance.colors.colSecondaryContainerHover
                             colRipple: Appearance.colors.colSecondaryContainerActive
-                            onClicked: Backup.copyRestoreCommand()
+                            onClicked: Backup.copyBackupFile()
+                            altAction: () => Backup.copyRestoreCommand()
+
+                            StyledToolTip {
+                                text: Translation.tr("Left-click: copy ZIP file\nRight-click: copy restore command")
+                            }
 
                             contentItem: RowLayout {
-                                id: copyCmdRow
+                                id: copyFileRow
                                 spacing: 6
 
                                 MaterialSymbol {
@@ -636,7 +648,7 @@ ContentPage {
                                 }
 
                                 StyledText {
-                                    text: Translation.tr("Copy restore command")
+                                    text: Translation.tr("Copy file")
                                     font.pixelSize: Appearance.font.pixelSize.smaller
                                     color: Appearance.colors.colOnSecondaryContainer
                                 }

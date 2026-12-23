@@ -57,7 +57,7 @@ Singleton {
         interval: root.readWriteDelay
         repeat: false
         onTriggered: {
-            configFileView.writeAdapter()
+            if (!root.blockWrites) configFileView.writeAdapter()
         }
     }
 
@@ -514,6 +514,7 @@ Singleton {
                 property string wallpaperAnimation: "magic"
                 property bool enableWallpaperPreview: false
                 property bool cacheBlurAndColors: true
+                property bool promptUpscale: true
                 property string thumbnailPath: ""
                 property bool hideWhenFullscreen: true
                 property JsonObject parallax: JsonObject {

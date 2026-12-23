@@ -45,13 +45,25 @@ RadioButton {
                 opacity: checked ? 1 : 0
 
                 Behavior on opacity {
-                    animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance?.animation.elementMoveFast.duration ?? 200
+                        easing.type: Appearance?.animation.elementMoveFast.type ?? Easing.BezierSpline
+                        easing.bezierCurve: Appearance?.animation.elementMoveFast.bezierCurve ?? [0.34, 0.80, 0.34, 1.00, 1, 1]
+                    }
                 }
                 Behavior on width {
-                    animation: Appearance?.animation.elementMove.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance?.animation.elementMove.duration ?? 400
+                        easing.type: Appearance?.animation.elementMove.type ?? Easing.BezierSpline
+                        easing.bezierCurve: Appearance?.animation.elementMove.bezierCurve ?? [0.38, 1.21, 0.22, 1.00, 1, 1]
+                    }
                 }
                 Behavior on height {
-                    animation: Appearance?.animation.elementMove.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance?.animation.elementMove.duration ?? 400
+                        easing.type: Appearance?.animation.elementMove.type ?? Easing.BezierSpline
+                        easing.bezierCurve: Appearance?.animation.elementMove.bezierCurve ?? [0.38, 1.21, 0.22, 1.00, 1, 1]
+                    }
                 }
 
             }
@@ -66,13 +78,25 @@ RadioButton {
                 opacity: root.hovered ? 0.1 : 0
 
                 Behavior on opacity {
-                    animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance?.animation.elementMoveFast.duration ?? 200
+                        easing.type: Appearance?.animation.elementMoveFast.type ?? Easing.BezierSpline
+                        easing.bezierCurve: Appearance?.animation.elementMoveFast.bezierCurve ?? [0.34, 0.80, 0.34, 1.00, 1, 1]
+                    }
                 }
                 Behavior on width {
-                    animation: Appearance?.animation.elementMove.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance?.animation.elementMove.duration ?? 400
+                        easing.type: Appearance?.animation.elementMove.type ?? Easing.BezierSpline
+                        easing.bezierCurve: Appearance?.animation.elementMove.bezierCurve ?? [0.38, 1.21, 0.22, 1.00, 1, 1]
+                    }
                 }
                 Behavior on height {
-                    animation: Appearance?.animation.elementMove.numberAnimation.createObject(this)
+                    NumberAnimation {
+                        duration: Appearance?.animation.elementMove.duration ?? 400
+                        easing.type: Appearance?.animation.elementMove.type ?? Easing.BezierSpline
+                        easing.bezierCurve: Appearance?.animation.elementMove.bezierCurve ?? [0.38, 1.21, 0.22, 1.00, 1, 1]
+                    }
                 }
             }
         }

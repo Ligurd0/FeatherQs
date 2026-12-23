@@ -54,11 +54,22 @@ Item {
         return set;
     }
 
+    readonly property var groupCounts: {
+        const counts = {};
+        for (let i = 0; i < allEntries.length; i++) {
+            const e = allEntries[i];
+            if (e.kind === "card" && isVisibleEntry(e)) {
+                counts[e.group] = (counts[e.group] ?? 0) + 1;
+            }
+        }
+        return counts;
+    }
+
     readonly property var railGroups: [Object.assign({ id: "", count: 0 }, {
         name: Translation.tr("All"), icon: "apps",
         container: Appearance.m3colors.m3surfaceContainerHighest, onContainer: Appearance.m3colors.m3onSurface,
         accent: Appearance.m3colors.m3onSurface, onAccent: Appearance.m3colors.m3surface
-    })].concat(groupDefs.map(g => Object.assign({ id: g.name, count: allEntries.filter(e => e.kind === "card" && e.group === g.name && isVisibleEntry(e)).length }, g)))
+    })].concat(groupDefs.map(g => Object.assign({ id: g.name, count: groupCounts[g.name] ?? 0 }, g)))
 
     readonly property var railDimmed: {
         const dim = {};
@@ -257,6 +268,15 @@ Item {
         return placed;
     }
 
+    readonly property var entriesById: {
+        const dict = {};
+        for (let i = 0; i < allEntries.length; i++) {
+            const e = allEntries[i];
+            dict[e.id] = e;
+        }
+        return dict;
+    }
+
     function computeLayout(tokens) {
         const items = [];
         if (tokens.length > 0) {
@@ -271,7 +291,7 @@ Item {
                 groups[groupId].push(e);
             });
             order.forEach(groupId => {
-                const header = allEntries.find(e => e.id === groupId);
+                const header = entriesById[groupId];
                 if (header) items.push({ entry: header, w: 4, h: 1, header: true });
                 packRows(groups[groupId], 4).forEach(p => items.push(p));
             });
@@ -393,7 +413,8 @@ Item {
             p.y = rowY[p.row];
             p.height = height;
         });
-        return { map: map, total: Math.max(0, y - gap), count: items.filter(i => !i.header).length };
+        const placedList = items.map(it => it.entry);
+        return { map: map, placedList: placedList, total: Math.max(0, y - gap), count: items.filter(i => !i.header).length };
     }
 
     readonly property var tokens: normalized(query).split(/\s+/).filter(t => t.length > 0)
@@ -573,7 +594,7 @@ Item {
                 readonly property real viewBottom: Math.ceil((flick.contentY + flick.height) / 120) * 120 + 300
 
                 Repeater {
-                    model: root.allEntries
+                    model: root.layoutResult.placedList
 
                     delegate: Loader {
                         id: slot

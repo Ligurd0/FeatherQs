@@ -125,14 +125,6 @@ Rectangle {
                 sourceSize.width: 480
                 sourceSize.height: 260
                 visible: root.imageSource !== ""
-                layer.enabled: true
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle {
-                        width: imageRect.width
-                        height: imageRect.height
-                        radius: imageRect.radius
-                    }
-                }
             }
 
             MaterialSymbol {

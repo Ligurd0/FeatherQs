@@ -10,6 +10,7 @@ import qs.services
 Singleton {
     id: root
     signal reloaded()
+    property bool initialSyncDone: false
 
     readonly property string configuratorScriptPath: Quickshell.shellPath("scripts/hyprland/hyprconfigurator.py")
     readonly property string shellOverridesPath: FileUtils.trimFileProtocol(`${Directories.config}/hypr/hyprland/shellOverrides/main.lua`)

@@ -29,42 +29,26 @@ GroupButton {
     colBackgroundActive: Appearance.colors.colSecondaryContainerActive
 
     contentItem: RowLayout {
-        spacing: 4 * (root.buttonText?.length > 0)
+        spacing: (root.buttonIcon?.length > 0 && root.buttonText?.length > 0) ? 4 : 0
 
-        Loader {
+        MaterialSymbol {
             Layout.alignment: Qt.AlignVCenter
-            active: root.buttonIcon && root.buttonIcon.length > 0
-            visible: active
-            sourceComponent: Item {
-                implicitWidth: materialSymbol.implicitWidth
-                MaterialSymbol {
-                    id: materialSymbol
-                    anchors.centerIn: parent
-                    text: root.buttonIcon
-                    iconSize: Appearance.font.pixelSize.larger
-                    color: root.colText
+            visible: !!root.buttonIcon && root.buttonIcon.length > 0
+            text: root.buttonIcon
+            iconSize: Appearance.font.pixelSize.larger
+            color: root.colText
 
-                    Behavior on color { ColorAnimation { duration: 180 } }
-                }
-            }
+            Behavior on color { ColorAnimation { duration: 180 } }
         }
 
-        Item {
-            implicitWidth: root.buttonText?.length > 0 ? textItem.implicitWidth : 0
-            implicitHeight: textMetrics.height
-            TextMetrics {
-                id: textMetrics
-                font.family: Appearance.font.family.main
-                text: "Abc"
-            }
-            StyledText {
-                id: textItem
-                anchors.centerIn: parent
-                color: root.colText
-                text: root.buttonText
+        StyledText {
+            id: textItem
+            Layout.alignment: Qt.AlignVCenter
+            visible: !!root.buttonText && root.buttonText.length > 0
+            color: root.colText
+            text: root.buttonText
 
-                Behavior on color { ColorAnimation { duration: 180 } }
-            }
+            Behavior on color { ColorAnimation { duration: 180 } }
         }
     }
 }

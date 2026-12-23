@@ -1,7 +1,6 @@
 import qs.modules.common
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 
 Switch {
     id: root
@@ -50,13 +49,13 @@ Switch {
 
         color: Appearance.colors.colPrimary
 
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowColor: Qt.rgba(0, 0, 0, 0.55)
-            shadowVerticalOffset: 2
-            shadowHorizontalOffset: 0
-            shadowBlur: 0.4
+        Rectangle {
+            z: -1
+            width: parent.width
+            height: parent.height
+            y: 1.5
+            radius: parent.radius
+            color: Qt.rgba(0, 0, 0, 0.28)
         }
 
         anchors.verticalCenter: parent.verticalCenter

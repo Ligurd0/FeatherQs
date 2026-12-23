@@ -75,7 +75,7 @@ ComboBox {
             anchors.fill: parent
             spacing: 8
             anchors.leftMargin: 16
-            anchors.rightMargin: 16
+            anchors.rightMargin: 40
 
             Loader {
                 Layout.alignment: Qt.AlignVCenter

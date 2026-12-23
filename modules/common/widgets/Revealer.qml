@@ -8,6 +8,7 @@ Item {
     id: root
     property bool reveal
     property bool vertical: false
+    property bool animateChanges: true
     clip: true
 
     readonly property Item child: children.length > 0 ? children[0] : null
@@ -20,11 +21,19 @@ Item {
     visible: reveal || (implicitWidth > 0 && !vertical) || (implicitHeight > 0 && vertical)
 
     Behavior on implicitWidth {
-        enabled: !vertical
-        animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
+        enabled: !vertical && root.animateChanges
+        NumberAnimation {
+            duration: Appearance.animation.elementMoveEnter.duration
+            easing.type: Appearance.animation.elementMoveEnter.type
+            easing.bezierCurve: Appearance.animation.elementMoveEnter.bezierCurve
+        }
     }
     Behavior on implicitHeight {
-        enabled: vertical
-        animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
+        enabled: vertical && root.animateChanges
+        NumberAnimation {
+            duration: Appearance.animation.elementMoveEnter.duration
+            easing.type: Appearance.animation.elementMoveEnter.type
+            easing.bezierCurve: Appearance.animation.elementMoveEnter.bezierCurve
+        }
     }
 }

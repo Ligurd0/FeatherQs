@@ -5,7 +5,8 @@ import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
 
-RowLayout {
+// Plain Item root (no GridLayout / ColumnLayout) to avoid recursive rearrange and polish loops.
+Item {
     id: root
     property string text: ""
     property string icon: ""
@@ -23,78 +24,147 @@ RowLayout {
     ]
     property var currentValue: null
     property bool textOnlyWhenActive: false
+    property bool shouldStack: false
+    property real naturalButtonsWidth: 0
+    property bool _alive: true
 
     signal selected(var newValue)
 
-    spacing: 10
+    Layout.fillWidth: true
     Layout.leftMargin: 8
     Layout.rightMargin: 8
 
-    RowLayout {
-        spacing: 10
+    readonly property real naturalLabelWidth: root.text !== ""
+        ? ((iconSymbol.visible ? iconSymbol.implicitWidth + 10 : 0) + labelWidget.implicitWidth)
+        : 0
+
+    implicitHeight: root.text === ""
+        ? buttonsFlow.implicitHeight
+        : (root.shouldStack
+            ? (labelRow.implicitHeight + 8 + buttonsFlow.implicitHeight)
+            : Math.max(labelRow.implicitHeight, buttonsFlow.implicitHeight))
+
+    function _measureNaturalButtonsWidth() {
+        let total = 0;
+        let count = 0;
+        for (let i = 0; i < optionsRepeater.count; i++) {
+            const c = optionsRepeater.itemAt(i);
+            if (!c) continue;
+            total += (c.baseWidth ?? c.implicitWidth ?? 0);
+            count++;
+        }
+        return total + Math.max(0, count - 1) * buttonsFlow.spacing;
+    }
+
+    function _updateStackMode() {
+        if (!root._alive) return;
+        const natButtons = root._measureNaturalButtonsWidth();
+        root.naturalButtonsWidth = natButtons;
+        if (root.text === "" || root.width <= 0) {
+            root.shouldStack = false;
+            return;
+        }
+        root.shouldStack = (root.naturalLabelWidth + 16 + natButtons) > root.width;
+    }
+
+    function _updateLineCorners() {
+        if (!root._alive) return;
+        const count = optionsRepeater.count;
+        if (count === 0) return;
+        for (let i = 0; i < count; i++) {
+            const cur = optionsRepeater.itemAt(i);
+            if (!cur) continue;
+            cur.leftmost = (i === 0);
+            cur.rightmost = (i === count - 1);
+        }
+        for (let i = 1; i < count; i++) {
+            const prev = optionsRepeater.itemAt(i - 1);
+            const cur = optionsRepeater.itemAt(i);
+            if (!prev || !cur) continue;
+            if (Math.abs(cur.y - prev.y) > 2) {
+                cur.leftmost = true;
+                prev.rightmost = true;
+            }
+        }
+    }
+
+    function _safeUpdateStack() {
+        if (root && root._alive && typeof root._updateStackMode === "function") root._updateStackMode();
+    }
+
+    function _safeUpdateCorners() {
+        if (root && root._alive && typeof root._updateLineCorners === "function") root._updateLineCorners();
+    }
+
+    Component.onDestruction: root._alive = false
+    onWidthChanged: {
+        _updateStackMode();
+        Qt.callLater(root._safeUpdateCorners);
+    }
+    onTextChanged: _updateStackMode()
+    onOptionsChanged: {
+        Qt.callLater(root._safeUpdateStack);
+        Qt.callLater(root._safeUpdateCorners);
+    }
+    Component.onCompleted: {
+        _updateStackMode();
+        Qt.callLater(root._safeUpdateStack);
+        Qt.callLater(root._safeUpdateCorners);
+    }
+
+    Row {
+        id: labelRow
         visible: root.text !== ""
+        x: 0
+        y: root.shouldStack ? 0 : Math.max(0, (root.height - height) / 2)
+        width: root.shouldStack ? root.width : Math.max(0, root.width - buttonsFlow.width - 12)
+        spacing: 10
+
         OptionalMaterialSymbol {
+            id: iconSymbol
             icon: root.icon
             opacity: root.enabled ? 1 : 0.4
+            anchors.verticalCenter: parent.verticalCenter
         }
         StyledText {
             id: labelWidget
-            Layout.fillWidth: true
+            width: Math.max(0, labelRow.width - (iconSymbol.visible ? iconSymbol.implicitWidth + labelRow.spacing : 0))
+            wrapMode: Text.Wrap
             text: root.text
             color: Appearance.colors.colOnSecondaryContainer
             opacity: root.enabled ? 1 : 0.4
+            anchors.verticalCenter: parent.verticalCenter
+            onImplicitWidthChanged: root._safeUpdateStack()
         }
     }
 
     Flow {
         id: buttonsFlow
-        Layout.fillWidth: !root.text
-        Layout.alignment: Qt.AlignRight
+        x: (root.shouldStack || root.text === "") ? 0 : Math.max(0, root.width - width)
+        y: (root.shouldStack && root.text !== "") ? (labelRow.implicitHeight + 8) : Math.max(0, (root.height - height) / 2)
+        width: (root.shouldStack || root.text === "")
+            ? root.width
+            : Math.min(root.width, Math.ceil(root.naturalButtonsWidth) + 2)
         spacing: 2
-        Layout.preferredWidth: root.textOnlyWhenActive ? singleRowWidth() : implicitWidth
-        Layout.minimumWidth: root.textOnlyWhenActive ? Layout.preferredWidth : 0
-        Layout.preferredHeight: root.textOnlyWhenActive ? singleRowHeight() : implicitHeight
-        Layout.maximumHeight: root.textOnlyWhenActive ? Layout.preferredHeight : Number.POSITIVE_INFINITY
         clip: root.textOnlyWhenActive
 
-        function singleRowHeight() {
-            let h = 0;
-            for (let i = 0; i < children.length; i++) {
-                const c = children[i];
-                if (c.modelData === undefined) continue;
-                h = Math.max(h, c.implicitHeight);
-            }
-            return h;
-        }
-
-        function singleRowWidth() {
-            let total = 0;
-            let count = 0;
-            for (let i = 0; i < children.length; i++) {
-                const c = children[i];
-                if (c.modelData === undefined) continue;
-                total += c.implicitWidth;
-                count++;
-            }
-            return total + Math.max(0, count - 1) * spacing;
+        onWidthChanged: Qt.callLater(root._safeUpdateCorners)
+        onChildrenChanged: {
+            Qt.callLater(root._safeUpdateStack);
+            Qt.callLater(root._safeUpdateCorners);
         }
 
         Repeater {
+            id: optionsRepeater
             model: root.options
             delegate: SelectionGroupButton {
                 id: paletteButton
                 required property var modelData
                 required property int index
-                onYChanged: {
-                    if (index === 0) {
-                        paletteButton.leftmost = true
-                    } else {
-                        var prev = buttonsFlow.children[index - 1]
-                        var thisIsOnNewLine = prev && prev.y !== paletteButton.y
-                        paletteButton.leftmost = thisIsOnNewLine
-                        prev.rightmost = thisIsOnNewLine
-                    }
-                }
+
+                onYChanged: Qt.callLater(root._safeUpdateCorners)
+                onBaseWidthChanged: Qt.callLater(root._safeUpdateStack)
+
                 enableImplicitWidthAnimation: !root.textOnlyWhenActive
                 Behavior on implicitWidth {
                     enabled: root.textOnlyWhenActive
@@ -105,7 +175,7 @@ RowLayout {
                     }
                 }
                 baseWidth: root.textOnlyWhenActive
-                    ? contentItem.children[0].implicitWidth + (buttonText.length > 0 ? contentItem.spacing + contentItem.children[1].children[0].implicitWidth : 0) + horizontalPadding * 2
+                    ? (contentItem.children[0]?.implicitWidth ?? 0) + (buttonText.length > 0 ? contentItem.spacing + (contentItem.children[1]?.implicitWidth ?? 0) : 0) + horizontalPadding * 2
                     : contentItem.implicitWidth + horizontalPadding * 2
                 leftmost: index === 0
                 rightmost: index === root.options.length - 1

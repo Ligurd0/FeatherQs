@@ -710,3 +710,34 @@ function customPolygon(pnr, reps = 1, center = new Offset.Offset(0.5, 0.5), mirr
     const perVertexRounding = actualPoints.map(p => p.r);
     return RoundedPolygon.RoundedPolygon.fromVertices(vertices, CornerRounding.Unrounded, perVertexRounding, center.x, center.y);
 }
+
+function cubicsToSvgPath(cubics, scale = 100) {
+    if (!cubics || cubics.length === 0) return "";
+    const s = scale;
+    const r = v => Math.round(v * s * 100) / 100;
+    const parts = new Array(cubics.length + 2);
+    parts[0] = "M " + r(cubics[0].anchor0X) + " " + r(cubics[0].anchor0Y);
+    for (let i = 0; i < cubics.length; i++) {
+        const c = cubics[i];
+        parts[i + 1] = "C " + r(c.control0X) + " " + r(c.control0Y) + " "
+            + r(c.control1X) + " " + r(c.control1Y) + " "
+            + r(c.anchor1X) + " " + r(c.anchor1Y);
+    }
+    parts[cubics.length + 1] = "Z";
+    return parts.join(" ");
+}
+
+function getSvgPath(polygon, scale = 100) {
+    if (!polygon) return "";
+    if (scale === 100) {
+        if (!polygon._cachedSvgPath100)
+            polygon._cachedSvgPath100 = cubicsToSvgPath(polygon.cubics, 100);
+        return polygon._cachedSvgPath100;
+    }
+    if (scale === 1) {
+        if (!polygon._cachedSvgPath1)
+            polygon._cachedSvgPath1 = cubicsToSvgPath(polygon.cubics, 1);
+        return polygon._cachedSvgPath1;
+    }
+    return cubicsToSvgPath(polygon.cubics, scale);
+}

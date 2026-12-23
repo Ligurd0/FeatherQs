@@ -1,7 +1,9 @@
 import QtQuick
+import QtQuick.Shapes
+import "material-shapes.js" as MaterialShapes
 import "shapes/morph.js" as Morph
 
-Canvas {
+Item {
     id: root
     property color color: "#685496"
     property var roundedPolygon: null
@@ -11,6 +13,30 @@ Canvas {
     property bool debug: false
     property real xOffset: 0
     property real yOffset: 0
+
+    // Canvas drop-in compatibility API (e.g. CenteredWallpaper mask readiness)
+    signal painted()
+    property int renderStrategy: 0
+    property int renderTarget: 0
+    function requestPaint() {
+        if (root.svgPath.length > 0) root.painted();
+    }
+
+    onSvgPathChanged: {
+        if (root.svgPath.length > 0) {
+            Qt.callLater(() => {
+                if (root && root.svgPath.length > 0) root.painted();
+            });
+        }
+    }
+
+    Component.onCompleted: {
+        if (root.svgPath.length > 0) {
+            Qt.callLater(() => {
+                if (root && root.svgPath.length > 0) root.painted();
+            });
+        }
+    }
 
     // Internals: size
     property var bounds: {
@@ -30,7 +56,17 @@ Canvas {
     property Animation animation: NumberAnimation {
         duration: 350
         easing.type: Easing.BezierSpline
-        easing.bezierCurve: [0.42, 1.67, 0.21, 0.90, 1, 1] // Material 3 Expressive fast spatial (https://m3.material.io/styles/motion/overview/specs)
+        easing.bezierCurve: [0.42, 1.67, 0.21, 0.90, 1, 1]
+    }
+
+    readonly property real renderSize: Math.min(root.width, root.height)
+    readonly property string svgPath: {
+        if (!root.roundedPolygon) return "";
+        const scale = root.polygonIsNormalized ? 100 : 1;
+        if (root.morph && root.progress < 1) {
+            return MaterialShapes.cubicsToSvgPath(root.morph.asCubics(root.progress), scale);
+        }
+        return MaterialShapes.getSvgPath(root.roundedPolygon, scale);
     }
 
     onRoundedPolygonChanged: {
@@ -42,7 +78,6 @@ Canvas {
             morphBehavior.enabled = false;
             root.progress = 1;
             morphBehavior.enabled = true;
-            requestPaint();
             return;
         }
         root.morph = new Morph.Morph(root.prevRoundedPolygon, root.roundedPolygon);
@@ -58,72 +93,67 @@ Canvas {
         animation: root.animation
     }
 
-    onProgressChanged: requestPaint()
-    onColorChanged: requestPaint()
-    onBorderWidthChanged: requestPaint()
-    onBorderColorChanged: requestPaint()
-    onDebugChanged: requestPaint()
-    onXOffsetChanged: requestPaint()
-    onYOffsetChanged: requestPaint()
+    Shape {
+        id: shapeItem
+        width: root.polygonIsNormalized ? 100 : root.width
+        height: root.polygonIsNormalized ? 100 : root.height
+        visible: root.svgPath.length > 0 && (!root.polygonIsNormalized || root.renderSize > 0)
+        preferredRendererType: Shape.CurveRenderer
+        asynchronous: false
+        containsMode: Shape.BoundingRectContains
+        transformOrigin: Item.TopLeft
 
-    onPaint: {
-        var ctx = getContext("2d");
-        ctx.fillStyle = root.color;
-        ctx.clearRect(0, 0, width, height);
-        if (!root.roundedPolygon)
-            return;
-        const cubics = (root.morph && root.progress < 1)
-            ? root.morph.asCubics(root.progress)
-            : root.roundedPolygon.cubics;
-        if (!cubics || cubics.length === 0)
-            return;
-        const size = Math.min(root.width, root.height);
-
-        ctx.save();
-        if (root.polygonIsNormalized) {
-            ctx.scale(size, size);
-        }
-        ctx.translate(root.xOffset, root.yOffset);
-
-        ctx.beginPath();
-        ctx.moveTo(cubics[0].anchor0X, cubics[0].anchor0Y);
-        for (const cubic of cubics) {
-            ctx.bezierCurveTo(cubic.control0X, cubic.control0Y, cubic.control1X, cubic.control1Y, cubic.anchor1X, cubic.anchor1Y);
-        }
-        ctx.closePath();
-        ctx.fill();
-
-        if (root.borderWidth > 0) {
-            ctx.strokeStyle = root.borderColor;
-            ctx.lineWidth = root.borderWidth;
-            ctx.stroke();
-        }
-
-        if (root.debug) {
-            const points = [];
-            for (let i = 0; i < cubics.length; ++i) {
-                const c = cubics[i];
-                if (i === 0)
-                    points.push({
-                        x: c.anchor0X,
-                        y: c.anchor0Y
-                    });
-                points.push({
-                    x: c.anchor1X,
-                    y: c.anchor1Y
-                });
+        transform: [
+            Scale {
+                xScale: root.polygonIsNormalized ? root.renderSize / 100 : 1
+                yScale: root.polygonIsNormalized ? root.renderSize / 100 : 1
+            },
+            Translate {
+                x: root.polygonIsNormalized ? root.xOffset * 100 : root.xOffset
+                y: root.polygonIsNormalized ? root.yOffset * 100 : root.yOffset
             }
+        ]
 
-            let radius = 2;
+        ShapePath {
+            fillColor: root.color
+            strokeColor: root.borderWidth > 0 ? root.borderColor : "transparent"
+            strokeWidth: root.borderWidth > 0
+                ? (root.polygonIsNormalized ? root.borderWidth * 100 / Math.max(1, root.renderSize) : root.borderWidth)
+                : -1
+            joinStyle: ShapePath.RoundJoin
 
-            ctx.fillStyle = "red";
-            for (const p of points) {
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-                ctx.fill();
+            PathSvg {
+                path: root.svgPath
             }
         }
+    }
 
-        ctx.restore();
+    Loader {
+        anchors.fill: parent
+        active: root.debug && root.roundedPolygon !== null
+        sourceComponent: Canvas {
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                if (!root.roundedPolygon) return;
+                const cubics = (root.morph && root.progress < 1)
+                    ? root.morph.asCubics(root.progress)
+                    : root.roundedPolygon.cubics;
+                if (!cubics || cubics.length === 0) return;
+                ctx.save();
+                if (root.polygonIsNormalized) {
+                    ctx.scale(root.renderSize, root.renderSize);
+                }
+                ctx.translate(root.xOffset, root.yOffset);
+                ctx.fillStyle = "red";
+                for (let i = 0; i < cubics.length; ++i) {
+                    const c = cubics[i];
+                    ctx.beginPath();
+                    ctx.arc(c.anchor1X, c.anchor1Y, root.polygonIsNormalized ? 0.02 : 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
     }
 }

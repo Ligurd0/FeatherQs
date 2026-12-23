@@ -17,6 +17,37 @@ Flow {
 
     signal selected(var newValue)
 
+    function _updateLineCorners() {
+        const count = shapeRepeater.count;
+        if (count === 0) return;
+        for (let i = 0; i < count; i++) {
+            const cur = shapeRepeater.itemAt(i);
+            if (!cur) continue;
+            cur.leftmost = (i === 0);
+            cur.rightmost = (i === count - 1);
+        }
+        for (let i = 1; i < count; i++) {
+            const prev = shapeRepeater.itemAt(i - 1);
+            const cur = shapeRepeater.itemAt(i);
+            if (!prev || !cur) continue;
+            const newLine = Math.abs(cur.y - prev.y) > 2;
+            if (newLine) {
+                cur.leftmost = true;
+                prev.rightmost = true;
+            }
+        }
+    }
+
+    property bool _alive: true
+    Component.onDestruction: root._alive = false
+
+    function _safeUpdateCorners() {
+        if (root && root._alive && typeof root._updateLineCorners === "function") root._updateLineCorners();
+    }
+
+    onWidthChanged: Qt.callLater(root._safeUpdateCorners)
+    Component.onCompleted: Qt.callLater(root._safeUpdateCorners)
+
     Repeater {
         id: shapeRepeater
         model: root.options
@@ -38,16 +69,7 @@ Flow {
             colBackgroundHover: Appearance.colors.colSecondaryContainerHover
             colBackgroundActive: Appearance.colors.colSecondaryContainerActive
 
-            onYChanged: {
-                if (index === 0) {
-                    shapeButton.leftmost = true
-                } else {
-                    var prev = shapeRepeater.itemAt(index - 1)
-                    var thisIsOnNewLine = prev !== null && prev.y !== shapeButton.y
-                    shapeButton.leftmost = thisIsOnNewLine
-                    if (prev) prev.rightmost = thisIsOnNewLine
-                }
-            }
+            onYChanged: Qt.callLater(root._safeUpdateCorners)
 
             contentItem: MaterialShape {
                 implicitSize: Appearance.font.pixelSize.larger

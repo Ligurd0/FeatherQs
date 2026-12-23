@@ -1715,9 +1715,20 @@
   "Good for static live wallpapers, improves battery life": "Good for static live wallpapers, improves battery life",
   "Cache blur and colors": "Cache blur and colors",
   "Significantly speeds up wallpaper loading, but uses local disk space": "Significantly speeds up wallpaper loading, but uses local disk space",
+  "Notify if wallpaper resolution is lower than the screen": "Notify if wallpaper resolution is lower than the screen",
+  "Notify when wallpaper resolution is lower than the screen": "Notify when wallpaper resolution is lower than the screen",
   "Stop on lock screen": "Stop on lock screen",
   "Freezes and stops live wallpaper while locked, resuming from the exact frame": "Freezes and stops live wallpaper while locked, resuming from the exact frame",
   "Transparent background": "Transparent background",
   "Replaces solid color around the shape with a transparent background": "Replaces solid color around the shape with a transparent background",
-  "Blur background when locked": "Blur background when locked"
+  "Blur background when locked": "Blur background when locked",
+  "Dial Style": "Dial Style",
+  "Change accent color": "Change accent color",
+  "Copy file": "Copy file",
+  "Backup file copied": "Backup file copied",
+  "Left-click: copy ZIP file\nRight-click: copy restore command": "Left-click: copy ZIP file\nRight-click: copy restore command",
+  "No images found in folder": "No images found in folder",
+  "Archives Hyprland, end4-pC, shell configs, themes, wallpapers, avatar, assets, and an auto-restore script into a single ZIP": "Archives Hyprland, end4-pC, shell configs, themes, wallpapers, avatar, assets, and an auto-restore script into a single ZIP",
+  "Generate\nTypically takes 2 minutes": "Generate\nTypically takes 2 minutes",
+  "Generating...\nDon't close this window!": "Generating...\nDon't close this window!"
 }

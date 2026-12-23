@@ -20,15 +20,23 @@ ContentPage {
             shape: MaterialShape.Shape.Ghostish
             title: Translation.tr("AI")
 
-            MaterialTextArea {
-                Layout.fillWidth: true
-                placeholderText: Translation.tr("System prompt")
-                text: Config.options.ai.systemPrompt
-                wrapMode: TextEdit.Wrap
-                onTextChanged: {
-                    Qt.callLater(() => {
-                        Config.options.ai.systemPrompt = text;
-                    });
+            contentPage: page
+            estimatedHeight: 140
+            contentComponent: Component {
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                MaterialTextArea {
+                    Layout.fillWidth: true
+                    placeholderText: Translation.tr("System prompt")
+                    text: Config.options.ai.systemPrompt
+                    wrapMode: TextEdit.Wrap
+                    onTextChanged: {
+                        Qt.callLater(() => {
+                            Config.options.ai.systemPrompt = text;
+                        });
+                    }
+                }
                 }
             }
         }
@@ -38,13 +46,21 @@ ContentPage {
             shape: MaterialShape.Shape.PixelCircle
             title: Translation.tr("Networking")
 
-            MaterialTextArea {
-                Layout.fillWidth: true
-                placeholderText: Translation.tr("User agent (for services that require it)")
-                text: Config.options.networking.userAgent
-                wrapMode: TextEdit.Wrap
-                onTextChanged: {
-                    Config.options.networking.userAgent = text;
+            contentPage: page
+            estimatedHeight: 140
+            contentComponent: Component {
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                MaterialTextArea {
+                    Layout.fillWidth: true
+                    placeholderText: Translation.tr("User agent (for services that require it)")
+                    text: Config.options.networking.userAgent
+                    wrapMode: TextEdit.Wrap
+                    onTextChanged: {
+                        Config.options.networking.userAgent = text;
+                    }
+                }
                 }
             }
         }
@@ -54,28 +70,36 @@ ContentPage {
             shape: MaterialShape.Shape.Oval
             title: Translation.tr("Music Recognition")
 
-            GroupedList {
-                ConfigSpinBox {
-                    icon: "timer_off"
-                    text: Translation.tr("Total duration timeout (s)")
-                    value: Config.options.musicRecognition.timeout
-                    from: 10
-                    to: 100
-                    stepSize: 2
-                    onValueChanged: {
-                        Config.options.musicRecognition.timeout = value;
+            contentPage: page
+            estimatedHeight: 140
+            contentComponent: Component {
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                GroupedList {
+                    ConfigSpinBox {
+                        icon: "timer_off"
+                        text: Translation.tr("Total duration timeout (s)")
+                        value: Config.options.musicRecognition.timeout
+                        from: 10
+                        to: 100
+                        stepSize: 2
+                        onValueChanged: {
+                            Config.options.musicRecognition.timeout = value;
+                        }
+                    }
+                    ConfigSpinBox {
+                        icon: "av_timer"
+                        text: Translation.tr("Polling interval (s)")
+                        value: Config.options.musicRecognition.interval
+                        from: 2
+                        to: 10
+                        stepSize: 1
+                        onValueChanged: {
+                            Config.options.musicRecognition.interval = value;
+                        }
                     }
                 }
-                ConfigSpinBox {
-                    icon: "av_timer"
-                    text: Translation.tr("Polling interval (s)")
-                    value: Config.options.musicRecognition.interval
-                    from: 2
-                    to: 10
-                    stepSize: 1
-                    onValueChanged: {
-                        Config.options.musicRecognition.interval = value;
-                    }
                 }
             }
         }
@@ -85,47 +109,67 @@ ContentPage {
             shape: MaterialShape.Shape.Slanted
             title: Translation.tr("Save paths")
 
-            GroupedList {
-                ConfigTextArea {
-                    id: videoRecordPathField
+            contentPage: page
+            estimatedHeight: 160
+            contentComponent: Component {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    fieldWidth: 250
-                    buttonIcon: "video_file"
-                    text: Translation.tr("Video Recording Path")
-                    value: Config.options.screenRecord.savePath
-                    onValueChanged: {
-                        videoRecordPathDebounceTimer.restart();
+                    spacing: 4
+                GroupedList {
+                    ConfigTextArea {
+                        id: videoRecordPathField
+                        Layout.fillWidth: true
+                        fieldWidth: 250
+                        buttonIcon: "video_file"
+                        text: Translation.tr("Video Recording Path")
+                        value: Config.options.screenRecord.savePath
+                        onValueChanged: {
+                            videoRecordPathDebounceTimer.restart();
+                        }
+
+                        Timer {
+                            id: videoRecordPathDebounceTimer
+                            interval: 600
+                            repeat: false
+                            onTriggered: {
+                                Config.options.screenRecord.savePath = videoRecordPathField.value;
+                            }
+                        }
+                        Component.onDestruction: {
+                            if (videoRecordPathDebounceTimer.running) {
+                                videoRecordPathDebounceTimer.stop();
+                                Config.options.screenRecord.savePath = videoRecordPathField.value;
+                            }
+                        }
                     }
 
-                    Timer {
-                        id: videoRecordPathDebounceTimer
-                        interval: 600
-                        repeat: false
-                        onTriggered: {
-                            Config.options.screenRecord.savePath = videoRecordPathField.value;
+                    ConfigTextArea {
+                        id: screenshotPathField
+                        Layout.fillWidth: true
+                        fieldWidth: 250
+                        buttonIcon: "screenshot_monitor"
+                        text: Translation.tr("Screenshot Path (leave empty to just copy)")
+                        value: Config.options.screenSnip.savePath
+                        onValueChanged: {
+                            screenshotPathDebounceTimer.restart();
+                        }
+
+                        Timer {
+                            id: screenshotPathDebounceTimer
+                            interval: 600
+                            repeat: false
+                            onTriggered: {
+                                Config.options.screenSnip.savePath = screenshotPathField.value;
+                            }
+                        }
+                        Component.onDestruction: {
+                            if (screenshotPathDebounceTimer.running) {
+                                screenshotPathDebounceTimer.stop();
+                                Config.options.screenSnip.savePath = screenshotPathField.value;
+                            }
                         }
                     }
                 }
-
-                ConfigTextArea {
-                    id: screenshotPathField
-                    Layout.fillWidth: true
-                    fieldWidth: 250
-                    buttonIcon: "screenshot_monitor"
-                    text: Translation.tr("Screenshot Path (leave empty to just copy)")
-                    value: Config.options.screenSnip.savePath
-                    onValueChanged: {
-                        screenshotPathDebounceTimer.restart();
-                    }
-
-                    Timer {
-                        id: screenshotPathDebounceTimer
-                        interval: 600
-                        repeat: false
-                        onTriggered: {
-                            Config.options.screenSnip.savePath = screenshotPathField.value;
-                        }
-                    }
                 }
             }
         }
@@ -135,196 +179,210 @@ ContentPage {
             shape: MaterialShape.Shape.Cookie6Sided
             title: Translation.tr("Search")
 
-            GroupedList {
-                ConfigSwitch {
-                    text: Translation.tr("Use Levenshtein distance-based algorithm instead of fuzzy")
-                    checked: Config.options.search.sloppy
-                    onCheckedChanged: {
-                        Config.options.search.sloppy = checked;
-                    }
-                }
-                ConfigSwitch {
-                    buttonIcon: "preview"
-                    text: Translation.tr("Show clipboard preview popups")
-                    checked: Config.options.search.clipboardPreviewPopup
-                    onCheckedChanged: {
-                        Config.options.search.clipboardPreviewPopup = checked;
-                    }
-                }
-            }
-
-            ContentSubsection {
-                title: Translation.tr("Prefixes")
-
+            contentPage: page
+            estimatedHeight: 1080
+            contentComponent: Component {
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
                 GroupedList {
-                    ConfigRow {
-                        uniform: true
-                        ConfigTextArea {
-                            Layout.fillWidth: true
-                            buttonIcon: "bolt"
-                            fieldWidth: 100
-                            text: Translation.tr("Action")
-                            value: Config.options.search.prefix.action
-                            onValueChanged: {
-                                Config.options.search.prefix.action = value;
+                    ConfigSwitch {
+                        text: Translation.tr("Use Levenshtein distance-based algorithm instead of fuzzy")
+                        checked: Config.options.search.sloppy
+                        onCheckedChanged: {
+                            Config.options.search.sloppy = checked;
+                        }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "preview"
+                        text: Translation.tr("Show clipboard preview popups")
+                        checked: Config.options.search.clipboardPreviewPopup
+                        onCheckedChanged: {
+                            Config.options.search.clipboardPreviewPopup = checked;
+                        }
+                    }
+                }
+
+                ContentSubsection {
+                    title: Translation.tr("Prefixes")
+
+                    GroupedList {
+                        ConfigRow {
+                            uniform: true
+                            ConfigTextArea {
+                                Layout.fillWidth: true
+                                buttonIcon: "bolt"
+                                fieldWidth: 100
+                                text: Translation.tr("Action")
+                                value: Config.options.search.prefix.action
+                                onValueChanged: {
+                                    Config.options.search.prefix.action = value;
+                                }
+                            }
+                            ConfigTextArea {
+                                Layout.fillWidth: true
+                                buttonIcon: "content_paste"
+                                fieldWidth: 100
+                                text: Translation.tr("Clipboard")
+                                value: Config.options.search.prefix.clipboard
+                                onValueChanged: {
+                                    Config.options.search.prefix.clipboard = value;
+                                }
                             }
                         }
-                        ConfigTextArea {
-                            Layout.fillWidth: true
-                            buttonIcon: "content_paste"
-                            fieldWidth: 100
-                            text: Translation.tr("Clipboard")
-                            value: Config.options.search.prefix.clipboard
-                            onValueChanged: {
-                                Config.options.search.prefix.clipboard = value;
+
+                        ConfigRow {
+                            uniform: true
+                            ConfigTextArea {
+                                Layout.fillWidth: true
+                                buttonIcon: "mood"
+                                fieldWidth: 100
+                                text: Translation.tr("Emojis")
+                                value: Config.options.search.prefix.emojis
+                                onValueChanged: {
+                                    Config.options.search.prefix.emojis = value;
+                                }
+                            }
+                            ConfigTextArea {
+                                Layout.fillWidth: true
+                                buttonIcon: "emoji_symbols"
+                                fieldWidth: 100
+                                text: Translation.tr("Icons")
+                                value: Config.options.search.prefix.symbols
+                                onValueChanged: {
+                                    Config.options.search.prefix.symbols = value;
+                                }
+                            }
+                        }
+
+                        ConfigRow {
+                            uniform: true
+                            ConfigTextArea {
+                                Layout.fillWidth: true
+                                buttonIcon: "terminal"
+                                fieldWidth: 100
+                                text: Translation.tr("Shell command")
+                                value: Config.options.search.prefix.shellCommand
+                                onValueChanged: {
+                                    Config.options.search.prefix.shellCommand = value;
+                                }
+                            }
+                            ConfigTextArea {
+                                Layout.fillWidth: true
+                                fieldWidth: 100
+                                buttonIcon: "travel_explore"
+                                text: Translation.tr("Web search")
+                                value: Config.options.search.prefix.webSearch
+                                onValueChanged: {
+                                    Config.options.search.prefix.webSearch = value;
+                                }
+                            }
+                        }
+
+                        ConfigRow {
+                            uniform: true
+                            ConfigTextArea {
+                                Layout.fillWidth: true
+                                buttonIcon: "apps"
+                                fieldWidth: 100
+                                text: Translation.tr("Apps")
+                                value: Config.options.search.prefix.app
+                                onValueChanged: {
+                                    Config.options.search.prefix.app = value;
+                                }
+                            }
+                            ConfigTextArea {
+                                Layout.fillWidth: true
+                                buttonIcon: "keyboard_command_key"
+                                fieldWidth: 100
+                                text: Translation.tr("Keybinds")
+                                value: Config.options.search.prefix.keybinds
+                                onValueChanged: {
+                                    Config.options.search.prefix.keybinds = value;
+                                }
                             }
                         }
                     }
+                }
+                ContentSubsection {
+                    title: Translation.tr("Web search")
 
-                    ConfigRow {
-                        uniform: true
+                    GroupedList {
                         ConfigTextArea {
+                            id: baseUrlField
                             Layout.fillWidth: true
-                            buttonIcon: "mood"
-                            fieldWidth: 100
-                            text: Translation.tr("Emojis")
-                            value: Config.options.search.prefix.emojis
-                            onValueChanged: {
-                                Config.options.search.prefix.emojis = value;
-                            }
-                        }
-                        ConfigTextArea {
-                            Layout.fillWidth: true
-                            buttonIcon: "emoji_symbols"
-                            fieldWidth: 100
-                            text: Translation.tr("Icons")
-                            value: Config.options.search.prefix.symbols
-                            onValueChanged: {
-                                Config.options.search.prefix.symbols = value;
-                            }
-                        }
-                    }
-
-                    ConfigRow {
-                        uniform: true
-                        ConfigTextArea {
-                            Layout.fillWidth: true
-                            buttonIcon: "terminal"
-                            fieldWidth: 100
-                            text: Translation.tr("Shell command")
-                            value: Config.options.search.prefix.shellCommand
-                            onValueChanged: {
-                                Config.options.search.prefix.shellCommand = value;
-                            }
-                        }
-                        ConfigTextArea {
-                            Layout.fillWidth: true
-                            fieldWidth: 100
+                            fieldWidth: 320
                             buttonIcon: "travel_explore"
-                            text: Translation.tr("Web search")
-                            value: Config.options.search.prefix.webSearch
+                            text: Translation.tr("Base URL")
+                            value: Config.options.search.engineBaseUrl
                             onValueChanged: {
-                                Config.options.search.prefix.webSearch = value;
+                                baseUrlDebounceTimer.restart();
                             }
-                        }
-                    }
 
-                    ConfigRow {
-                        uniform: true
-                        ConfigTextArea {
-                            Layout.fillWidth: true
-                            buttonIcon: "apps"
-                            fieldWidth: 100
-                            text: Translation.tr("Apps")
-                            value: Config.options.search.prefix.app
-                            onValueChanged: {
-                                Config.options.search.prefix.app = value;
+                            Timer {
+                                id: baseUrlDebounceTimer
+                                interval: 600
+                                repeat: false
+                                onTriggered: {
+                                    Config.options.search.engineBaseUrl = baseUrlField.value;
+                                }
                             }
-                        }
-                        ConfigTextArea {
-                            Layout.fillWidth: true
-                            buttonIcon: "keyboard_command_key"
-                            fieldWidth: 100
-                            text: Translation.tr("Keybinds")
-                            value: Config.options.search.prefix.keybinds
-                            onValueChanged: {
-                                Config.options.search.prefix.keybinds = value;
+                            Component.onDestruction: {
+                                if (baseUrlDebounceTimer.running) {
+                                    baseUrlDebounceTimer.stop();
+                                    Config.options.search.engineBaseUrl = baseUrlField.value;
+                                }
                             }
                         }
                     }
                 }
-            }
-            ContentSubsection {
-                title: Translation.tr("Web search")
 
-                GroupedList {
-                    ConfigTextArea {
-                        id: baseUrlField
-                        Layout.fillWidth: true
-                        fieldWidth: 320
-                        buttonIcon: "travel_explore"
-                        text: Translation.tr("Base URL")
-                        value: Config.options.search.engineBaseUrl
-                        onValueChanged: {
-                            baseUrlDebounceTimer.restart();
+                ContentSubsection {
+                    title: Translation.tr("Omni-search")
+
+                    GroupedList {
+                        ConfigSwitch {
+                            buttonIcon: "folder_open"
+                            text: Translation.tr("File & folder search (/)")
+                            checked: Config.options.search.omni.enableFileSearch
+                            onCheckedChanged: {
+                                Config.options.search.omni.enableFileSearch = checked;
+                            }
                         }
-
-                        Timer {
-                            id: baseUrlDebounceTimer
-                            interval: 600
-                            repeat: false
-                            onTriggered: {
-                                Config.options.search.engineBaseUrl = baseUrlField.value;
+                        ConfigSwitch {
+                            buttonIcon: "history"
+                            text: Translation.tr("Browser & launcher history suggestions")
+                            checked: Config.options.search.omni.enableBrowserHistory
+                            onCheckedChanged: {
+                                Config.options.search.omni.enableBrowserHistory = checked;
+                            }
+                        }
+                        ConfigSwitch {
+                            buttonIcon: "language"
+                            text: Translation.tr("Direct URL / domain launch")
+                            checked: Config.options.search.omni.enableDirectUrl
+                            onCheckedChanged: {
+                                Config.options.search.omni.enableDirectUrl = checked;
+                            }
+                        }
+                        ConfigSwitch {
+                            buttonIcon: "neurology"
+                            text: Translation.tr("AI quick-launch shortcuts")
+                            checked: Config.options.search.omni.enableAiShortcuts
+                            onCheckedChanged: {
+                                Config.options.search.omni.enableAiShortcuts = checked;
+                            }
+                        }
+                        ConfigSwitch {
+                            buttonIcon: "queue_music"
+                            text: Translation.tr("Spotify play & queue shortcuts")
+                            checked: Config.options.search.omni.enableSpotify
+                            onCheckedChanged: {
+                                Config.options.search.omni.enableSpotify = checked;
                             }
                         }
                     }
                 }
-            }
-
-            ContentSubsection {
-                title: Translation.tr("Omni-search")
-
-                GroupedList {
-                    ConfigSwitch {
-                        buttonIcon: "folder_open"
-                        text: Translation.tr("File & folder search (/)")
-                        checked: Config.options.search.omni.enableFileSearch
-                        onCheckedChanged: {
-                            Config.options.search.omni.enableFileSearch = checked;
-                        }
-                    }
-                    ConfigSwitch {
-                        buttonIcon: "history"
-                        text: Translation.tr("Browser & launcher history suggestions")
-                        checked: Config.options.search.omni.enableBrowserHistory
-                        onCheckedChanged: {
-                            Config.options.search.omni.enableBrowserHistory = checked;
-                        }
-                    }
-                    ConfigSwitch {
-                        buttonIcon: "language"
-                        text: Translation.tr("Direct URL / domain launch")
-                        checked: Config.options.search.omni.enableDirectUrl
-                        onCheckedChanged: {
-                            Config.options.search.omni.enableDirectUrl = checked;
-                        }
-                    }
-                    ConfigSwitch {
-                        buttonIcon: "neurology"
-                        text: Translation.tr("AI quick-launch shortcuts")
-                        checked: Config.options.search.omni.enableAiShortcuts
-                        onCheckedChanged: {
-                            Config.options.search.omni.enableAiShortcuts = checked;
-                        }
-                    }
-                    ConfigSwitch {
-                        buttonIcon: "queue_music"
-                        text: Translation.tr("Spotify play & queue shortcuts")
-                        checked: Config.options.search.omni.enableSpotify
-                        onCheckedChanged: {
-                            Config.options.search.omni.enableSpotify = checked;
-                        }
-                    }
                 }
             }
         }
@@ -333,94 +391,102 @@ ContentPage {
             icon: "web_asset"
             title: Translation.tr("Webapps")
 
-            GroupedList {
-                ConfigTextArea {
-                    id: webappUrlField
+            contentPage: page
+            estimatedHeight: 140
+            contentComponent: Component {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    fieldWidth: 320
-                    fieldHeight: 64
-                    multiline: true
-                    buttonIcon: "language"
-                    text: Translation.tr("Website URL")
-                    placeholderText: Translation.tr("example.com (one per line)")
-                    confirmButtonVisible: webappUrlField.value.trim() !== "" && !Webapps.busy
-                    confirmButtonIcon: "add"
-                    onConfirmClicked: {
-                        Webapps.create(webappUrlField.value);
-                        webappUrlField.value = "";
+                    spacing: 4
+                GroupedList {
+                    ConfigTextArea {
+                        id: webappUrlField
+                        Layout.fillWidth: true
+                        fieldWidth: 320
+                        fieldHeight: 64
+                        multiline: true
+                        buttonIcon: "language"
+                        text: Translation.tr("Website URL")
+                        placeholderText: Translation.tr("example.com (one per line)")
+                        confirmButtonVisible: webappUrlField.value.trim() !== "" && !Webapps.busy
+                        confirmButtonIcon: "add"
+                        onConfirmClicked: {
+                            Webapps.create(webappUrlField.value);
+                            webappUrlField.value = "";
+                        }
                     }
                 }
-            }
 
-            StyledText {
-                visible: Webapps.error !== ""
-                Layout.fillWidth: true
-                Layout.leftMargin: 8
-                text: Translation.tr("Could not create: %1").arg(Webapps.error)
-                color: Appearance.colors.colSubtext
-                wrapMode: Text.Wrap
-            }
+                StyledText {
+                    visible: Webapps.error !== ""
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    text: Translation.tr("Could not create: %1").arg(Webapps.error)
+                    color: Appearance.colors.colSubtext
+                    wrapMode: Text.Wrap
+                }
 
-            ContentSubsection {
-                title: Translation.tr("Your webapps")
-                visible: Webapps.items.length > 0
+                ContentSubsection {
+                    title: Translation.tr("Your webapps")
+                    visible: Webapps.items.length > 0
 
-                GroupedList {
-                    ColumnLayout {
-                        spacing: 10
+                    GroupedList {
+                        ColumnLayout {
+                            spacing: 10
 
-                        Repeater {
-                            model: Webapps.items
+                            Repeater {
+                                model: Webapps.items
 
-                            delegate: RowLayout {
-                                id: webappRow
-                                required property var modelData
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 8
-                                Layout.rightMargin: 8
-                                spacing: 12
-
-                                Image {
-                                    Layout.preferredWidth: 28
-                                    Layout.preferredHeight: 28
-                                    source: webappRow.modelData.icon.startsWith("/") ? "file://" + webappRow.modelData.icon : ""
-                                    sourceSize: Qt.size(56, 56)
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
-                                }
-
-                                ColumnLayout {
+                                delegate: RowLayout {
+                                    id: webappRow
+                                    required property var modelData
                                     Layout.fillWidth: true
-                                    spacing: 0
+                                    Layout.leftMargin: 8
+                                    Layout.rightMargin: 8
+                                    spacing: 12
 
-                                    StyledText {
-                                        Layout.fillWidth: true
-                                        text: webappRow.modelData.name
-                                        color: Appearance.colors.colOnLayer1
-                                        elide: Text.ElideRight
+                                    Image {
+                                        Layout.preferredWidth: 28
+                                        Layout.preferredHeight: 28
+                                        source: webappRow.modelData.icon.startsWith("/") ? "file://" + webappRow.modelData.icon : ""
+                                        sourceSize: Qt.size(56, 56)
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
                                     }
-                                    StyledText {
-                                        Layout.fillWidth: true
-                                        text: webappRow.modelData.url
-                                        font.pixelSize: Appearance.font.pixelSize.smaller
-                                        color: Appearance.colors.colSubtext
-                                        elide: Text.ElideRight
-                                    }
-                                }
 
-                                RippleButtonWithIcon {
-                                    materialIcon: "open_in_new"
-                                    mainText: Translation.tr("Open")
-                                    onClicked: Webapps.open(webappRow.modelData.id)
-                                }
-                                RippleButtonWithIcon {
-                                    materialIcon: "delete"
-                                    mainText: Translation.tr("Remove")
-                                    onClicked: Webapps.remove(webappRow.modelData.id)
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        StyledText {
+                                            Layout.fillWidth: true
+                                            text: webappRow.modelData.name
+                                            color: Appearance.colors.colOnLayer1
+                                            elide: Text.ElideRight
+                                        }
+                                        StyledText {
+                                            Layout.fillWidth: true
+                                            text: webappRow.modelData.url
+                                            font.pixelSize: Appearance.font.pixelSize.smaller
+                                            color: Appearance.colors.colSubtext
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    RippleButtonWithIcon {
+                                        materialIcon: "open_in_new"
+                                        mainText: Translation.tr("Open")
+                                        onClicked: Webapps.open(webappRow.modelData.id)
+                                    }
+                                    RippleButtonWithIcon {
+                                        materialIcon: "delete"
+                                        mainText: Translation.tr("Remove")
+                                        onClicked: Webapps.remove(webappRow.modelData.id)
+                                    }
                                 }
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -429,26 +495,34 @@ ContentPage {
             icon: "deployed_code_update"
             title: Translation.tr("System updates (Arch only)")
 
-            GroupedList {
-                ConfigSwitch {
-                    buttonIcon: "update"
-                    text: Translation.tr("Enable update checks")
-                    checked: Config.options.updates.enableCheck
-                    onCheckedChanged: {
-                        Config.options.updates.enableCheck = checked;
+            contentPage: page
+            estimatedHeight: 140
+            contentComponent: Component {
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                GroupedList {
+                    ConfigSwitch {
+                        buttonIcon: "update"
+                        text: Translation.tr("Enable update checks")
+                        checked: Config.options.updates.enableCheck
+                        onCheckedChanged: {
+                            Config.options.updates.enableCheck = checked;
+                        }
+                    }
+
+                    ConfigSpinBox {
+                        icon: "av_timer"
+                        text: Translation.tr("Check interval (mins)")
+                        value: Config.options.updates.checkInterval
+                        from: 60
+                        to: 1440
+                        stepSize: 60
+                        onValueChanged: {
+                            Config.options.updates.checkInterval = value;
+                        }
                     }
                 }
-
-                ConfigSpinBox {
-                    icon: "av_timer"
-                    text: Translation.tr("Check interval (mins)")
-                    value: Config.options.updates.checkInterval
-                    from: 60
-                    to: 1440
-                    stepSize: 60
-                    onValueChanged: {
-                        Config.options.updates.checkInterval = value;
-                    }
                 }
             }
         }
@@ -457,48 +531,62 @@ ContentPage {
             icon: "weather_mix"
             shape: MaterialShape.Shape.Pill
             title: Translation.tr("Weather")
-            GroupedList {
-                ConfigSwitch {
-                    buttonIcon: "assistant_navigation"
-                    text: Translation.tr("Enable GPS based location")
-                    checked: Config.options.bar.weather.enableGPS
-                    onCheckedChanged: {
-                        Config.options.bar.weather.enableGPS = checked;
-                    }
-                }
-                ConfigSwitch {
-                    buttonIcon: "thermometer"
-                    text: Translation.tr("Fahrenheit unit")
-                    checked: Config.options.bar.weather.useUSCS
-                    onCheckedChanged: {
-                        Config.options.bar.weather.useUSCS = checked;
-                    }
-                }
-                ConfigSpinBox {
-                    icon: "av_timer"
-                    text: Translation.tr("Polling interval (m)")
-                    value: Config.options.bar.weather.fetchInterval
-                    from: 5
-                    to: 50
-                    stepSize: 5
-                    onValueChanged: {
-                        Config.options.bar.weather.fetchInterval = value;
-                    }
-                }
-                ConfigTextArea {
-                    id: cityField
+            contentPage: page
+            estimatedHeight: 260
+            contentComponent: Component {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    buttonIcon: "location_city"
-                    text: Translation.tr("City name")
-                    value: Config.options.bar.weather.city
-                    onValueChanged: cityDebounceTimer.restart()
-
-                    Timer {
-                        id: cityDebounceTimer
-                        interval: 1000
-                        running: false
-                        onTriggered: Config.options.bar.weather.city = cityField.value
+                    spacing: 4
+                GroupedList {
+                    ConfigSwitch {
+                        buttonIcon: "assistant_navigation"
+                        text: Translation.tr("Enable GPS based location")
+                        checked: Config.options.bar.weather.enableGPS
+                        onCheckedChanged: {
+                            Config.options.bar.weather.enableGPS = checked;
+                        }
                     }
+                    ConfigSwitch {
+                        buttonIcon: "thermometer"
+                        text: Translation.tr("Fahrenheit unit")
+                        checked: Config.options.bar.weather.useUSCS
+                        onCheckedChanged: {
+                            Config.options.bar.weather.useUSCS = checked;
+                        }
+                    }
+                    ConfigSpinBox {
+                        icon: "av_timer"
+                        text: Translation.tr("Polling interval (m)")
+                        value: Config.options.bar.weather.fetchInterval
+                        from: 5
+                        to: 50
+                        stepSize: 5
+                        onValueChanged: {
+                            Config.options.bar.weather.fetchInterval = value;
+                        }
+                    }
+                    ConfigTextArea {
+                        id: cityField
+                        Layout.fillWidth: true
+                        buttonIcon: "location_city"
+                        text: Translation.tr("City name")
+                        value: Config.options.bar.weather.city
+                        onValueChanged: cityDebounceTimer.restart()
+
+                        Timer {
+                            id: cityDebounceTimer
+                            interval: 1000
+                            running: false
+                            onTriggered: Config.options.bar.weather.city = cityField.value
+                        }
+                        Component.onDestruction: {
+                            if (cityDebounceTimer.running) {
+                                cityDebounceTimer.stop();
+                                Config.options.bar.weather.city = cityField.value;
+                            }
+                        }
+                    }
+                }
                 }
             }
         }

@@ -8,13 +8,14 @@ import QtQuick.Layouts
 TabButton {
     id: root
 
-    property bool toggled: TabBar.tabBar.currentIndex === TabBar.index
+    property bool toggled: TabBar.tabBar ? (TabBar.tabBar.currentIndex === TabBar.index) : false
     property string buttonIcon
     property real buttonIconRotation: 0
     property string buttonText
     property bool expanded: false
+    property bool animateChanges: true
     property bool showToggledHighlight: true
-    readonly property real visualWidth: root.expanded ? root.baseSize + 20 + itemText.implicitWidth : root.baseSize
+    readonly property real visualWidth: root.expanded ? Math.min(root.parent && root.parent.width > 0 ? root.parent.width : 999, root.baseSize + 16 + itemText.implicitWidth) : root.baseSize
 
     property real baseSize: Config.options.settings.style === "minimal" ? 46 : 56
     property real baseHighlightHeight: 32
@@ -33,20 +34,14 @@ TabButton {
     // Real stuff
     contentItem: Item {
         id: buttonContent
-        anchors {
-            top: parent.top
-            bottom: parent.bottom
-            left: parent.left
-            right: undefined
-        }
-        
         implicitWidth: root.visualWidth
-        implicitHeight: root.expanded ? itemIconBackground.implicitHeight : itemIconBackground.implicitHeight + itemText.implicitHeight 
+        implicitHeight: root.baseSize
 
         Rectangle {
             id: itemBackground
             anchors.top: itemIconBackground.top
-            anchors.left: itemIconBackground.left
+            anchors.horizontalCenter: root.expanded ? undefined : itemIconBackground.horizontalCenter
+            anchors.left: root.expanded ? itemIconBackground.left : undefined
             anchors.bottom: itemIconBackground.bottom
             implicitWidth: root.visualWidth
             radius: Appearance.rounding.full
@@ -64,6 +59,7 @@ TabButton {
                     anchors.top: buttonContent.top
                     anchors.left: buttonContent.left
                     anchors.bottom: buttonContent.bottom
+                    anchors.horizontalCenter: undefined
                 }
                 PropertyChanges {
                     target: itemBackground
@@ -71,6 +67,7 @@ TabButton {
                 }
             }
             transitions: Transition {
+                enabled: root.animateChanges
                 AnchorAnimation {
                     duration: Appearance.animation.elementMoveFast.duration
                     easing.type: Appearance.animation.elementMoveFast.type
@@ -99,8 +96,10 @@ TabButton {
             implicitWidth: root.baseSize
             implicitHeight: root.baseHighlightHeight
             anchors {
-                left: parent.left
+                left: root.expanded ? parent.left : undefined
+                horizontalCenter: root.expanded ? undefined : parent.horizontalCenter
                 verticalCenter: parent.verticalCenter
+                verticalCenterOffset: root.expanded ? 0 : -8
             }
             MaterialSymbol {
                 id: navRailButtonIcon
@@ -125,10 +124,13 @@ TabButton {
         StyledText {
             id: itemText
             visible: Config.options.settings.style !== "minimal"
+            width: root.expanded ? Math.min(implicitWidth, Math.max(0, (root.parent && root.parent.width > 0 ? root.parent.width : 999) - root.baseSize - 12)) : Math.max(0, root.width - 4)
+            elide: Text.ElideRight
+            horizontalAlignment: root.expanded ? Text.AlignLeft : Text.AlignHCenter
             anchors {
                 top: itemIconBackground.bottom
                 topMargin: 2
-                horizontalCenter: itemIconBackground.horizontalCenter
+                horizontalCenter: parent.horizontalCenter
             }
             states: State {
                 name: "expanded"
@@ -144,6 +146,7 @@ TabButton {
                 }
             }
             transitions: Transition {
+                enabled: root.animateChanges
                 AnchorAnimation {
                     duration: Appearance.animation.elementMoveFast.duration
                     easing.type: Appearance.animation.elementMoveFast.type
@@ -151,7 +154,7 @@ TabButton {
                 }
             }
             text: buttonText
-            font.pixelSize: 14
+            font.pixelSize: root.expanded ? 14 : 12
             color: Appearance.colors.colOnLayer1
         }
     }

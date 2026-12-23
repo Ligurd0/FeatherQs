@@ -72,7 +72,12 @@ Slider {
     }
 
     Behavior on handleMargins {
-        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+        NumberAnimation {
+            alwaysRunToEnd: true
+            duration: Appearance.animation.elementMoveFast.duration
+            easing.type: Appearance.animation.elementMoveFast.type
+            easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+        }
     }
 
     component TrackDot: Rectangle {
@@ -86,7 +91,11 @@ Slider {
         color: normalizedValue > root.visualPosition ? root.dotColor : root.dotColorHighlighted
 
         Behavior on color {
-            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+            ColorAnimation {
+                duration: Appearance.animation.elementMoveFast.duration
+                easing.type: Appearance.animation.elementMoveFast.type
+                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            }
         }
     }
 
@@ -102,16 +111,43 @@ Slider {
         anchors.horizontalCenter: parent.horizontalCenter
         width: root.width
         implicitHeight: trackWidth
-        property var normalized: root.dividerValues.map(v => (v - root.from) / (root.to - root.from))
-        property var filtered: normalized.filter(v => Math.abs(v - root.visualPosition) * effectiveDraggingWidth > handleMargins + handleWidth / 2 - dividerMargins)
-        property var leftValues: [0, ...filtered.filter(v => v < root.visualPosition), root.visualPosition]
-        property var rightValues: [root.visualPosition, ...filtered.filter(v => v > root.visualPosition), 1]
-        property var leftWidths: leftValues.map((v, i, a) => a[i + 1] - v).slice(0, -1)
-        property var rightWidths: rightValues.map((v, i, a) => a[i + 1] - v).slice(0, -1)
+        readonly property bool simpleTrack: !root.wavy && root.dividerValues.length === 0
+        property var normalized: simpleTrack ? [] : root.dividerValues.map(v => (v - root.from) / (root.to - root.from))
+        property var filtered: simpleTrack ? [] : normalized.filter(v => Math.abs(v - root.visualPosition) * effectiveDraggingWidth > handleMargins + handleWidth / 2 - dividerMargins)
+        property var leftValues: simpleTrack ? [] : [0, ...filtered.filter(v => v < root.visualPosition), root.visualPosition]
+        property var rightValues: simpleTrack ? [] : [root.visualPosition, ...filtered.filter(v => v > root.visualPosition), 1]
+        property var leftWidths: simpleTrack ? [] : leftValues.map((v, i, a) => a[i + 1] - v).slice(0, -1)
+        property var rightWidths: simpleTrack ? [] : rightValues.map((v, i, a) => a[i + 1] - v).slice(0, -1)
+
+        // Zero-allocation fast path for standard non-wavy sliders without dividers
+        Rectangle {
+            visible: background.simpleTrack
+            anchors.verticalCenter: background.verticalCenter
+            x: 0
+            width: Math.max(0, root.visualPosition * root.effectiveDraggingWidth + root.leftPadding - root.handleMargins - root.handleWidth / 2)
+            height: root.trackWidth
+            color: root.highlightColor
+            topLeftRadius: root.trackRadius
+            bottomLeftRadius: root.trackRadius
+            topRightRadius: root.unsharpenRadius
+            bottomRightRadius: root.unsharpenRadius
+        }
+        Rectangle {
+            visible: background.simpleTrack
+            anchors.verticalCenter: background.verticalCenter
+            x: root.visualPosition * root.effectiveDraggingWidth + root.leftPadding + root.handleMargins + root.handleWidth / 2
+            width: Math.max(0, root.width - x)
+            height: root.trackWidth
+            color: root.trackColor
+            topRightRadius: root.trackRadius
+            bottomRightRadius: root.trackRadius
+            topLeftRadius: root.unsharpenRadius
+            bottomLeftRadius: root.unsharpenRadius
+        }
 
         // Fill left
         Repeater {
-            model: background.leftWidths.length
+            model: background.simpleTrack ? 0 : background.leftWidths.length
 
             Loader {
                 required property real index
@@ -133,7 +169,7 @@ Slider {
         }
 
         Repeater {
-            model: background.leftWidths.length
+            model: (background.simpleTrack || !root.wavy) ? 0 : background.leftWidths.length
 
             Loader {
                 required property int index
@@ -169,7 +205,7 @@ Slider {
 
         // Fill right
         Repeater {
-            model: background.rightWidths.length
+            model: background.simpleTrack ? 0 : background.rightWidths.length
 
             Rectangle {
                 required property int index
@@ -209,7 +245,12 @@ Slider {
         color: root.handleColor
 
         Behavior on implicitWidth {
-            animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+            NumberAnimation {
+                alwaysRunToEnd: true
+                duration: Appearance.animation.elementMoveFast.duration
+                easing.type: Appearance.animation.elementMoveFast.type
+                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            }
         }
 
         StyledToolTip {

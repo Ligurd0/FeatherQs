@@ -87,7 +87,7 @@ BarWidgetSwitcher {
         implicitWidth: lbl.implicitWidth
         implicitHeight: lbl.implicitHeight
 
-        StyledText {
+        AnimatedStyledText {
             id: lbl
             x: 0
             y: 0

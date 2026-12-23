@@ -50,7 +50,7 @@ Loader {
                 anchors.centerIn: parent
                 spacing: 4
 
-                StyledText {
+                AnimatedStyledText {
                     id: layoutCodeText
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -75,7 +75,7 @@ Loader {
                 anchors.centerIn: parent
                 spacing: 5
 
-                StyledText {
+                AnimatedStyledText {
                     horizontalAlignment: Text.AlignHCenter
                     text: root.displayCode
                     font.pixelSize: Appearance.font.pixelSize.small

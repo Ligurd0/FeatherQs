@@ -235,7 +235,7 @@ Scope {
                                     if (WM.compositor === "niri") NiriXkb.switchNextLayout();
                                     else HyprlandXkb.switchNextLayout();
                                 }
-                                contentItem: StyledText {
+                                contentItem: AnimatedStyledText {
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
                                     text: oskRoot.currentLayoutCode

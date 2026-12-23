@@ -28,10 +28,12 @@ RippleButton {
         }
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             spacing: 0
             StyledText {
                 id: labelWidget
                 Layout.fillWidth: true
+                wrapMode: Text.Wrap
                 text: root.text
                 font: root.font
                 color: Appearance.colors.colOnSecondaryContainer

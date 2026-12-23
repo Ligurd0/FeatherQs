@@ -29,19 +29,22 @@ Scope {
 
             property bool settled: false
 
+            function trySettle() {
+                if (!window.settled && window.width > 0 && window.height > 0) {
+                    Qt.callLater(() => {
+                        if (window && window.width > 0 && window.height > 0)
+                            window.settled = true;
+                    });
+                }
+            }
+
             visible: true
             onVisibleChanged: {
                 if (!visible) GlobalStates.settingsOpen = false;
             }
-            onWidthChanged: if (!window.settled) settleTimer.restart()
-            onHeightChanged: if (!window.settled) settleTimer.restart()
-
-            Timer {
-                id: settleTimer
-                interval: 50
-                running: true
-                onTriggered: window.settled = true
-            }
+            onWidthChanged: trySettle()
+            onHeightChanged: trySettle()
+            Component.onCompleted: trySettle()
 
             Loader {
                 anchors.fill: parent

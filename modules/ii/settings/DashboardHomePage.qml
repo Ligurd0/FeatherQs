@@ -41,7 +41,7 @@ Item {
 
     Timer {
         interval: 30000
-        running: true
+        running: root.visible
         repeat: true
         onTriggered: root.now = new Date()
     }
@@ -259,6 +259,8 @@ Item {
                             cache: false
                             sourceSize: Qt.size(userCard.width * 2, userCard.height * 2)
                             visible: status === Image.Ready
+                            onStatusChanged: if (status === Image.Ready) Qt.callLater(() => blurStripSource.scheduleUpdate())
+                            onSourceChanged: Qt.callLater(() => blurStripSource.scheduleUpdate())
                         }
 
                         MaterialSymbol {
@@ -277,6 +279,9 @@ Item {
                             anchors.bottom: parent.bottom
                             height: parent.height * 0.5
                             visible: avatarImage.status === Image.Ready
+                            onWidthChanged: if (visible) Qt.callLater(() => blurStripSource.scheduleUpdate())
+                            onHeightChanged: if (visible) Qt.callLater(() => blurStripSource.scheduleUpdate())
+                            onVisibleChanged: if (visible) Qt.callLater(() => blurStripSource.scheduleUpdate())
                             layer.enabled: true
                             layer.effect: OpacityMask {
                                 maskSource: Rectangle {
@@ -294,6 +299,8 @@ Item {
                                 id: blurStripSource
                                 sourceItem: avatarImage
                                 sourceRect: Qt.rect(0, avatarImage.height - blurStrip.height, blurStrip.width, blurStrip.height)
+                                textureSize: Qt.size(Math.max(1, Math.round(blurStrip.width * 0.5)), Math.max(1, Math.round(blurStrip.height * 0.5)))
+                                live: false
                                 visible: false
                             }
 

@@ -49,9 +49,11 @@ RowLayout {
 
     ColumnLayout {
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         spacing: 0
         StyledText {
             Layout.fillWidth: true
+            wrapMode: Text.Wrap
             text: root.text
             color: root.colLabel
             opacity: root.enabled ? 1 : 0.4
@@ -69,6 +71,7 @@ RowLayout {
 
     Rectangle {
         id: fieldBg
+        Layout.fillWidth: false
         Layout.preferredWidth: root.fieldWidth
         Layout.preferredHeight: root.fieldHeight
         Layout.alignment: Qt.AlignVCenter

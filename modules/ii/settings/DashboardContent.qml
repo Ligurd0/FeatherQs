@@ -51,11 +51,16 @@ Item {
 
     DashboardMediaState {
         id: mediaState
+        active: root.currentPage === root.mediaPage || root.pendingPage === root.mediaPage
     }
 
     Component.onCompleted: {
-        Wallpapers.load();
+        if (root.currentPage === root.wallpapersPage) Wallpapers.load();
         forceActiveFocus();
+    }
+
+    onCurrentPageChanged: {
+        if (root.currentPage === root.wallpapersPage) Wallpapers.load();
     }
 
     Connections {
@@ -271,7 +276,7 @@ Item {
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: true
-        sourceSize: Qt.size(800, 800)
+        sourceSize: Qt.size(320, 320)
         visible: false
     }
 
@@ -281,7 +286,7 @@ Item {
         source: dashboardArtSource
         radius: 64
         opacity: root.mediaVisible ? 1 : 0
-        visible: opacity > 0
+        visible: opacity > 0 && dashboardArtSource.status === Image.Ready
         Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
     }
 

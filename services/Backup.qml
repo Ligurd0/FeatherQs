@@ -20,8 +20,13 @@ Singleton {
     property string lastZipName: ""
     property int lastFileCount: 0
     property double lastSizeBytes: 0
+    property string lastCreatedAt: ""
     property var lastGroups: ({})
     property string lastError: ""
+
+    Component.onCompleted: {
+        root.refreshLatestBackup();
+    }
 
     function formatBytes(bytes) {
         if (!bytes || bytes <= 0) return "0 B";
@@ -33,6 +38,11 @@ Singleton {
             idx++;
         }
         return (idx === 0 ? Math.round(val) : val.toFixed(1)) + " " + units[idx];
+    }
+
+    function refreshLatestBackup() {
+        if (latestProc.running) return;
+        latestProc.running = true;
     }
 
     function restoreCommand() {
@@ -50,6 +60,25 @@ Singleton {
             "-a", "Backup",
             Translation.tr("Restore command copied"),
             cmd
+        ]);
+    }
+
+    function copyBackupFile() {
+        if (root.lastZipPath === "") return;
+        const encoded = root.lastZipPath.split("/").map(seg => encodeURIComponent(seg)).join("/");
+        const uri = `file://${encoded}`;
+        const escUri = StringUtils.shellSingleQuoteEscape(uri);
+        copyFileProc.zipPath = root.lastZipPath;
+        copyFileProc.command = [
+            "bash", "-c",
+            `if command -v wl-copy >/dev/null 2>&1; then printf '%s\\r\\n' '${escUri}' | wl-copy --type text/uri-list; else exit 2; fi`
+        ];
+        copyFileProc.running = true;
+        Quickshell.execDetached([
+            "notify-send",
+            "-a", "Backup",
+            Translation.tr("Backup file copied"),
+            root.lastZipName || root.lastZipPath
         ]);
     }
 
@@ -71,6 +100,45 @@ Singleton {
             "--shell-dir", root.shellDir
         ];
         backupProc.running = true;
+    }
+
+    Process {
+        id: copyFileProc
+        property string zipPath: ""
+        onExited: code => {
+            if (code !== 0 && copyFileProc.zipPath !== "") {
+                Quickshell.clipboardText = copyFileProc.zipPath;
+            }
+        }
+    }
+
+    Process {
+        id: latestProc
+        command: ["python3", root.scriptPath, "--latest", "--output-dir", root.backupDir]
+        stdout: StdioCollector { id: latestOut }
+        onExited: code => {
+            if (code !== 0) return;
+            const outText = latestOut.text.trim();
+            if (!outText) return;
+            try {
+                const data = JSON.parse(outText.split("\n").pop());
+                if (data.found) {
+                    root.lastZipPath = data.zip_path ?? "";
+                    root.lastZipName = data.zip_name ?? "";
+                    root.lastFileCount = data.file_count ?? 0;
+                    root.lastSizeBytes = data.size_bytes ?? 0;
+                    root.lastCreatedAt = data.created_at ?? "";
+                } else if (!root.running && root.lastError === "") {
+                    root.lastZipPath = "";
+                    root.lastZipName = "";
+                    root.lastFileCount = 0;
+                    root.lastSizeBytes = 0;
+                    root.lastCreatedAt = "";
+                }
+            } catch (e) {
+                // Keep previous state silently
+            }
+        }
     }
 
     Process {
@@ -98,6 +166,7 @@ Singleton {
                 root.lastZipName = data.zip_name ?? "";
                 root.lastFileCount = data.file_count ?? 0;
                 root.lastSizeBytes = data.size_bytes ?? 0;
+                root.lastCreatedAt = data.created_at ?? new Date().toISOString();
                 root.lastGroups = data.groups ?? ({});
                 root.lastError = "";
                 Quickshell.execDetached([

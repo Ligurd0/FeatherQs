@@ -53,9 +53,29 @@ ContentPage {
         property real cardRadius: Appearance.rounding.large
         default property alias content: contentHolder.data
 
+        function refreshBlur() {
+            if (glass.visible && glass.width > 0 && glass.height > 0) blurSource.scheduleUpdate()
+        }
+        onXChanged: refreshBlur()
+        onYChanged: refreshBlur()
+        onWidthChanged: refreshBlur()
+        onHeightChanged: refreshBlur()
+        onVisibleChanged: refreshBlur()
+        onBackdropChanged: refreshBlur()
+        Component.onCompleted: Qt.callLater(refreshBlur)
+
+        Connections {
+            target: glass.backdrop
+            ignoreUnknownSignals: true
+            function onStatusChanged() { glass.refreshBlur() }
+            function onSourceChanged() { glass.refreshBlur() }
+            function onWidthChanged() { glass.refreshBlur() }
+            function onHeightChanged() { glass.refreshBlur() }
+        }
+
         Item {
             anchors.fill: parent
-            layer.enabled: true
+            layer.enabled: glass.visible
             layer.effect: OpacityMask {
                 maskSource: Rectangle {
                     width: glass.width
@@ -69,13 +89,14 @@ ContentPage {
                 anchors.fill: parent
                 sourceItem: glass.backdrop
                 sourceRect: Qt.rect(glass.x, glass.y, glass.width, glass.height)
-                live: glass.visible
+                textureSize: Qt.size(Math.max(1, Math.round(glass.width * 0.5)), Math.max(1, Math.round(glass.height * 0.5)))
+                live: false
                 visible: false
             }
             FastBlur {
                 anchors.fill: parent
                 source: blurSource
-                radius: 128
+                radius: 64
             }
             Rectangle {
                 anchors.fill: parent
@@ -110,16 +131,21 @@ ContentPage {
             const w = Math.min(glassPopup.width, backdrop.width)
             const h = Math.min(glassPopup.height, backdrop.height)
             popupBlurSource.sourceRect = Qt.rect(x, y, w, h)
+            if (glassPopup.visible && w > 0 && h > 0) popupBlurSource.scheduleUpdate()
         }
         onWidthChanged: syncBackdropRect()
         onHeightChanged: syncBackdropRect()
         onXChanged: syncBackdropRect()
         onYChanged: syncBackdropRect()
+        onVisibleChanged: if (visible) syncBackdropRect()
         onBackdropChanged: syncBackdropRect()
         Component.onCompleted: syncBackdropRect()
 
         Connections {
             target: glassPopup.backdrop
+            ignoreUnknownSignals: true
+            function onStatusChanged() { glassPopup.syncBackdropRect() }
+            function onSourceChanged() { glassPopup.syncBackdropRect() }
             function onWidthChanged() { glassPopup.syncBackdropRect() }
             function onHeightChanged() { glassPopup.syncBackdropRect() }
             function onXChanged() { glassPopup.syncBackdropRect() }
@@ -128,7 +154,7 @@ ContentPage {
 
         Item {
             anchors.fill: parent
-            layer.enabled: true
+            layer.enabled: glassPopup.visible
             layer.effect: OpacityMask {
                 maskSource: Rectangle {
                     width: glassPopup.width
@@ -141,13 +167,14 @@ ContentPage {
                 id: popupBlurSource
                 anchors.fill: parent
                 sourceItem: glassPopup.backdrop
-                live: glassPopup.visible
+                textureSize: Qt.size(Math.max(1, Math.round(glassPopup.width * 0.5)), Math.max(1, Math.round(glassPopup.height * 0.5)))
+                live: false
                 visible: false
             }
             FastBlur {
                 anchors.fill: parent
                 source: popupBlurSource
-                radius: 64
+                radius: 32
             }
             Rectangle {
                 anchors.fill: parent
@@ -547,7 +574,7 @@ ContentPage {
                                 }
                             }
                             StyledToolTip {
-                                text: "Change accent color"
+                                text: Translation.tr("Change accent color")
                             }
                         }
 

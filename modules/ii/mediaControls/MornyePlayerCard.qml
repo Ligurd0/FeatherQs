@@ -415,7 +415,7 @@ Item {
                 Item { width: 1; height: 12 }
 
                 // Track Title
-                StyledText {
+                AnimatedStyledText {
                     width: parent.width
                     text: StringUtils.cleanMusicTitle(root.player?.trackTitle) || Translation.tr("Untitled")
                     font.family: Appearance.font.family.title
@@ -430,7 +430,7 @@ Item {
                 }
 
                 // Subtitle: Artist · Album
-                StyledText {
+                AnimatedStyledText {
                     width: parent.width
                     topPadding: 1
                     text: {
