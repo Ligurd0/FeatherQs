@@ -278,7 +278,7 @@ def test_backup_v2_roundtrip():
         src_home = tmp_path / "src_home"
         dst_home = tmp_path / "dst_home"
         out_dir = tmp_path / "backups"
-        fake_shell = src_home / ".config" / "quickshell" / "end4-pC"
+        fake_shell = src_home / ".config" / "quickshell" / "FeatherQs"
 
         # Populate synthetic home
         (src_home / "Wallpapers").mkdir(parents=True)

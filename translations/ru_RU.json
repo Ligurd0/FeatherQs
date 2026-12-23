@@ -1942,7 +1942,7 @@
   "Backup file copied": "Файл бэкапа скопирован",
   "Left-click: copy ZIP file\nRight-click: copy restore command": "ЛКМ: скопировать ZIP-файл\nПКМ: скопировать команду восстановления",
   "No images found in folder": "В папке нет изображений",
-  "Archives Hyprland, end4-pC, shell configs, themes, wallpapers, avatar, assets, and an auto-restore script into a single ZIP": "Архивирует Hyprland, end4-pC, конфиги, темы, обои, аватар, ассеты и скрипт автовосстановления в один ZIP",
+  "Archives Hyprland, FeatherQs, shell configs, themes, wallpapers, avatar, assets, and an auto-restore script into a single ZIP": "Архивирует Hyprland, FeatherQs, конфиги, темы, обои, аватар, ассеты и скрипт автовосстановления в один ZIP",
   "Generate\nTypically takes 2 minutes": "Сгенерировать\nОбычно занимает 2 минуты",
   "Generating...\nDon't close this window!": "Генерация...\nНе закрывайте это окно!"
 }

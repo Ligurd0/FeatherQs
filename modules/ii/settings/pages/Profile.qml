@@ -515,7 +515,7 @@ ContentPage {
                             StyledText {
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
-                                text: Translation.tr("Archives Hyprland, end4-pC, shell configs, themes, wallpapers, avatar, assets, and an auto-restore script into a single ZIP")
+                                text: Translation.tr("Archives Hyprland, FeatherQs, shell configs, themes, wallpapers, avatar, assets, and an auto-restore script into a single ZIP")
                                 color: Appearance.colors.colSubtext
                                 font.pixelSize: Appearance.font.pixelSize.smaller
                             }

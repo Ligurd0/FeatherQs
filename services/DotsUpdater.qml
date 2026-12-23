@@ -20,20 +20,21 @@ Singleton {
         const updateScript = `
             set -e
             DIR="$HOME/.config/quickshell"
+            CONFIG_NAME="\${qsConfig:-FeatherQs}"
 
-            rm -rf "$DIR/end4-pC-tmp"
-            git clone https://github.com/pctrade/end4-pC.git "$DIR/end4-pC-tmp"
+            rm -rf "$DIR/\${CONFIG_NAME}-tmp"
+            git clone https://github.com/Ligurd0/FeatherQs.git "$DIR/\${CONFIG_NAME}-tmp"
 
-            rm -rf "$DIR/end4-pC-old"
-            [ -d "$DIR/end4-pC" ] && mv "$DIR/end4-pC" "$DIR/end4-pC-old"
-            mv "$DIR/end4-pC-tmp" "$DIR/end4-pC"
+            rm -rf "$DIR/\${CONFIG_NAME}-old"
+            [ -d "$DIR/$CONFIG_NAME" ] && mv "$DIR/$CONFIG_NAME" "$DIR/\${CONFIG_NAME}-old"
+            mv "$DIR/\${CONFIG_NAME}-tmp" "$DIR/$CONFIG_NAME"
 
             killall qs 2>/dev/null || true
             sleep 0.5
-            setsid qs -c end4-pC >/tmp/qs.log 2>&1 < /dev/null &
+            setsid qs -c "$CONFIG_NAME" >/tmp/qs.log 2>&1 < /dev/null &
             disown
 
-            rm -rf "$DIR/end4-pC-old"
+            rm -rf "$DIR/\${CONFIG_NAME}-old"
         `
 
         Quickshell.execDetached(["kitty", "--hold", "bash", "-c", updateScript])

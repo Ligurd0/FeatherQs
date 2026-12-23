@@ -12,7 +12,7 @@ Singleton {
     id: root
 
     property bool running: false
-    readonly property string backupDir: `${FileUtils.trimFileProtocol(Directories.home)}/Backups/end4-pC`
+    readonly property string backupDir: `${FileUtils.trimFileProtocol(Directories.home)}/Backups/FeatherQs`
     readonly property string scriptPath: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/backup/create_backup.py"))
     readonly property string shellDir: FileUtils.trimFileProtocol(Quickshell.shellPath(""))
 

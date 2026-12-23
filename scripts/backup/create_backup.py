@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a self-contained, integrity-verified ZIP backup of end4-pC, Hyprland, and companion configs."""
+"""Create a self-contained, integrity-verified ZIP backup of FeatherQs, Hyprland, and companion configs."""
 
 import argparse
 import getpass
@@ -483,7 +483,7 @@ for entry in manifest.get("files", []):
 for sym in manifest.get("symlinks", []):
     validate_rel(sym["path"])
 
-print("=== end4-pC Backup Verification OK ===")
+print("=== FeatherQs Backup Verification OK ===")
 print(f"Created:     {manifest.get('created_at', 'unknown')}")
 print(f"Source:      {manifest.get('source_user', '?')}@{manifest.get('hostname', '?')} ({manifest.get('source_home', '?')})")
 print(f"Shell dir:   {manifest.get('shell_dir_rel', 'unknown')}")
@@ -500,7 +500,7 @@ fi
 
 if [[ "${YES}" -ne 1 ]]; then
     echo ""
-    read -r -p "Restore into ${HOME}? Existing files will be saved in ~/.local/share/end4-pC-pre-restore-backups first. [y/N] " ans
+    read -r -p "Restore into ${HOME}? Existing files will be saved in ~/.local/share/FeatherQs-pre-restore-backups first. [y/N] " ans
     case "${ans}" in
         y|Y|yes|YES|д|Д|да|ДА) ;;
         *)
@@ -555,7 +555,7 @@ if [[ "${QS_WAS_RUNNING}" -eq 1 ]]; then
 fi
 
 TIMESTAMP="$(date '+%Y-%m-%d_%H-%M-%S')"
-PRE_BACKUP_DIR="${HOME}/.local/share/end4-pC-pre-restore-backups/pre-restore-${TIMESTAMP}"
+PRE_BACKUP_DIR="${HOME}/.local/share/FeatherQs-pre-restore-backups/pre-restore-${TIMESTAMP}"
 
 python3 - "${MANIFEST}" "${SCRIPT_DIR}" "${FILES_DIR}" "${HOME}" "${PRE_BACKUP_DIR}" <<'PY_RESTORE'
 import json, os, shutil, stat, subprocess, sys, tempfile
@@ -744,8 +744,8 @@ echo "Done!"
 
 
 def build_readme(zip_name, created_at, shell_name):
-    return f"""end4-pC Full Configuration Backup
-=================================
+    return f"""FeatherQs Full Configuration Backup
+===================================
 Archive:    {zip_name}
 Created at: {created_at}
 Shell:      {shell_name}
@@ -762,7 +762,7 @@ Shell:      {shell_name}
 
 Что делает restore.sh:
   1. Проверяет SHA-256 каждого файла из manifest.json до любых изменений.
-  2. Сохраняет текущие файлы в ~/.local/share/end4-pC-pre-restore-backups/... и создаёт там rollback.sh для отката.
+  2. Сохраняет текущие файлы в ~/.local/share/FeatherQs-pre-restore-backups/... и создаёт там rollback.sh для отката.
   3. Безопасно останавливает Quickshell, атомарно восстанавливает конфиги (Hyprland, {shell_name}, illogical-impulse, темы, терминал и ассеты) и запускает оболочку снова.
 """
 
@@ -776,8 +776,8 @@ def write_bytes_to_zip(zf, arcname, data_bytes, mode=0o644):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create full dated ZIP backup of end4-pC & system rice configs")
-    parser.add_argument("--output-dir", default="~/Backups/end4-pC")
+    parser = argparse.ArgumentParser(description="Create full dated ZIP backup of FeatherQs & system rice configs")
+    parser.add_argument("--output-dir", default="~/Backups/FeatherQs")
     parser.add_argument("--shell-dir", default="")
     parser.add_argument("--home-dir", default="")
     parser.add_argument("--latest", action="store_true", help="Print JSON summary of the newest backup ZIP in --output-dir")
@@ -903,7 +903,7 @@ def main():
         add_path(abs_p, rel_posix, category, max_bytes=MAX_ASSET_BYTES)
 
     ts = time.strftime("%Y-%m-%d_%H-%M-%S")
-    base_name = f"end4-pC-backup-{ts}"
+    base_name = f"FeatherQs-backup-{ts}"
     zip_path = output_dir / f"{base_name}.zip"
     suffix = 2
     while zip_path.exists():
