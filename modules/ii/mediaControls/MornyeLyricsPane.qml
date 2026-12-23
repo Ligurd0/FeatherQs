@@ -291,6 +291,12 @@ Item {
                 root.syncWordClock()
             }
         }
+        function onBaseTimeChanged() {
+            if (!root.isScrubbing) {
+                root.currentPos = LyricsService.currentPosition() + LyricsService.leadSeconds
+                root.syncWordClock()
+            }
+        }
         function onStatusChanged() {
             if (LyricsService.status === "ok") {
                 root.userScrolling = false

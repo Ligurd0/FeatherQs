@@ -34,10 +34,17 @@ Item {
         transportRow.pressedSlot = slot
         keyPressFeedbackTimer.restart()
     }
+    function _invokePrevious() {
+        if (!(root.player?.canGoPrevious ?? false)) return
+        root.player.previous()
+        if (root.player === LyricsService.activePlayer) {
+            LyricsService.scheduleResync()
+        }
+    }
     function triggerPrevious() {
         if (!(root.player?.canGoPrevious ?? false)) return
         root._flashTransportSlot(0)
-        root.player.previous()
+        root._invokePrevious()
     }
     function triggerPlayPause() {
         if (!(root.player?.canTogglePlaying ?? true)) return
@@ -155,7 +162,7 @@ Item {
         repeat: true
         running: root.popupOpen && root.visible && root.isPlaying && !seekSlider.scrubbing
         onTriggered: {
-            if (LyricsService.synced) {
+            if (LyricsService.synced && root.player === LyricsService.activePlayer) {
                 const pos = Math.max(0, LyricsService.currentPosition())
                 root.displayedPos = root.trackLength > 0 ? Math.min(root.trackLength, pos) : pos
             } else if (root.player) {
@@ -627,7 +634,7 @@ Item {
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onPressed: transportRow.pressedSlot = 0
                                 onReleased: transportRow.pressedSlot = -1
-                                onClicked: root.player?.previous()
+                                onClicked: root._invokePrevious()
                                 onCanceled: transportRow.pressedSlot = -1
                             }
                         }

@@ -82,13 +82,26 @@ Scope {
         return filtered;
     }
 
+    function isMornyePlayer(p) {
+        if (!p) return false
+        const id = String(p.identity ?? "").toLowerCase()
+        const entry = String(p.desktopEntry ?? "").toLowerCase()
+        return id.includes("mornye") || entry.includes("mornye")
+    }
+
+    function isLocalFileUrl(url) {
+        const u = String(url ?? "").trim()
+        return u.startsWith("file://") || u.startsWith("/")
+    }
+
     function qualityKeyFor(p) {
         if (!p) return ""
         const title = String(p.trackTitle ?? "")
         const artist = String(p.trackArtist ?? "")
         const album = String(p.trackAlbum ?? "")
         const url = String(p.metadata?.["xesam:url"] ?? "")
-        return `${artist}|${title}|${album}|${url}`
+        const isMornye = root.isMornyePlayer(p) ? "1" : "0"
+        return `${artist}|${title}|${album}|${url}|${isMornye}`
     }
 
     function _cacheTrackQuality(key, value) {
@@ -129,8 +142,11 @@ Scope {
         const artist = String(p.trackArtist ?? "")
         const album = String(p.trackAlbum ?? "")
         const url = String(p.metadata?.["xesam:url"] ?? "")
-        if (!title && !artist && !url) {
+        const isMornye = root.isMornyePlayer(p)
+        const hasLocalUrl = root.isLocalFileUrl(url)
+        if ((!isMornye && !hasLocalUrl) || (!title && !artist && !url)) {
             qualityProc.running = false
+            root._cacheTrackQuality(key, "")
             root._pendingQualityKey = key
             root.trackQuality = ""
             root.qualityLoading = false
@@ -141,11 +157,13 @@ Scope {
         root.qualityLoading = true
         qualityProc.running = false
         qualityProc._capturedKey = key
-        qualityProc.command = [
+        const cmd = [
             "python3",
             `${Directories.scriptPath}/lyrics/track_quality.py`,
             title, artist, album, url
         ]
+        if (!isMornye) cmd.push("--no-mornye")
+        qualityProc.command = cmd
         qualityProc.running = true
     }
 

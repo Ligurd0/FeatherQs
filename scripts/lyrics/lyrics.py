@@ -3,15 +3,19 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 import sys
 import urllib.parse
 from pathlib import Path
 
+from mornye_lookup import (
+    decode_local_url,
+    lookup_mornye_file_path,
+    norm_text as _norm_text,
+)
+
 CACHE_DIR = Path.home() / ".cache" / "quickshell" / "lyrics"
 CACHE_VERSION = 8
 CACHE_MAX_FILES = 300
-MORNYE_DB_PATH = Path.home() / ".local" / "share" / "com.zarz.mornye" / "local_library.db"
 BOIDU_BASES = ("https://api.betterlyrics.org", "https://lyrics-api.boidu.dev")
 USER_AGENT = "Mozilla/5.0"
 
@@ -28,10 +32,6 @@ _LRC_META_TAG_RE = re.compile(r"^\[[a-zA-Z][a-zA-Z0-9_-]*:.*\]$")
 _INSTRUMENTAL_TAG_RE = re.compile(r"\[instrumental\s*:\s*(true|1|yes)\]", re.IGNORECASE)
 _INSTRUMENTAL_EXACT_VALUES = {"instrumental", "[instrumental]", "(instrumental)", "♪ instrumental ♪"}
 _INSTRUMENTAL_BOOL_VALUES = {"1", "true", "yes", "y", "instrumental"}
-
-
-def _norm_text(s: str) -> str:
-    return re.sub(r"\s+", " ", (s or "").strip().lower())
 
 
 def _is_cjk_char(ch: str) -> bool:
@@ -103,43 +103,6 @@ def _prune_cache() -> None:
                 pass
     except Exception:
         pass
-
-
-def _lookup_mornye_local(title: str, artist: str) -> str:
-    if not MORNYE_DB_PATH.is_file():
-        return ""
-    t_low = (title or "").strip().lower()
-    a_low = (artist or "").strip().lower()
-    t_norm = _norm_text(title)
-    a_norm = _norm_text(artist)
-    if not t_low or not a_low:
-        return ""
-    conn = None
-    try:
-        uri = f"file:{urllib.parse.quote(str(MORNYE_DB_PATH))}?mode=ro"
-        conn = sqlite3.connect(uri, uri=True, timeout=0.2)
-        cur = conn.cursor()
-        row = cur.execute(
-            """
-            SELECT file_path
-            FROM library
-            WHERE (LOWER(track_name) = ? AND LOWER(artist_name) = ?)
-               OR (track_name_norm = ? AND artist_name_norm = ?)
-            LIMIT 1
-            """,
-            (t_low, a_low, t_norm, a_norm),
-        ).fetchone()
-        if not row:
-            return ""
-        return row[0] or ""
-    except Exception:
-        return ""
-    finally:
-        if conn is not None:
-            try:
-                conn.close()
-            except Exception:
-                pass
 
 
 def _ttml_seconds(value: str) -> float:
@@ -912,9 +875,37 @@ def _emit(payload: dict) -> None:
     print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), flush=True)
 
 
+def _parse_args(argv: list[str]):
+    no_cache = False
+    allow_mornye = True
+    raw_url = ""
+    album = ""
+    pos_args = []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--no-cache":
+            no_cache = True
+        elif arg == "--no-mornye":
+            allow_mornye = False
+        elif arg == "--url" and i + 1 < len(argv):
+            raw_url = argv[i + 1]
+            i += 1
+        elif arg.startswith("--url="):
+            raw_url = arg[6:]
+        elif arg == "--album" and i + 1 < len(argv):
+            album = argv[i + 1]
+            i += 1
+        elif arg.startswith("--album="):
+            album = arg[8:]
+        else:
+            pos_args.append(arg)
+        i += 1
+    return pos_args, no_cache, allow_mornye, raw_url, album
+
+
 def main():
-    no_cache = "--no-cache" in sys.argv[1:]
-    pos_args = [a for a in sys.argv[1:] if a != "--no-cache"]
+    pos_args, no_cache, allow_mornye, raw_url, album = _parse_args(sys.argv[1:])
     if len(pos_args) < 3:
         _emit({"status": "no_info", "synced": False, "wordSynced": False, "lines": []})
         return
@@ -930,7 +921,13 @@ def main():
         _emit({"status": "no_info", "synced": False, "wordSynced": False, "lines": []})
         return
 
-    local_path = _lookup_mornye_local(title, artist)
+    url_path = decode_local_url(raw_url)
+    if url_path is not None and url_path.is_file():
+        local_path = str(url_path)
+    elif allow_mornye:
+        local_path = lookup_mornye_file_path(title, artist, album)
+    else:
+        local_path = ""
     file_sig = _file_signature(local_path)
     key = _cache_key(title, artist, duration)
     if not no_cache:

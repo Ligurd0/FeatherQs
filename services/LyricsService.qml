@@ -61,11 +61,25 @@ Singleton {
     readonly property int after:  3
     readonly property int total:  7
 
+    function isMornyePlayer(p) {
+        if (!p) return false
+        const id = String(p.identity ?? "").toLowerCase()
+        const entry = String(p.desktopEntry ?? "").toLowerCase()
+        return id.includes("mornye") || entry.includes("mornye")
+    }
+
+    function trackUrlFor(p) {
+        return String(p?.metadata?.["xesam:url"] ?? "")
+    }
+
     function currentTrackKey() {
-        const title = root.activePlayer?.trackTitle ?? ""
-        const artist = root.activePlayer?.trackArtist ?? ""
-        const duration = Math.floor(root.activePlayer?.length ?? 0)
-        return `${artist}|${title}|${duration}`
+        const p = root.activePlayer
+        const title = p?.trackTitle ?? ""
+        const artist = p?.trackArtist ?? ""
+        const duration = Math.floor(p?.length ?? 0)
+        const url = root.trackUrlFor(p)
+        const isMornye = root.isMornyePlayer(p) ? 1 : 0
+        return `${artist}|${title}|${duration}|${url}|${isMornye}`
     }
 
     function acquire() {
@@ -122,6 +136,7 @@ Singleton {
     property real _anchorTime: Date.now()
     property real _catchUpRate: 1.0
     property bool _hasInitialSync: false
+    property bool _inResync: false
 
     function currentPosition() {
         if (!root.playing) return root._anchorPos
@@ -131,14 +146,8 @@ Singleton {
         return root._anchorPos + (elapsed + paced * (root._catchUpRate - 1.0)) * rate
     }
 
-    function resync() {
-        if (!root.active || !root.activePlayer) return
-        root.activePlayer.positionChanged()
-        readPositionTimer.restart()
-    }
-
-    function notifySeek(targetSeconds) {
-        const clamped = Math.max(0, targetSeconds)
+    function _snapToPosition(posSeconds) {
+        const clamped = Math.max(0, posSeconds)
         const now = Date.now()
         root._anchorPos = clamped
         root._anchorTime = now
@@ -148,6 +157,25 @@ Singleton {
         root.baseTime = now
         root.update()
         if (!root.hasPositionSync) root.hasPositionSync = true
+    }
+
+    function resync() {
+        if (!root.active || !root.activePlayer) return
+        root._inResync = true
+        try {
+            root.activePlayer.positionChanged()
+        } finally {
+            root._inResync = false
+        }
+        readPositionTimer.restart()
+    }
+
+    function scheduleResync() {
+        if (root.active) seekConfirmTimer.restart()
+    }
+
+    function notifySeek(targetSeconds) {
+        root._snapToPosition(targetSeconds)
         if (root.active) seekConfirmTimer.restart()
     }
 
@@ -488,21 +516,16 @@ Singleton {
             root.playbackRate = root.activePlayer?.rate ?? 1.0
             // Mornye's smooth catch-up pace: adjust clock speed smoothly over 2s
             // instead of hard-jumping forward/backward mid-line on periodic drift syncs.
-            if (root.playing && root._hasInitialSync && Math.abs(drift) < 0.75) {
+            if (root.playing && root._hasInitialSync && drift > -0.35 && drift < 0.75) {
                 root._anchorPos = predicted
                 root._anchorTime = now
                 root._catchUpRate = Math.max(0.75, Math.min(1.28, 1.0 + drift / 2.0))
+                root.update()
+                if (!root.hasPositionSync && root._hasInitialSync) {
+                    root.hasPositionSync = true
+                }
             } else {
-                root._anchorPos = reported
-                root._anchorTime = now
-                root._catchUpRate = 1.0
-                root._hasInitialSync = true
-                root.basePosition = reported
-                root.baseTime = now
-            }
-            root.update()
-            if (!root.hasPositionSync && root._hasInitialSync) {
-                root.hasPositionSync = true
+                root._snapToPosition(reported)
             }
         }
     }
@@ -582,9 +605,13 @@ Singleton {
         root.wordSynced = false
         root.isPlain = false
 
-        const title = root.activePlayer?.trackTitle ?? ""
-        const artist = root.activePlayer?.trackArtist ?? ""
-        const duration = root.activePlayer?.length ?? 0
+        const p = root.activePlayer
+        const title = p?.trackTitle ?? ""
+        const artist = p?.trackArtist ?? ""
+        const album = String(p?.trackAlbum ?? "")
+        const duration = p?.length ?? 0
+        const url = root.trackUrlFor(p)
+        const isMornye = root.isMornyePlayer(p)
         const key = root.currentTrackKey()
         root._loadedTrackKey = key
 
@@ -622,6 +649,9 @@ Singleton {
             `${Directories.scriptPath}/lyrics/lyrics.py`,
             title, artist, String(Math.floor(duration))
         ]
+        if (album.length > 0) cmd.push("--album", album)
+        if (url.length > 0) cmd.push("--url", url)
+        if (!isMornye) cmd.push("--no-mornye")
         if (forceRefresh === true) cmd.push("--no-cache")
         lyricsProc.command = cmd
         lyricsProc.running = true
@@ -667,6 +697,15 @@ Singleton {
         function onRateChanged() {
             root.playbackRate = root.activePlayer?.rate ?? 1.0
             if (root.active) root.resync()
+        }
+        function onPositionChanged() {
+            if (root._inResync || !root.active || !root.activePlayer) return
+            const reported = root.activePlayer.position ?? 0
+            const predicted = root.currentPosition()
+            const drift = reported - predicted
+            if (!root._hasInitialSync || drift <= -0.35 || drift >= 0.75) {
+                root._snapToPosition(reported)
+            }
         }
     }
 }

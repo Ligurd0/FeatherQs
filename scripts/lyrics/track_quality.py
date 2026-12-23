@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
 import json
-import re
-import sqlite3
 import sys
-import urllib.parse
 from pathlib import Path
 
-MORNYE_DB_PATH = Path.home() / ".local" / "share" / "com.zarz.mornye" / "local_library.db"
-
-
-def _norm_text(s: str) -> str:
-    return re.sub(r"\s+", " ", (s or "").strip().lower())
+from mornye_lookup import (
+    decode_local_url,
+    lookup_mornye_by_path,
+    lookup_mornye_track_quality,
+)
 
 
 def _format_quality(fmt, bit_depth, sample_rate, bitrate) -> str:
@@ -37,19 +34,6 @@ def _format_quality(fmt, bit_depth, sample_rate, bitrate) -> str:
         if br > 0:
             parts.append(f"{br} kbps")
     return " · ".join(parts)
-
-
-def _decode_local_url(raw_url: str):
-    u = (raw_url or "").strip()
-    if not u:
-        return None
-    if u.startswith("file://"):
-        parsed = urllib.parse.urlparse(u)
-        path_str = urllib.parse.unquote(parsed.path or "")
-        return Path(path_str) if path_str else None
-    if u.startswith("/"):
-        return Path(u)
-    return None
 
 
 def _probe_file_quality(path: Path) -> str:
@@ -102,96 +86,48 @@ def _probe_file_quality(path: Path) -> str:
         return ""
 
 
-def _lookup_db_by_path(conn: sqlite3.Connection, path: Path) -> str:
-    try:
-        row = conn.execute(
-            """
-            SELECT format, bit_depth, sample_rate, bitrate
-            FROM library
-            WHERE file_path = ?
-            LIMIT 1
-            """,
-            (str(path),),
-        ).fetchone()
-        if not row:
-            return ""
-        return _format_quality(*row)
-    except Exception:
-        return ""
-
-
-def _lookup_db_by_meta(conn: sqlite3.Connection, title: str, artist: str, album: str):
-    t_low = (title or "").strip().lower()
-    a_low = (artist or "").strip().lower()
-    alb_low = (album or "").strip().lower()
-    t_norm = _norm_text(title)
-    a_norm = _norm_text(artist)
-    if not t_low or not a_low:
-        return "", ""
-    try:
-        row = conn.execute(
-            """
-            SELECT format, bit_depth, sample_rate, bitrate, file_path
-            FROM library
-            WHERE (LOWER(track_name) = ? AND LOWER(artist_name) = ?)
-               OR (track_name_norm = ? AND artist_name_norm = ?)
-            ORDER BY (LOWER(album_name) = ?) DESC
-            LIMIT 1
-            """,
-            (t_low, a_low, t_norm, a_norm, alb_low),
-        ).fetchone()
-        if not row:
-            return "", ""
-        fmt, bit_depth, sample_rate, bitrate, file_path = row
-        return _format_quality(fmt, bit_depth, sample_rate, bitrate), (file_path or "")
-    except Exception:
-        return "", ""
-
-
 def _emit(quality: str) -> None:
     print(json.dumps({"quality": quality or ""}, ensure_ascii=False, separators=(",", ":")), flush=True)
 
 
 def main():
-    title = sys.argv[1].strip() if len(sys.argv) > 1 else ""
-    artist = sys.argv[2].strip() if len(sys.argv) > 2 else ""
-    album = sys.argv[3].strip() if len(sys.argv) > 3 else ""
-    raw_url = sys.argv[4].strip() if len(sys.argv) > 4 else ""
+    allow_mornye = True
+    pos_args = []
+    for arg in sys.argv[1:]:
+        if arg == "--no-mornye":
+            allow_mornye = False
+        else:
+            pos_args.append(arg)
 
-    local_path = _decode_local_url(raw_url)
-    conn = None
-    try:
-        if MORNYE_DB_PATH.is_file():
-            uri = f"file:{urllib.parse.quote(str(MORNYE_DB_PATH))}?mode=ro"
-            conn = sqlite3.connect(uri, uri=True, timeout=0.2)
+    title = pos_args[0].strip() if len(pos_args) > 0 else ""
+    artist = pos_args[1].strip() if len(pos_args) > 1 else ""
+    album = pos_args[2].strip() if len(pos_args) > 2 else ""
+    raw_url = pos_args[3].strip() if len(pos_args) > 3 else ""
 
-        # 1. Direct local file URL (any MPRIS player exposing xesam:url)
-        if local_path is not None and local_path.is_file():
-            if conn is not None:
-                q = _lookup_db_by_path(conn, local_path)
+    local_path = decode_local_url(raw_url)
+    # 1. Direct local file URL (any MPRIS player exposing xesam:url)
+    if local_path is not None and local_path.is_file():
+        if allow_mornye:
+            meta = lookup_mornye_by_path(local_path)
+            if meta:
+                q = _format_quality(*meta)
                 if q:
                     _emit(q)
                     return
-            _emit(_probe_file_quality(local_path))
-            return
+        _emit(_probe_file_quality(local_path))
+        return
 
-        # 2. Mornye local library lookup by track/artist (with optional album tie-break)
-        if conn is not None and title and artist:
-            q, file_path = _lookup_db_by_meta(conn, title, artist, album)
+    # 2. Mornye lookup (local_library.db -> history.db -> app_state.db)
+    if allow_mornye and title and artist:
+        meta, file_path = lookup_mornye_track_quality(title, artist, album)
+        if meta:
+            q = _format_quality(*meta)
             if q:
                 _emit(q)
                 return
-            if file_path:
-                _emit(_probe_file_quality(Path(file_path)))
-                return
-    except Exception:
-        pass
-    finally:
-        if conn is not None:
-            try:
-                conn.close()
-            except Exception:
-                pass
+        if file_path:
+            _emit(_probe_file_quality(Path(file_path)))
+            return
 
     _emit("")
 
