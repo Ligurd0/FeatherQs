@@ -13,6 +13,7 @@ TabButton {
     property real buttonIconRotation: 0
     property string buttonText
     property bool expanded: false
+    property bool showText: true
     property bool animateChanges: true
     property bool showToggledHighlight: true
     readonly property real visualWidth: root.expanded ? Math.min(root.parent && root.parent.width > 0 ? root.parent.width : 999, root.baseSize + 16 + itemText.implicitWidth) : root.baseSize
@@ -99,7 +100,7 @@ TabButton {
                 left: root.expanded ? parent.left : undefined
                 horizontalCenter: root.expanded ? undefined : parent.horizontalCenter
                 verticalCenter: parent.verticalCenter
-                verticalCenterOffset: root.expanded ? 0 : -8
+                verticalCenterOffset: (root.expanded || !root.showText) ? 0 : -7
             }
             MaterialSymbol {
                 id: navRailButtonIcon
@@ -123,7 +124,7 @@ TabButton {
 
         StyledText {
             id: itemText
-            visible: Config.options.settings.style !== "minimal"
+            visible: root.showText
             width: root.expanded ? Math.min(implicitWidth, Math.max(0, (root.parent && root.parent.width > 0 ? root.parent.width : 999) - root.baseSize - 12)) : Math.max(0, root.width - 4)
             elide: Text.ElideRight
             horizontalAlignment: root.expanded ? Text.AlignLeft : Text.AlignHCenter

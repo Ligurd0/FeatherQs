@@ -622,7 +622,6 @@ ContentPage {
                     }
                     ColorSelectionArray {
                         enabled: Config.options.custom.colorizeIcon
-                        opacity: enabled ? 1 : 0.4
                         icon: "palette"
                         text: Translation.tr("Icon color")
                         options: ["onLayer0", "primary", "secondary", "tertiary", "onPrimaryContainer", "onSecondaryContainer", "onTertiaryContainer"]
@@ -792,7 +791,6 @@ ContentPage {
                     }
                     ConfigSelectionArray {
                         enabled: page.defaultWorkspacesDesign
-                        opacity: page.defaultWorkspacesDesign ? 1 : 0.5
                         text: Translation.tr("Numbers style")
                         icon: "looks_3"
                         currentValue: JSON.stringify(Config.options.bar.workspaces.numberMap)
@@ -813,7 +811,6 @@ ContentPage {
                     }
                     ConfigSelectionArray {
                         enabled: page.defaultWorkspacesDesign
-                        opacity: page.defaultWorkspacesDesign ? 1 : 0.5
                         text: Translation.tr("Indicator style")
                         icon: "page_control"
                         currentValue: Config.options.bar.workspaces.indicatorStyle ?? "icon"

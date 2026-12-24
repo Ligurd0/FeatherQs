@@ -35,7 +35,23 @@ Item {
     // Built-in lightweight search state (zero idle overhead when inactive).
     property bool searchOpen: false
     property string searchQuery: ""
-    property var searchResults: root.searchQuery.trim().length > 0 ? SettingsSearchIndex.search(root.searchQuery, 12) : []
+    property int searchSelectedIndex: 0
+    readonly property bool searchHasQuery: root.searchOpen && root.searchQuery.trim().length > 0
+    property var searchResults: {
+        void SettingsSearchIndex.revision;
+        return root.searchQuery.trim().length > 0 ? SettingsSearchIndex.search(root.searchQuery, 20) : [];
+    }
+
+    onSearchQueryChanged: root.searchSelectedIndex = 0
+
+    function moveSearchSelection(delta) {
+        const count = root.searchResults.length;
+        if (count <= 0) {
+            root.searchSelectedIndex = 0;
+            return;
+        }
+        root.searchSelectedIndex = (root.searchSelectedIndex + delta + count) % count;
+    }
 
     function touchLru(pageIdx) {
         const next = [pageIdx];
@@ -53,6 +69,7 @@ Item {
     function closeSearchIfOpen() {
         if (!root.searchOpen && root.searchQuery.length === 0) return false;
         root.searchQuery = "";
+        root.searchSelectedIndex = 0;
         searchField.text = "";
         root.searchOpen = false;
         return true;
@@ -191,7 +208,7 @@ Item {
                 Layout.fillHeight: true
                 Layout.margins: 0
                 clip: true
-                implicitWidth: navRail.expanded ? 212 : (isMinimal ? fab.baseSize + 16 : 112)
+                implicitWidth: navRail.expanded ? 224 : (isMinimal ? fab.baseSize + 16 : 112)
                 color: isMinimal ? "transparent" : Appearance.colors.colLayer1
                 radius: Appearance.rounding.normal
 
@@ -256,7 +273,7 @@ Item {
                                         font.weight: Font.Medium
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: 92
+                                        Layout.minimumWidth: 0
                                     }
 
                                     StyledText {
@@ -265,7 +282,7 @@ Item {
                                         color: Appearance.colors.colSubtext
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: 92
+                                        Layout.minimumWidth: 0
 
                                         text: {
                                             const d = Config.options.profile.descriptionText;
@@ -277,38 +294,23 @@ Item {
                             }
 
                             MouseArea {
+                                id: profileHoverArea
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: root.showingProfile = !root.showingProfile
                             }
-                        }
 
-                        RippleButton {
-                            id: searchTriggerBtnExpanded
-                            visible: navRail.expanded
-                            opacity: root.searchOpen ? 0.55 : 1
-                            Layout.preferredWidth: 34
-                            Layout.preferredHeight: 34
-                            Layout.alignment: Qt.AlignVCenter
-                            buttonRadius: 17
-                            colBackground: Appearance.colors.colLayer2
-                            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
-                            onClicked: root.searchOpen ? root.closeSearchIfOpen() : root.focusSearch()
-                            contentItem: MaterialSymbol {
-                                anchors.centerIn: parent
-                                horizontalAlignment: Text.AlignHCenter
-                                text: root.searchOpen ? "close" : "search"
-                                iconSize: Appearance.font.pixelSize.larger
-                                color: Appearance.colors.colOnLayer1
-                            }
                             StyledToolTip {
-                                text: Translation.tr("Search settings") + " (Ctrl+F)"
+                                extraVisibleCondition: false
+                                alternativeVisibleCondition: profileHoverArea.containsMouse
+                                text: (Config.options.profile.displayName === "" ? SystemInfo.username : Config.options.profile.displayName) + "\n" + distroText.text
                             }
                         }
                     }
 
                     Rectangle {
-                        Layout.preferredWidth: navRail.expanded ? 180 : (isMinimal ? 44 : 72)
+                        Layout.preferredWidth: navRail.expanded ? 192 : (isMinimal ? 44 : 72)
                         Layout.alignment: navRail.expanded ? Qt.AlignHCenter : Qt.AlignHCenter
                         Layout.topMargin: 0
                         Layout.bottomMargin: 0
@@ -346,31 +348,64 @@ Item {
                         }
                     }
 
-                    FloatingActionButton {
-                        id: fab
+                    RowLayout {
                         visible: !isMinimal
+                        Layout.fillWidth: navRail.expanded
                         Layout.alignment: navRail.expanded ? Qt.AlignLeft : Qt.AlignHCenter
-                        Layout.bottomMargin: 0
-                        property bool justCopied: false
-                        iconText: justCopied ? "check" : "edit"
-                        buttonText: justCopied ? Translation.tr("Path copied") : Translation.tr("Config file")
-                        expanded: navRail.expanded
-                        animateChanges: root._animationsReady
-                        downAction: () => {
-                            Qt.openUrlExternally(`${Directories.config}/illogical-impulse/config.json`);
+                        spacing: 8
+
+                        FloatingActionButton {
+                            id: fab
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.bottomMargin: 0
+                            property bool justCopied: false
+                            iconText: justCopied ? "check" : "edit"
+                            buttonText: justCopied ? Translation.tr("Path copied") : Translation.tr("Config file")
+                            expanded: navRail.expanded
+                            animateChanges: root._animationsReady
+                            downAction: () => {
+                                Qt.openUrlExternally(`${Directories.config}/illogical-impulse/config.json`);
+                            }
+                            altAction: () => {
+                                Quickshell.clipboardText = CF.FileUtils.trimFileProtocol(`${Directories.config}/illogical-impulse/config.json`);
+                                fab.justCopied = true;
+                                revertTextTimer.restart();
+                            }
+                            Timer {
+                                id: revertTextTimer
+                                interval: 1500
+                                onTriggered: fab.justCopied = false
+                            }
+                            StyledToolTip {
+                                text: Translation.tr("Open the shell config file\nAlternatively right-click to copy path")
+                            }
                         }
-                        altAction: () => {
-                            Quickshell.clipboardText = CF.FileUtils.trimFileProtocol(`${Directories.config}/illogical-impulse/config.json`);
-                            fab.justCopied = true;
-                            revertTextTimer.restart();
+
+                        Item {
+                            Layout.fillWidth: true
+                            visible: navRail.expanded
                         }
-                        Timer {
-                            id: revertTextTimer
-                            interval: 1500
-                            onTriggered: fab.justCopied = false
-                        }
-                        StyledToolTip {
-                            text: Translation.tr("Open the shell config file\nAlternatively right-click to copy path")
+
+                        RippleButton {
+                            id: searchTriggerBtnExpanded
+                            visible: navRail.expanded
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 44
+                            Layout.alignment: Qt.AlignVCenter
+                            buttonRadius: 16
+                            colBackground: root.searchOpen ? Appearance.colors.colPrimaryContainer : Appearance.colors.colSecondaryContainer
+                            colBackgroundHover: root.searchOpen ? Appearance.colors.colPrimaryContainerHover : Appearance.colors.colSecondaryContainerHover
+                            onClicked: root.searchOpen ? root.closeSearchIfOpen() : root.focusSearch()
+                            contentItem: MaterialSymbol {
+                                anchors.centerIn: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                text: root.searchOpen ? "close" : "search"
+                                iconSize: Appearance.font.pixelSize.larger
+                                color: root.searchOpen ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnSecondaryContainer
+                            }
+                            StyledToolTip {
+                                text: Translation.tr("Search settings") + " (Ctrl+F)"
+                            }
                         }
                     }
 
@@ -378,6 +413,7 @@ Item {
                         Layout.topMargin: isMinimal ? 2 : (navRail.expanded ? 8 : 4)
                         currentIndex: root.currentPage
                         expanded: navRail.expanded
+                        showText: !root.isMinimal
                         animateChanges: root._animationsReady
                         colToggled: root.showingProfile ? "transparent" : Appearance.colors.colSecondaryContainer
                         Repeater {
@@ -391,6 +427,7 @@ Item {
                                     root.showingProfile = false;
                                 }
                                 expanded: navRail.expanded
+                                showText: !root.isMinimal
                                 animateChanges: root._animationsReady
                                 buttonIcon: modelData.icon
                                 buttonIconRotation: modelData.iconRotation || 0
@@ -410,176 +447,353 @@ Item {
                 color: "transparent"
                 radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut
 
-                Item {
+                ColumnLayout {
                     anchors.fill: parent
+                    spacing: 0
 
-                    // Expandable Quick Search bar & lazy results dropdown
-                    Rectangle {
-                        id: searchBar
-                        z: 25
-                        anchors.top: parent.top
-                        anchors.right: parent.right
-                        anchors.topMargin: 8
-                        anchors.rightMargin: 12
-                        width: root.searchOpen ? Math.min(340, parent.width - 24) : 0
-                        height: 36
-                        radius: 18
-                        visible: root.searchOpen
-                        color: Appearance.colors.colLayer2
-                        border.width: 1
-                        border.color: searchField.activeFocus ? Appearance.colors.colPrimary : Appearance.colors.colOutlineVariant
+                    // Dedicated non-overlapping Search Header
+                    Item {
+                        id: searchHeader
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: root.searchOpen ? 54 : 0
+                        visible: root.searchOpen || height > 1
+                        clip: true
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 6
-                            spacing: 6
-
-                            MaterialSymbol {
-                                text: "search"
-                                iconSize: Appearance.font.pixelSize.larger
-                                color: Appearance.colors.colSubtext
-                            }
-
-                            TextField {
-                                id: searchField
-                                Layout.fillWidth: true
-                                placeholderText: Translation.tr("Search settings") + "..."
-                                placeholderTextColor: Appearance.colors.colSubtext
-                                color: Appearance.colors.colOnLayer1
-                                background: null
-                                font.family: Appearance.font.family.main
-                                font.pixelSize: Appearance.font.pixelSize.small
-                                padding: 0
-                                onTextChanged: root.searchQuery = text
-                                Keys.onEscapePressed: event => {
-                                    root.closeSearchIfOpen();
-                                    event.accepted = true;
-                                }
-                                Keys.onReturnPressed: event => {
-                                    if (root.searchResults.length > 0) {
-                                        root.activateSearchResult(root.searchResults[0]);
-                                    }
-                                    event.accepted = true;
-                                }
-                            }
-
-                            RippleButton {
-                                implicitWidth: 26
-                                implicitHeight: 26
-                                buttonRadius: 13
-                                colBackground: "transparent"
-                                onClicked: root.closeSearchIfOpen()
-                                contentItem: MaterialSymbol {
-                                    anchors.centerIn: parent
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: "close"
-                                    iconSize: Appearance.font.pixelSize.normal
-                                    color: Appearance.colors.colSubtext
-                                }
-                            }
+                        Behavior on Layout.preferredHeight {
+                            enabled: root._animationsReady
+                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                         }
-                    }
 
-                    Loader {
-                        id: searchResultsLoader
-                        z: 24
-                        active: root.searchOpen && root.searchResults.length > 0
-                        anchors.top: searchBar.bottom
-                        anchors.right: searchBar.right
-                        anchors.topMargin: 6
-                        width: searchBar.width
-                        sourceComponent: Rectangle {
-                            height: Math.min(340, resultsList.contentHeight + 12)
-                            radius: Appearance.rounding.normal
+                        Rectangle {
+                            id: searchBar
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: 6
+                            width: Math.min(Math.max(200, parent.width - 36), 660)
+                            height: 40
+                            radius: 20
                             color: Appearance.m3colors.m3surfaceContainerHigh
-                            border.width: 1
-                            border.color: Appearance.colors.colOutlineVariant
-                            clip: true
+                            border.width: searchField.activeFocus ? 2 : 1
+                            border.color: searchField.activeFocus ? Appearance.colors.colPrimary : Appearance.colors.colOutlineVariant
 
-                            ListView {
-                                id: resultsList
+                            RowLayout {
                                 anchors.fill: parent
-                                anchors.margins: 6
-                                clip: true
-                                spacing: 2
-                                model: root.searchResults
-                                delegate: RippleButton {
-                                    required property var modelData
-                                    width: resultsList.width
-                                    implicitHeight: 42
-                                    buttonRadius: Appearance.rounding.small
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 6
+                                spacing: 8
+
+                                MaterialSymbol {
+                                    text: "search"
+                                    iconSize: Appearance.font.pixelSize.larger
+                                    color: searchField.activeFocus ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+                                }
+
+                                TextField {
+                                    id: searchField
+                                    Layout.fillWidth: true
+                                    placeholderText: Translation.tr("Search settings") + "..."
+                                    placeholderTextColor: Appearance.colors.colSubtext
+                                    color: Appearance.colors.colOnLayer1
+                                    background: null
+                                    font.family: Appearance.font.family.main
+                                    font.pixelSize: Appearance.font.pixelSize.small
+                                    padding: 0
+                                    onTextChanged: root.searchQuery = text
+                                    Keys.onEscapePressed: event => {
+                                        root.closeSearchIfOpen();
+                                        event.accepted = true;
+                                    }
+                                    Keys.onDownPressed: event => {
+                                        root.moveSearchSelection(1);
+                                        event.accepted = true;
+                                    }
+                                    Keys.onUpPressed: event => {
+                                        root.moveSearchSelection(-1);
+                                        event.accepted = true;
+                                    }
+                                    Keys.onReturnPressed: event => {
+                                        if (root.searchResults.length > 0) {
+                                            root.activateSearchResult(root.searchResults[root.searchSelectedIndex] ?? root.searchResults[0]);
+                                        }
+                                        event.accepted = true;
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: root.searchHasQuery
+                                    implicitWidth: countText.implicitWidth + 14
+                                    implicitHeight: 22
+                                    radius: 11
+                                    color: Appearance.colors.colSecondaryContainer
+
+                                    StyledText {
+                                        id: countText
+                                        anchors.centerIn: parent
+                                        text: String(root.searchResults.length)
+                                        font.pixelSize: Appearance.font.pixelSize.smaller
+                                        color: Appearance.colors.colOnSecondaryContainer
+                                    }
+                                }
+
+                                RippleButton {
+                                    implicitWidth: 28
+                                    implicitHeight: 28
+                                    buttonRadius: 14
                                     colBackground: "transparent"
                                     colBackgroundHover: Appearance.colors.colSecondaryContainerHover
-                                    onClicked: root.activateSearchResult(modelData)
-                                    contentItem: RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 10
-                                        spacing: 8
-
-                                        MaterialSymbol {
-                                            text: modelData.icon ?? "tune"
-                                            iconSize: Appearance.font.pixelSize.larger
-                                            color: Appearance.colors.colPrimary
-                                        }
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 0
-                                            StyledText {
-                                                Layout.fillWidth: true
-                                                text: modelData.label ?? ""
-                                                font.pixelSize: Appearance.font.pixelSize.small
-                                                color: Appearance.colors.colOnLayer1
-                                                elide: Text.ElideRight
-                                            }
-                                            StyledText {
-                                                Layout.fillWidth: true
-                                                visible: (modelData.section ?? "").length > 0
-                                                text: modelData.pageName + " • " + modelData.section
-                                                font.pixelSize: Appearance.font.pixelSize.smaller
-                                                color: Appearance.colors.colSubtext
-                                                elide: Text.ElideRight
-                                            }
-                                        }
+                                    onClicked: root.closeSearchIfOpen()
+                                    contentItem: MaterialSymbol {
+                                        anchors.centerIn: parent
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: "close"
+                                        iconSize: Appearance.font.pixelSize.normal
+                                        color: Appearance.colors.colSubtext
                                     }
                                 }
                             }
                         }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: searchBar.width
+                            height: 1
+                            color: Appearance.colors.colOutlineVariant
+                            opacity: 0.35
+                        }
                     }
 
-                    Repeater {
-                        id: pagesRepeater
-                        model: root.pages
+                    Item {
+                        id: contentHost
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+
+                        // Opaque dedicated Search Results view (hides active page when query is active)
                         Loader {
-                            id: pageLoader
-                            required property var modelData
-                            required property var index
-                            source: modelData.component
-                            asynchronous: false
-
-                            active: Config.ready && !root.showingProfile && root.lruPages.includes(index)
-
+                            id: searchResultsLoader
+                            z: 5
+                            active: root.searchHasQuery
+                            visible: active
                             anchors.fill: parent
+                            sourceComponent: Item {
+                                anchors.fill: parent
 
-                            property bool isActive: root.currentPage === index && !root.showingProfile
-                            property bool scrollReady: root.getSavedScroll(String(index)) <= 0
-                            opacity: (isActive && scrollReady) ? 1 : 0
-                            enabled: isActive
-                            visible: isActive
-                            anchors.topMargin: (isActive && scrollReady) ? 0 : 12
+                                readonly property real innerWidth: Math.min(Math.max(200, width - 36), 660)
 
-                            function syncPageVisible() {
-                                if (item && item.pageVisible !== undefined) {
-                                    item.pageVisible = isActive && root.panelActive;
+                                Connections {
+                                    target: root
+                                    function onSearchSelectedIndexChanged() {
+                                        if (resultsList.visible && root.searchSelectedIndex >= 0 && root.searchSelectedIndex < resultsList.count) {
+                                            resultsList.positionViewAtIndex(root.searchSelectedIndex, ListView.Contain);
+                                        }
+                                    }
+                                }
+
+                                ListView {
+                                    id: resultsList
+                                    visible: root.searchResults.length > 0
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    anchors.topMargin: 12
+                                    anchors.bottomMargin: 12
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: parent.innerWidth
+                                    clip: true
+                                    spacing: 4
+                                    currentIndex: root.searchSelectedIndex
+                                    model: root.searchResults
+                                    ScrollBar.vertical: StyledScrollBar {}
+                                    delegate: RippleButton {
+                                        required property var modelData
+                                        required property int index
+                                        readonly property bool isCurrent: index === root.searchSelectedIndex
+                                        width: resultsList.width
+                                        implicitHeight: 52
+                                        buttonRadius: Appearance.rounding.normal
+                                        colBackground: isCurrent ? Appearance.colors.colSecondaryContainer : Appearance.colors.colLayer1
+                                        colBackgroundHover: isCurrent ? Appearance.colors.colSecondaryContainerHover : Appearance.colors.colLayer2Hover
+                                        onClicked: root.activateSearchResult(modelData)
+                                        contentItem: RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 14
+                                            anchors.rightMargin: 14
+                                            spacing: 12
+
+                                            MaterialSymbol {
+                                                text: modelData.icon ?? "tune"
+                                                iconSize: Appearance.font.pixelSize.larger
+                                                color: isCurrent ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colPrimary
+                                            }
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                spacing: 1
+                                                StyledText {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.label ?? ""
+                                                    font.pixelSize: Appearance.font.pixelSize.small
+                                                    font.weight: Font.Medium
+                                                    color: isCurrent ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer1
+                                                    elide: Text.ElideRight
+                                                }
+                                                StyledText {
+                                                    Layout.fillWidth: true
+                                                    visible: (modelData.section ?? "").length > 0
+                                                    text: modelData.pageName + " • " + modelData.section
+                                                    font.pixelSize: Appearance.font.pixelSize.smaller
+                                                    color: isCurrent ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colSubtext
+                                                    opacity: isCurrent ? 0.8 : 1
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                            MaterialSymbol {
+                                                text: "chevron_right"
+                                                iconSize: Appearance.font.pixelSize.normal
+                                                color: isCurrent ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colSubtext
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    visible: root.searchResults.length === 0
+                                    anchors.centerIn: parent
+                                    spacing: 8
+
+                                    MaterialSymbol {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: "search_off"
+                                        iconSize: 36
+                                        color: Appearance.colors.colSubtext
+                                    }
+                                    StyledText {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: Translation.tr("No results found")
+                                        font.pixelSize: Appearance.font.pixelSize.normal
+                                        color: Appearance.colors.colSubtext
+                                    }
                                 }
                             }
+                        }
+
+                        Repeater {
+                            id: pagesRepeater
+                            model: root.pages
+                            Loader {
+                                id: pageLoader
+                                required property var modelData
+                                required property var index
+                                source: modelData.component
+                                asynchronous: false
+
+                                active: Config.ready && !root.showingProfile && root.lruPages.includes(index)
+
+                                anchors.fill: parent
+
+                                property bool isActive: root.currentPage === index && !root.showingProfile
+                                property bool scrollReady: root.getSavedScroll(String(index)) <= 0
+                                opacity: (isActive && scrollReady) ? 1 : 0
+                                enabled: isActive && !root.searchHasQuery
+                                visible: isActive && !root.searchHasQuery
+                                anchors.topMargin: (isActive && scrollReady) ? 0 : 12
+
+                                function syncPageVisible() {
+                                    if (item && item.pageVisible !== undefined) {
+                                        item.pageVisible = isActive && root.panelActive && !root.searchHasQuery;
+                                    }
+                                }
+
+                                function tryRestoreScroll(force) {
+                                    if (scrollReady) return;
+                                    const savedY = root.getSavedScroll(String(index));
+                                    if (savedY <= 0 || !item || item.contentY === undefined) {
+                                        scrollFallbackTimer.stop();
+                                        scrollReady = true;
+                                        return;
+                                    }
+                                    const ch = item.contentHeight ?? 0;
+                                    const h = item.height ?? 0;
+                                    const maxY = Math.max(0, ch - h);
+                                    if (force || (h > 0 && maxY >= savedY)) {
+                                        item.contentY = Math.max(0, Math.min(maxY, savedY));
+                                        scrollFallbackTimer.stop();
+                                        scrollReady = true;
+                                    }
+                                }
+
+                                Connections {
+                                    target: pageLoader.item
+                                    enabled: !pageLoader.scrollReady
+                                    ignoreUnknownSignals: true
+                                    function onContentHeightChanged() { pageLoader.tryRestoreScroll(false); }
+                                    function onHeightChanged() { pageLoader.tryRestoreScroll(false); }
+                                }
+
+                                Timer {
+                                    id: scrollFallbackTimer
+                                    interval: 100
+                                    onTriggered: pageLoader.tryRestoreScroll(true)
+                                }
+
+                                onLoaded: {
+                                    syncPageVisible();
+                                    if (!scrollReady) {
+                                        tryRestoreScroll(false);
+                                        if (!scrollReady) scrollFallbackTimer.restart();
+                                    }
+                                    if (isActive) {
+                                        GlobalStates.currentPageInstance = item;
+                                    }
+                                }
+
+                                onIsActiveChanged: {
+                                    syncPageVisible();
+                                    if (!isActive && item) {
+                                        root.savePageScroll(String(index), item, scrollReady);
+                                    }
+                                    if (isActive && item) {
+                                        GlobalStates.currentPageInstance = item;
+                                    } else if (!isActive && GlobalStates.currentPageInstance === item) {
+                                        GlobalStates.currentPageInstance = null;
+                                    }
+                                }
+
+                                Connections {
+                                    target: root
+                                    function onPanelActiveChanged() { pageLoader.syncPageVisible(); }
+                                    function onSearchHasQueryChanged() { pageLoader.syncPageVisible(); }
+                                }
+
+                                Component.onDestruction: root.savePageScroll(String(index), item, scrollReady)
+
+                                Behavior on opacity {
+                                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                                }
+                                Behavior on anchors.topMargin {
+                                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                                }
+                            }
+                        }
+
+                        Loader {
+                            id: profileLoader
+                            asynchronous: false
+                            active: Config.ready && root.showingProfile
+                            anchors.fill: parent
+                            source: Qt.resolvedUrl("pages/Profile.qml")
+
+                            property bool isActive: root.showingProfile
+                            property bool scrollReady: root.getSavedScroll("profile") <= 0
+                            opacity: (isActive && scrollReady) ? 1 : 0
+                            enabled: isActive && !root.searchHasQuery
+                            visible: isActive && !root.searchHasQuery
+                            anchors.topMargin: (isActive && scrollReady) ? 0 : 12
 
                             function tryRestoreScroll(force) {
                                 if (scrollReady) return;
-                                const savedY = root.getSavedScroll(String(index));
+                                const savedY = root.getSavedScroll("profile");
                                 if (savedY <= 0 || !item || item.contentY === undefined) {
-                                    scrollFallbackTimer.stop();
+                                    profileScrollFallbackTimer.stop();
                                     scrollReady = true;
                                     return;
                                 }
@@ -588,30 +802,29 @@ Item {
                                 const maxY = Math.max(0, ch - h);
                                 if (force || (h > 0 && maxY >= savedY)) {
                                     item.contentY = Math.max(0, Math.min(maxY, savedY));
-                                    scrollFallbackTimer.stop();
+                                    profileScrollFallbackTimer.stop();
                                     scrollReady = true;
                                 }
                             }
 
                             Connections {
-                                target: pageLoader.item
-                                enabled: !pageLoader.scrollReady
+                                target: profileLoader.item
+                                enabled: !profileLoader.scrollReady
                                 ignoreUnknownSignals: true
-                                function onContentHeightChanged() { pageLoader.tryRestoreScroll(false); }
-                                function onHeightChanged() { pageLoader.tryRestoreScroll(false); }
+                                function onContentHeightChanged() { profileLoader.tryRestoreScroll(false); }
+                                function onHeightChanged() { profileLoader.tryRestoreScroll(false); }
                             }
 
                             Timer {
-                                id: scrollFallbackTimer
+                                id: profileScrollFallbackTimer
                                 interval: 100
-                                onTriggered: pageLoader.tryRestoreScroll(true)
+                                onTriggered: profileLoader.tryRestoreScroll(true)
                             }
 
                             onLoaded: {
-                                syncPageVisible();
                                 if (!scrollReady) {
                                     tryRestoreScroll(false);
-                                    if (!scrollReady) scrollFallbackTimer.restart();
+                                    if (!scrollReady) profileScrollFallbackTimer.restart();
                                 }
                                 if (isActive) {
                                     GlobalStates.currentPageInstance = item;
@@ -619,9 +832,8 @@ Item {
                             }
 
                             onIsActiveChanged: {
-                                syncPageVisible();
                                 if (!isActive && item) {
-                                    root.savePageScroll(String(index), item, scrollReady);
+                                    root.savePageScroll("profile", item, scrollReady);
                                 }
                                 if (isActive && item) {
                                     GlobalStates.currentPageInstance = item;
@@ -630,12 +842,7 @@ Item {
                                 }
                             }
 
-                            Connections {
-                                target: root
-                                function onPanelActiveChanged() { pageLoader.syncPageVisible(); }
-                            }
-
-                            Component.onDestruction: root.savePageScroll(String(index), item, scrollReady)
+                            Component.onDestruction: root.savePageScroll("profile", item, scrollReady)
 
                             Behavior on opacity {
                                 NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
@@ -643,83 +850,6 @@ Item {
                             Behavior on anchors.topMargin {
                                 NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                             }
-                        }
-                    }
-
-                    Loader {
-                        id: profileLoader
-                        asynchronous: false
-                        active: Config.ready && root.showingProfile
-                        anchors.fill: parent
-                        source: Qt.resolvedUrl("pages/Profile.qml")
-
-                        property bool isActive: root.showingProfile
-                        property bool scrollReady: root.getSavedScroll("profile") <= 0
-                        opacity: (isActive && scrollReady) ? 1 : 0
-                        enabled: isActive
-                        visible: isActive
-                        anchors.topMargin: (isActive && scrollReady) ? 0 : 12
-
-                        function tryRestoreScroll(force) {
-                            if (scrollReady) return;
-                            const savedY = root.getSavedScroll("profile");
-                            if (savedY <= 0 || !item || item.contentY === undefined) {
-                                profileScrollFallbackTimer.stop();
-                                scrollReady = true;
-                                return;
-                            }
-                            const ch = item.contentHeight ?? 0;
-                            const h = item.height ?? 0;
-                            const maxY = Math.max(0, ch - h);
-                            if (force || (h > 0 && maxY >= savedY)) {
-                                item.contentY = Math.max(0, Math.min(maxY, savedY));
-                                profileScrollFallbackTimer.stop();
-                                scrollReady = true;
-                            }
-                        }
-
-                        Connections {
-                            target: profileLoader.item
-                            enabled: !profileLoader.scrollReady
-                            ignoreUnknownSignals: true
-                            function onContentHeightChanged() { profileLoader.tryRestoreScroll(false); }
-                            function onHeightChanged() { profileLoader.tryRestoreScroll(false); }
-                        }
-
-                        Timer {
-                            id: profileScrollFallbackTimer
-                            interval: 100
-                            onTriggered: profileLoader.tryRestoreScroll(true)
-                        }
-
-                        onLoaded: {
-                            if (!scrollReady) {
-                                tryRestoreScroll(false);
-                                if (!scrollReady) profileScrollFallbackTimer.restart();
-                            }
-                            if (isActive) {
-                                GlobalStates.currentPageInstance = item;
-                            }
-                        }
-
-                        onIsActiveChanged: {
-                            if (!isActive && item) {
-                                root.savePageScroll("profile", item, scrollReady);
-                            }
-                            if (isActive && item) {
-                                GlobalStates.currentPageInstance = item;
-                            } else if (!isActive && GlobalStates.currentPageInstance === item) {
-                                GlobalStates.currentPageInstance = null;
-                            }
-                        }
-
-                        Component.onDestruction: root.savePageScroll("profile", item, scrollReady)
-
-                        Behavior on opacity {
-                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
-                        }
-                        Behavior on anchors.topMargin {
-                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                         }
                     }
                 }

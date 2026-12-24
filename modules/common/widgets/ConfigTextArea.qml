@@ -1,6 +1,7 @@
 import qs.services
 import qs.modules.common.widgets
 import qs.modules.common
+import qs.modules.common.functions as CF
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
@@ -11,7 +12,7 @@ RowLayout {
     property string text: ""
     property string description: ""
     property string buttonIcon: ""
-    property alias placeholderText: textArea.placeholderText
+    property string placeholderText: ""
     property alias value: textArea.text
     property alias textArea: textArea
     property bool filled: true
@@ -21,7 +22,7 @@ RowLayout {
     property bool autoOsk: true
     property real fieldWidth: 220
     property real fieldHeight: 40
-    property color colBackground: filled ? Appearance.colors.colLayer1 : "transparent"
+    property color colBackground: filled ? Appearance.colors.colLayer2 : "transparent"
     property color colBackgroundFocused: filled ? Appearance.colors.colLayer2 : "transparent"
     property color colBorder: Appearance.colors.colOutlineVariant
     property color colBorderFocused: Appearance.colors.colPrimary
@@ -78,8 +79,10 @@ RowLayout {
         radius: root.cornerRadius
         clip: true
         color: textArea.activeFocus ? root.colBackgroundFocused : root.colBackground
-        border.width: (hoverHandler.hovered || textArea.activeFocus) ? (textArea.activeFocus ? 2 : 1) : 0
-        border.color: textArea.activeFocus ? root.colBorderFocused : root.colBorder
+        border.width: textArea.activeFocus ? 2 : (root.filled || root.showBorder || hoverHandler.hovered ? 1 : 0)
+        border.color: textArea.activeFocus
+            ? root.colBorderFocused
+            : (hoverHandler.hovered ? Appearance.colors.colOutline : CF.ColorUtils.transparentize(root.colBorder, 0.55))
 
         Behavior on color {
             ColorAnimation { duration: Appearance.animation.elementMoveFast.duration }
@@ -113,8 +116,10 @@ RowLayout {
             anchors.leftMargin: 12
             anchors.rightMargin: 12
             enabled: root.enabled
-            wrapMode: TextArea.Wrap
+            wrapMode: root.multiline ? TextEdit.Wrap : TextEdit.NoWrap
             verticalAlignment: root.multiline ? TextEdit.AlignTop : TextEdit.AlignVCenter
+            leftPadding: 0
+            rightPadding: 0
             topPadding: root.multiline ? 10 : 0
             bottomPadding: root.multiline ? 10 : 0
             selectByMouse: true
@@ -148,6 +153,20 @@ RowLayout {
                 event.accepted = true
                 root.confirmClicked()
             }
+        }
+
+        StyledText {
+            anchors.fill: textArea
+            visible: textArea.text.length === 0 && !textArea.preeditText && root.placeholderText.length > 0
+            text: root.placeholderText
+            font: textArea.font
+            color: Appearance.colors.colSubtext
+            opacity: root.enabled ? 1 : 0.4
+            topPadding: textArea.topPadding
+            bottomPadding: textArea.bottomPadding
+            verticalAlignment: root.multiline ? Text.AlignTop : Text.AlignVCenter
+            wrapMode: root.multiline ? Text.WordWrap : Text.NoWrap
+            elide: root.multiline ? Text.ElideNone : Text.ElideRight
         }
     }
 

@@ -332,8 +332,10 @@ ContentPage {
                                     color: Appearance.colors.colOnLayer1
                                 }
                                 ConfigSelectionArray {
-                                    Layout.fillWidth: false
-                                    Layout.alignment: Qt.AlignRight
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 0
+                                    Layout.rightMargin: 0
+                                    alignButtonsRight: true
                                     currentValue: Config.options.policies.ai
                                     onSelected: newValue => { Config.options.policies.ai = newValue }
                                     options: [
@@ -370,8 +372,10 @@ ContentPage {
                                     color: Appearance.colors.colOnLayer1
                                 }
                                 ConfigSelectionArray {
-                                    Layout.fillWidth: false
-                                    Layout.alignment: Qt.AlignRight
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 0
+                                    Layout.rightMargin: 0
+                                    alignButtonsRight: true
                                     currentValue: Config.options.policies.weeb
                                     onSelected: newValue => { Config.options.policies.weeb = newValue }
                                     options: [
@@ -400,7 +404,7 @@ ContentPage {
                         spacing: 8
 
                         RowLayout {
-                            spacing: 8
+                            spacing: 16
                             ConfigSwitch {
                                 buttonIcon: "translate"
                                 text: Translation.tr("Enable Translator")
@@ -639,7 +643,7 @@ ContentPage {
                             buttonIcon: "position_bottom_left"
                             text: Translation.tr("Bottom-left")
                             textRole: "displayName"
-                            fieldWidth: 220
+                            fieldWidth: 250
                             model: GlobalStates.hotCornerOptions
                             currentValue: Config.options.sidebar.cornerOpen.bottomLeftAction
                             onSelected: newValue => { Config.options.sidebar.cornerOpen.bottomLeftAction = newValue }
@@ -649,7 +653,7 @@ ContentPage {
                             buttonIcon: "position_bottom_right"
                             text: Translation.tr("Bottom-right")
                             textRole: "displayName"
-                            fieldWidth: 220
+                            fieldWidth: 250
                             model: GlobalStates.hotCornerOptions
                             currentValue: Config.options.sidebar.cornerOpen.bottomRightAction
                             onSelected: newValue => { Config.options.sidebar.cornerOpen.bottomRightAction = newValue }
@@ -755,48 +759,60 @@ ContentPage {
                             }
                         }
 
-                        ConfigRow {
-                            uniform: true
+                        Item {
+                            Layout.fillWidth: true
                             visible: Config.options.overview.style !== "niri"
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.leftMargin: 24
-                            ConfigSelectionArray {
-                                Layout.alignment: Qt.AlignHCenter
-                                currentValue: Config.options.overview.orderRightLeft
-                                onSelected: newValue => {
-                                    Config.options.overview.orderRightLeft = newValue
-                                }
-                                options: [
-                                    {
-                                        displayName: Translation.tr("Left to right"),
-                                        icon: "arrow_forward",
-                                        value: 0
-                                    },
-                                    {
-                                        displayName: Translation.tr("Right to left"),
-                                        icon: "arrow_back",
-                                        value: 1
+                            implicitHeight: overviewOrderFlow.implicitHeight
+
+                            Flow {
+                                id: overviewOrderFlow
+                                readonly property real naturalWidth: orderHoriz.implicitWidth + spacing + orderVert.implicitWidth
+                                width: Math.min(parent.width, naturalWidth)
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: 12
+
+                                ConfigSelectionArray {
+                                    id: orderHoriz
+                                    Layout.leftMargin: 0
+                                    Layout.rightMargin: 0
+                                    currentValue: Config.options.overview.orderRightLeft
+                                    onSelected: newValue => {
+                                        Config.options.overview.orderRightLeft = newValue
                                     }
-                                ]
-                            }
-                            ConfigSelectionArray {
-                                Layout.alignment: Qt.AlignHCenter
-                                currentValue: Config.options.overview.orderBottomUp
-                                onSelected: newValue => {
-                                    Config.options.overview.orderBottomUp = newValue
+                                    options: [
+                                        {
+                                            displayName: Translation.tr("Left to right"),
+                                            icon: "arrow_forward",
+                                            value: 0
+                                        },
+                                        {
+                                            displayName: Translation.tr("Right to left"),
+                                            icon: "arrow_back",
+                                            value: 1
+                                        }
+                                    ]
                                 }
-                                options: [
-                                    {
-                                        displayName: Translation.tr("Top-down"),
-                                        icon: "arrow_downward",
-                                        value: 0
-                                    },
-                                    {
-                                        displayName: Translation.tr("Bottom-up"),
-                                        icon: "arrow_upward",
-                                        value: 1
+                                ConfigSelectionArray {
+                                    id: orderVert
+                                    Layout.leftMargin: 0
+                                    Layout.rightMargin: 0
+                                    currentValue: Config.options.overview.orderBottomUp
+                                    onSelected: newValue => {
+                                        Config.options.overview.orderBottomUp = newValue
                                     }
-                                ]
+                                    options: [
+                                        {
+                                            displayName: Translation.tr("Top-down"),
+                                            icon: "arrow_downward",
+                                            value: 0
+                                        },
+                                        {
+                                            displayName: Translation.tr("Bottom-up"),
+                                            icon: "arrow_upward",
+                                            value: 1
+                                        }
+                                    ]
+                                }
                             }
                         }
                     }
@@ -1231,10 +1247,14 @@ ContentPage {
                                 }
                                 RippleButtonWithIcon {
                                     id: editorButton
-                                    Layout.fillWidth: true
+                                    Layout.fillWidth: false
+                                    Layout.preferredWidth: crosshairCodeField.fieldWidth
                                     Layout.rightMargin: 6
                                     Layout.preferredHeight: 40
                                     buttonRadius: Appearance.rounding.normal
+                                    colBackground: Appearance.colors.colSecondaryContainer
+                                    colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                                    colRipple: Appearance.colors.colSecondaryContainerActive
                                     materialIcon: "open_in_new"
                                     mainText: Translation.tr("Open editor")
                                     onClicked: {
@@ -1643,14 +1663,11 @@ ContentPage {
                         checked: Config.options.appearance.wallpaperTheming.lockKonsoleColors
                         onCheckedChanged: { Config.options.appearance.wallpaperTheming.lockKonsoleColors = checked }
                     }
-                    ConfigRow {
-                        uniform: true
-                        ConfigSwitch {
-                            buttonIcon: "dark_mode"
-                            text: Translation.tr("Force dark mode in terminal")
-                            checked: Config.options.appearance.wallpaperTheming.terminalGenerationProps.forceDarkMode
-                            onCheckedChanged: { Config.options.appearance.wallpaperTheming.terminalGenerationProps.forceDarkMode = checked }
-                        }
+                    ConfigSwitch {
+                        buttonIcon: "dark_mode"
+                        text: Translation.tr("Force dark mode in terminal")
+                        checked: Config.options.appearance.wallpaperTheming.terminalGenerationProps.forceDarkMode
+                        onCheckedChanged: { Config.options.appearance.wallpaperTheming.terminalGenerationProps.forceDarkMode = checked }
                     }
                     ConfigSpinBox {
                         icon: "invert_colors"

@@ -24,18 +24,24 @@ Item {
     ]
     property var currentValue: null
     property bool textOnlyWhenActive: false
+    property bool alignButtonsRight: false
     property bool shouldStack: false
     property real naturalButtonsWidth: 0
     property bool _alive: true
 
     signal selected(var newValue)
 
+    opacity: root.enabled ? 1 : 0.4
     Layout.fillWidth: true
     Layout.leftMargin: 8
     Layout.rightMargin: 8
 
+    implicitWidth: root.text === ""
+        ? (root.naturalButtonsWidth > 0 ? Math.ceil(root.naturalButtonsWidth) + 2 : 0)
+        : 0
+
     readonly property real naturalLabelWidth: root.text !== ""
-        ? ((iconSymbol.visible ? iconSymbol.implicitWidth + 10 : 0) + labelWidget.implicitWidth)
+        ? ((iconSymbol.visible ? iconSymbol.implicitWidth + 10 : 0) + labelMetrics.advanceWidth)
         : 0
 
     implicitHeight: root.text === ""
@@ -112,6 +118,13 @@ Item {
         Qt.callLater(root._safeUpdateCorners);
     }
 
+    TextMetrics {
+        id: labelMetrics
+        font: labelWidget.font
+        text: root.text
+        onAdvanceWidthChanged: root._safeUpdateStack()
+    }
+
     Row {
         id: labelRow
         visible: root.text !== ""
@@ -123,7 +136,6 @@ Item {
         OptionalMaterialSymbol {
             id: iconSymbol
             icon: root.icon
-            opacity: root.enabled ? 1 : 0.4
             anchors.verticalCenter: parent.verticalCenter
         }
         StyledText {
@@ -132,19 +144,23 @@ Item {
             wrapMode: Text.Wrap
             text: root.text
             color: Appearance.colors.colOnSecondaryContainer
-            opacity: root.enabled ? 1 : 0.4
             anchors.verticalCenter: parent.verticalCenter
-            onImplicitWidthChanged: root._safeUpdateStack()
         }
     }
 
     Flow {
         id: buttonsFlow
-        x: (root.shouldStack || root.text === "") ? 0 : Math.max(0, root.width - width)
+        x: root.text === ""
+            ? (root.alignButtonsRight ? Math.max(0, root.width - width) : 0)
+            : (root.shouldStack ? 0 : Math.max(0, root.width - width))
         y: (root.shouldStack && root.text !== "") ? (labelRow.implicitHeight + 8) : Math.max(0, (root.height - height) / 2)
-        width: (root.shouldStack || root.text === "")
-            ? root.width
-            : Math.min(root.width, Math.ceil(root.naturalButtonsWidth) + 2)
+        width: root.text === ""
+            ? (root.width > 0
+                ? Math.min(root.width, root.naturalButtonsWidth > 0 ? Math.ceil(root.naturalButtonsWidth) + 2 : root.width)
+                : Math.ceil(root.naturalButtonsWidth) + 2)
+            : (root.shouldStack
+                ? root.width
+                : Math.min(root.width, Math.ceil(root.naturalButtonsWidth) + 2))
         spacing: 2
         clip: root.textOnlyWhenActive
 

@@ -117,6 +117,7 @@ Rectangle {
             clip: true
 
             StyledImage {
+                id: previewImage
                 anchors.fill: parent
                 fillMode: Image.PreserveAspectCrop
                 source: root.imageSource
@@ -124,12 +125,12 @@ Rectangle {
                 antialiasing: true
                 sourceSize.width: 480
                 sourceSize.height: 260
-                visible: root.imageSource !== ""
+                visible: root.imageSource !== "" && previewImage.status === Image.Ready
             }
 
             MaterialSymbol {
                 anchors.centerIn: parent
-                visible: root.imageSource === ""
+                visible: root.imageSource === "" || previewImage.status !== Image.Ready
                 text: "wallpaper"
                 iconSize: Appearance.font.pixelSize.huge
                 color: Appearance.colors.colSubtext
@@ -160,7 +161,7 @@ Rectangle {
                 colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colPrimaryContainerHover, 0.8)
                 colBackgroundActive: Appearance.colors.colPrimaryContainerActive
                 contentItem: StyledText {
-                    text: "Remove"
+                    text: Translation.tr("Remove")
                     color: Appearance.colors.colPrimary
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -183,7 +184,7 @@ Rectangle {
                 colBackgroundHover: Appearance.colors.colPrimaryContainerHover
                 colBackgroundActive: Appearance.colors.colPrimaryContainerActive
                 contentItem: StyledText {
-                    text: "Apply"
+                    text: Translation.tr("Apply")
                     color: Appearance.colors.colOnPrimaryContainer
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter

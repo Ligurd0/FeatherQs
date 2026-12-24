@@ -1944,5 +1944,6 @@
   "No images found in folder": "В папке нет изображений",
   "Archives Hyprland, FeatherQs, shell configs, themes, wallpapers, avatar, assets, and an auto-restore script into a single ZIP": "Архивирует Hyprland, FeatherQs, конфиги, темы, обои, аватар, ассеты и скрипт автовосстановления в один ZIP",
   "Generate\nTypically takes 2 minutes": "Сгенерировать\nОбычно занимает 2 минуты",
-  "Generating...\nDon't close this window!": "Генерация...\nНе закрывайте это окно!"
+  "Generating...\nDon't close this window!": "Генерация...\nНе закрывайте это окно!",
+  "No results found": "Ничего не найдено"
 }

@@ -532,7 +532,7 @@ ContentPage {
             shape: MaterialShape.Shape.Pill
             title: Translation.tr("Weather")
             contentPage: page
-            estimatedHeight: 260
+            estimatedHeight: 570
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -587,12 +587,14 @@ ContentPage {
                         }
                     }
                 }
+                WorldMap {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 300
+                    Layout.topMargin: 10
+                    animating: page.pageVisible
+                }
                 }
             }
-        }
-        WorldMap {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 300
         }
     }
 }

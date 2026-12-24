@@ -458,7 +458,6 @@ ContentPage {
                                 }
                                 ColorSelectionArray {
                                     enabled: !Config.options.background.centeredWallpaperTransparent
-                                    opacity: enabled ? 1 : 0.4
                                     icon: "palette"
                                     text: Translation.tr("Background Color")
                                     currentValue: Config.options.background.centeredWallpaperColor
@@ -558,12 +557,15 @@ ContentPage {
                             implicitWidth: resetLabel.implicitWidth + 24
                             implicitHeight: 36
                             buttonRadius: Appearance.rounding.full
+                            colBackground: Appearance.colors.colSecondaryContainer
+                            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                            colRipple: Appearance.colors.colSecondaryContainerActive
                             onClicked: Collage.reset()
                             contentItem: StyledText {
                                 id: resetLabel
                                 anchors.centerIn: parent
                                 text: Translation.tr("Reset layout")
-                                color: Appearance.colors.colOnLayer1
+                                color: Appearance.colors.colOnSecondaryContainer
                             }
                         }
                     }
@@ -1628,11 +1630,16 @@ ContentPage {
                                     }
                                 }
                                 StyledText {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
                                     text: widgetCard.modelData.name
                                     font.pixelSize: Appearance.font.pixelSize.normal
                                     color: Appearance.colors.colOnLayer1
                                 }
                                 StyledText {
+                                    Layout.fillWidth: true
+                                    Layout.rightMargin: 32
+                                    elide: Text.ElideRight
                                     text: widgetCard.widgetEnabled ? Translation.tr("Enabled") : Translation.tr("Disabled")
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     color: Appearance.colors.colSubtext

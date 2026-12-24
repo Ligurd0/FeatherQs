@@ -97,6 +97,7 @@ ContentPage {
                             Layout.fillWidth: true
                             buttonIcon: "aspect_ratio"
                             text: Translation.tr("Resolution & Refresh Rate")
+                            fieldWidth: 240
                             textRole: "display"
                             model: (monitorConfig.monitors[monitorCanvas.selectedIndex]?.availableModes ?? [])
                                 .map(mode => ({ display: mode, value: mode }))
@@ -209,6 +210,7 @@ ContentPage {
                             Layout.fillWidth: true
                             buttonIcon: "palette"
                             text: Translation.tr("Color management")
+                            fieldWidth: 240
                             enabled: monitorConfig.monitors[monitorCanvas.selectedIndex]?.hdrSupported !== false
                             model: [
                                 { displayName: Translation.tr("Auto"),       icon: "auto_awesome",  value: "auto"    },

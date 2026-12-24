@@ -9,6 +9,7 @@ Item {
     clip: true
 
     property real dotSize: 2.2
+    property bool animating: true
     property color dotColor: Appearance.colors.colLayer0Border 
     property color markerColor: Appearance.colors.colPrimary
     property color glowColorCenter: "transparent"
@@ -118,10 +119,12 @@ Item {
             opacity: 0.8
 
             SequentialAnimation on scale {
+                running: root.animating && root.visible && marker.visible
                 loops: Animation.Infinite
                 NumberAnimation { from: 0.5; to: 2.2; duration: 1400; easing.type: Easing.OutCubic }
             }
             SequentialAnimation on opacity {
+                running: root.animating && root.visible && marker.visible
                 loops: Animation.Infinite
                 NumberAnimation { from: 0.7; to: 0.0; duration: 1400; easing.type: Easing.OutCubic }
             }
@@ -136,6 +139,7 @@ Item {
             color: root.markerColor
 
             SequentialAnimation on opacity {
+                running: root.animating && root.visible && marker.visible
                 loops: Animation.Infinite
                 NumberAnimation { from: 1.0; to: 0.4; duration: 900; easing.type: Easing.InOutSine }
                 NumberAnimation { from: 0.4; to: 1.0; duration: 900; easing.type: Easing.InOutSine }

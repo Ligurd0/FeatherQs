@@ -25,14 +25,14 @@ Singleton {
         || ((Config.options?.time?.secondPrecision ?? false)
             && (Config.options?.background?.widgets?.clock?.enable ?? false)
             && root._desktopClockStyle === "cookie")
-        || GlobalStates.settingsOpen
+        || (GlobalStates.settingsOpen && (Config.options?.time?.secondPrecision ?? false))
 
     property var clock: SystemClock {
         id: clock
         precision: root.needsSeconds ? SystemClock.Seconds : SystemClock.Minutes
         onMinutesChanged: root.syncDateTime()
         onSecondsChanged: {
-            if (root._formatHasSeconds || (Config.options?.bar?.clock?.showSeconds ?? false)) {
+            if (root._formatHasSeconds || (Config.options?.bar?.clock?.showSeconds ?? false) || (GlobalStates.settingsOpen && (Config.options?.time?.secondPrecision ?? false))) {
                 root.syncTimeOnly();
             }
         }

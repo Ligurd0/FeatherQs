@@ -15,7 +15,7 @@ RowLayout {
     property var currentValue: undefined
 
     property real fieldWidth: 220
-    property bool fixedWidth: false
+    property bool fixedWidth: true
     property bool searchable: false
 
     readonly property real _effectiveFieldWidth: root.fixedWidth ? Math.max(root.fieldWidth, 120) : Math.max(root.fieldWidth, 180)
@@ -57,6 +57,7 @@ RowLayout {
 
     Loader {
         id: comboLoader
+        opacity: root.enabled ? 1 : 0.4
         Layout.fillWidth: !root.fixedWidth
         Layout.preferredWidth: root._effectiveFieldWidth
         Layout.minimumWidth: Math.min(root._effectiveFieldWidth, 160)

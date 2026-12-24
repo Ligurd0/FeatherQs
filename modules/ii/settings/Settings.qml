@@ -238,6 +238,11 @@ Scope {
                     }
 
                     if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
+                        if (settingsContent.searchOpen) {
+                            settingsContent.moveSearchSelection(event.key === Qt.Key_Down ? 1 : -1);
+                            event.accepted = true;
+                            return;
+                        }
                         const instance = GlobalStates.currentPageInstance;
                         if (instance && instance.contentY !== undefined) {
                             const step = 60;
@@ -250,12 +255,26 @@ Scope {
                     }
                 }
 
+                MouseArea {
+                    id: bgDragHandle
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 44
+                    z: 0
+                    cursorShape: Qt.SizeAllCursor
+                    drag.target: settingsWindow
+                    drag.axis: Drag.XAndYAxis
+                    onPressed: settingsWindow.userMoved = true
+                    onDoubleClicked: settingsWindow.userMoved = false
+                }
+
                 Rectangle {
                     id: dragHandle
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    height: 32
+                    height: 12
                     color: "transparent"
                     z: 2
 
@@ -272,6 +291,7 @@ Scope {
                 SettingsContent {
                     id: settingsContent
                     anchors.fill: parent
+                    z: 1
                     viewState: settingsViewState
                     panelActive: root.panelRequested
                 }

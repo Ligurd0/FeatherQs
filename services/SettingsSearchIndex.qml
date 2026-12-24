@@ -10,15 +10,24 @@ Singleton {
     id: root
 
     property var entriesByPage: ({})
-    property var _flatEntries: null
-    property bool _cacheDirty: true
+    property int revision: 0
+    readonly property var _cache: ({ dirty: true, flat: null })
 
-    onEntriesByPageChanged: root._cacheDirty = true
+    onEntriesByPageChanged: {
+        root._cache.dirty = true;
+        root.revision++;
+    }
 
     Connections {
         target: Translation
-        function onTranslationsChanged() { root._cacheDirty = true; }
-        function onGeneratedTranslationsChanged() { root._cacheDirty = true; }
+        function onTranslationsChanged() {
+            root._cache.dirty = true;
+            root.revision++;
+        }
+        function onGeneratedTranslationsChanged() {
+            root._cache.dirty = true;
+            root.revision++;
+        }
     }
 
     readonly property var labelledTypes: [
@@ -64,7 +73,7 @@ Singleton {
     }
 
     function _ensureIndex() {
-        if (!root._cacheDirty && root._flatEntries) return;
+        if (!root._cache.dirty && root._cache.flat) return;
         const pages = [];
         const options = [];
         for (const page of SettingsPages.pages) {
@@ -96,8 +105,8 @@ Singleton {
                 });
             }
         }
-        root._flatEntries = { pages: pages, options: options };
-        root._cacheDirty = false;
+        root._cache.flat = { pages: pages, options: options };
+        root._cache.dirty = false;
     }
 
     function search(query, limit) {
@@ -105,7 +114,7 @@ Singleton {
         if (tokens.length === 0) return [];
 
         root._ensureIndex();
-        const index = root._flatEntries;
+        const index = root._cache.flat;
         const results = [];
         for (const page of index.pages) {
             const pageScore = root.scoreText(page.pageNameLower, tokens);

@@ -88,6 +88,9 @@ ContentPage {
                     }
                     RippleButtonWithIcon {
                         Layout.fillWidth: true
+                        colBackground: Appearance.colors.colSecondaryContainer
+                        colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                        colRipple: Appearance.colors.colSecondaryContainerActive
                         materialIcon: "restart_alt"
                         mainText: Translation.tr("Restore KDE icon settings")
                         onClicked: {
@@ -194,45 +197,30 @@ ContentPage {
                         GradientStop { position: 1.0; color: Appearance.colors.colLayer1  }
                     }
 
-                    property date now: new Date()
-
-                    Timer {
-                        interval: Config.options.time.secondPrecision ? 1000 : 15000
-                        running: previewCard.visible
-                        repeat: true
-                        triggeredOnStart: true
-                        onTriggered: previewCard.now = new Date()
-                    }
-
                     RowLayout {
                         anchors.fill: parent
                         anchors.margins: 24
                         spacing: 16
 
                         ColumnLayout {
+                            Layout.fillWidth: true
                             StyledText {
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
                                 font.family: Appearance.font.family.expressive
                                 font.pixelSize: 42
                                 font.letterSpacing: 1
                                 font.features: { "tnum": 1 }
                                 font.weight: Font.Medium
                                 color: Appearance.colors.colPrimary
-                                text: {
-                                    const fmt = Config.options.time.format;
-                                    if (Config.options.time.secondPrecision) {
-                                        if (fmt === "hh:mm") return Qt.formatTime(previewCard.now, "hh:mm:ss");
-                                        if (fmt === "h:mm ap") return Qt.formatTime(previewCard.now, "h:mm:ss ap");
-                                        if (fmt === "h:mm AP") return Qt.formatTime(previewCard.now, "h:mm:ss AP");
-                                    }
-                                    return Qt.formatTime(previewCard.now, fmt);
-                                }
+                                text: Config.options.time.secondPrecision ? DateTime.timeWithSeconds : DateTime.time
                             }
                             StyledText {
                                 Layout.fillWidth: true
                                 text: DateTime.longDate
                                 horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
                                 font.pixelSize: 32
                                 font.weight: Font.Normal
                                 opacity: 0.6
@@ -652,9 +640,14 @@ ContentPage {
                             id: generateTranslationBtn
                             Layout.fillWidth: false
                             Layout.alignment: Qt.AlignRight
-                            Layout.preferredHeight: 50
+                            Layout.minimumWidth: localeField.fieldWidth
+                            Layout.preferredHeight: Math.max(48, generateTranslationBtn.contentItem.implicitHeight + 16)
                             Layout.rightMargin: 8
-                            nerdIcon: ""
+                            horizontalPadding: 14
+                            colBackground: Appearance.colors.colSecondaryContainer
+                            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                            colRipple: Appearance.colors.colSecondaryContainerActive
+                            materialIcon: "auto_awesome"
                             enabled: !translationProc.running || (translationProc.locale !== localeField.value.trim())
                             mainText: enabled ? Translation.tr("Generate\nTypically takes 2 minutes") : Translation.tr("Generating...\nDon't close this window!")
                             onClicked: {

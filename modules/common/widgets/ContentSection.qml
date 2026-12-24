@@ -68,6 +68,19 @@ ColumnLayout {
             root._isMaterialized = true
             return
         }
+        if (!root._initialized) return
+        // Guard against pre-layout y === 0 eager materialization when ColumnLayout
+        // has not yet positioned this section below its previous visible sibling.
+        const siblings = root.parent?.children
+        if (siblings) {
+            let prevVisible = null
+            for (let i = 0; i < siblings.length; i++) {
+                const s = siblings[i]
+                if (s === root) break
+                if (s && s.visible && s.height > 0) prevVisible = s
+            }
+            if (prevVisible && Math.abs(root.y - prevVisible.y) < 1) return
+        }
         const topY = root.mapToItem(page.flickableItem.contentItem, 0, 0).y
         const h = sectionLoader.item
             ? sectionLoader.item.implicitHeight
@@ -84,9 +97,10 @@ ColumnLayout {
 
     onContentPageChanged: {
         root._resolvedPage = root._findContentPage()
-        root._updateMaterialized()
+        if (root._initialized) root._updateMaterialized()
     }
     property bool _initialized: false
+    property bool _alive: true
     property bool _collapseAnimating: false
     Timer {
         id: collapseAnimTimer
@@ -109,16 +123,21 @@ ColumnLayout {
             root._updateMaterialized()
         }
     }
-    onYChanged: if (root._useLazy) root._updateMaterialized()
+    onYChanged: if (root._useLazy && root._initialized) root._updateMaterialized()
+    onWidthChanged: if (root._useLazy && root._initialized) root._updateMaterialized()
     onForceLoadedChanged: if (root.forceLoaded) root._isMaterialized = true
+
+    Component.onDestruction: root._alive = false
 
     Component.onCompleted: {
         if (root._useLazy) {
             root._resolvedPage = root._findContentPage()
-            root._updateMaterialized()
-            Qt.callLater(root._updateMaterialized)
         }
-        Qt.callLater(() => { root._initialized = true })
+        Qt.callLater(() => {
+            if (!root || !root._alive) return
+            root._initialized = true
+            if (root._useLazy && typeof root._updateMaterialized === "function") root._updateMaterialized()
+        })
     }
 
     Connections {
@@ -127,8 +146,6 @@ ColumnLayout {
         ignoreUnknownSignals: true
         function onViewportTopChanged() { root._updateMaterialized() }
         function onViewportBottomChanged() { root._updateMaterialized() }
-        function onEvictTopChanged() { root._updateMaterialized() }
-        function onEvictBottomChanged() { root._updateMaterialized() }
     }
 
     function flashTitle() {

@@ -768,6 +768,9 @@ ContentPage {
                         id: presetDelegate
                         required property string fileName
                         required property string filePath
+                        readonly property real cardWidth: parent.width >= 480 ? Math.floor((parent.width - parent.spacing) / 2) : parent.width
+                        implicitWidth: cardWidth
+                        width: cardWidth
 
                         property string presetName: fileName.replace(".json", "")
                         property string presetWallpaper: ""
@@ -812,6 +815,9 @@ ContentPage {
                             id: onlineDelegate
                             required property string fileName
                             required property string filePath
+                            readonly property real cardWidth: parent.width >= 480 ? Math.floor((parent.width - parent.spacing) / 2) : parent.width
+                            implicitWidth: cardWidth
+                            width: cardWidth
 
                             property string presetName: fileName.replace(".json", "")
                             property string presetWallpaper: ""
@@ -861,6 +867,9 @@ ContentPage {
                         id: importedDelegate
                         required property string fileName
                         required property string filePath
+                        readonly property real cardWidth: parent.width >= 480 ? Math.floor((parent.width - parent.spacing) / 2) : parent.width
+                        implicitWidth: cardWidth
+                        width: cardWidth
 
                         property string presetName: fileName.replace(".json", "")
                         property string presetWallpaper: ""
@@ -967,7 +976,9 @@ ContentPage {
                             id: onlineCard
                             required property var modelData
                             required property int index
-                            implicitWidth: 293
+                            readonly property real cardWidth: parent.width >= 480 ? Math.floor((parent.width - parent.spacing) / 2) : parent.width
+                            implicitWidth: cardWidth
+                            width: cardWidth
                             implicitHeight: 186
                             radius: Appearance.rounding.normal
                             color: Appearance.colors.colLayer1

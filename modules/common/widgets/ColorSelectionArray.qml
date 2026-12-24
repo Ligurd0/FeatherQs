@@ -2,13 +2,16 @@ import QtQuick
 import QtQuick.Layouts
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 
 // Plain Item root (no GridLayout) to prevent recursive rearrange & squished swatch rows.
 Item {
     id: root
+    opacity: root.enabled ? 1 : 0.4
     Layout.fillWidth: true
     Layout.leftMargin: 8
     Layout.rightMargin: 8
+    implicitWidth: !root.showLabel ? Math.ceil(root.naturalSwatchesWidth) : 0
 
     property string icon: "palette"
     property string text: "Color"
@@ -18,7 +21,7 @@ Item {
     property real itemSpacing: 10
     property bool showTooltip: false
     readonly property real naturalSwatchesWidth: options.length * 40 + Math.max(0, options.length - 1) * itemSpacing
-    readonly property real naturalLabelWidth: root.showLabel ? (iconSymbol.implicitWidth + 10 + labelWidget.implicitWidth) : 0
+    readonly property real naturalLabelWidth: root.showLabel ? (iconSymbol.implicitWidth + 10 + labelMetrics.advanceWidth) : 0
     property bool shouldStack: false
     property bool _alive: true
 
@@ -52,6 +55,13 @@ Item {
         Qt.callLater(root._safeUpdateStack);
     }
 
+    TextMetrics {
+        id: labelMetrics
+        font: labelWidget.font
+        text: root.text
+        onAdvanceWidthChanged: root._safeUpdateStack()
+    }
+
     Row {
         id: labelRow
         visible: root.showLabel
@@ -75,7 +85,6 @@ Item {
             text: root.text
             color: Appearance.colors.colOnLayer0
             anchors.verticalCenter: parent.verticalCenter
-            onImplicitWidthChanged: root._safeUpdateStack()
         }
     }
 
@@ -143,8 +152,10 @@ Item {
                     color: slot.modelData === "black" || slot.modelData === "transparent"
                         ? slot.modelData
                         : Appearance.colors["col" + slot.modelData.charAt(0).toUpperCase() + slot.modelData.slice(1)]
-                    border.width: slot.modelData === "transparent" ? 1 : 0
-                    border.color: Appearance.colors.colOutlineVariant
+                    border.width: slot.modelData === "transparent" ? 1 : (slot.isSelected ? 0 : 1)
+                    border.color: slot.modelData === "transparent"
+                        ? Appearance.colors.colOutlineVariant
+                        : ColorUtils.transparentize(Appearance.colors.colOutlineVariant, 0.45)
 
                     Behavior on radius {
                         NumberAnimation {
