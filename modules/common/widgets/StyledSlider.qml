@@ -194,7 +194,7 @@ Slider {
                         function onHighlightColorChanged() { wavyFill.requestPaint(); }
                     }
                     FrameAnimation {
-                        running: root.animateWave
+                        running: root.animateWave && root.visible && wavyFill.visible && !(SleepTransition.isDimmed ?? false)
                         onTriggered: {
                             wavyFill.requestPaint()
                         }

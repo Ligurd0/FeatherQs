@@ -13,10 +13,14 @@ Singleton {
 
     readonly property string caffeineFlagPath: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/quickshell-caffeine-active"
 
-    property alias inhibit: idleInhibitor.enabled
-    inhibit: false
+    property bool inhibit: false
+    property bool _flagInitialized: false
+    property bool _lastFlagSent: false
 
     function setCaffeineFlag(active) {
+        if (root._flagInitialized && root._lastFlagSent === active) return;
+        root._flagInitialized = true;
+        root._lastFlagSent = active;
         Quickshell.execDetached([
             "sh",
             "-c",
@@ -83,22 +87,22 @@ Singleton {
         }
     }
 
-    IdleInhibitor {
-        id: idleInhibitor
-        window: PanelWindow {
-            // Inhibitor requires a "visible" surface
-            // Actually not lol
-            implicitWidth: 0
-            implicitHeight: 0
-            color: "transparent"
-            // Just in case...
-            anchors {
-                right: true
-                bottom: true
-            }
-            // Make it not interactable
-            mask: Region {
-                item: null
+    LazyLoader {
+        id: inhibitorLoader
+        active: root.inhibit
+        component: IdleInhibitor {
+            enabled: root.inhibit
+            window: PanelWindow {
+                implicitWidth: 0
+                implicitHeight: 0
+                color: "transparent"
+                anchors {
+                    right: true
+                    bottom: true
+                }
+                mask: Region {
+                    item: null
+                }
             }
         }
     }

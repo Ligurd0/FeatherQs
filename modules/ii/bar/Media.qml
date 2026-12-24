@@ -90,7 +90,7 @@ Item {
     implicitHeight: vertical ? (isMaterial ? 32 : mediaCircProg.implicitHeight + 12) : Appearance.sizes.barHeight
 
     Timer {
-        running: !root.isMaterial && activePlayer?.playbackState == MprisPlaybackState.Playing
+        running: root.visible && !root.isMaterial && activePlayer?.playbackState == MprisPlaybackState.Playing && !(SleepTransition.isDimmed ?? false)
         interval: Config.options.resources.updateInterval
         repeat: true
         onTriggered: activePlayer.positionChanged()

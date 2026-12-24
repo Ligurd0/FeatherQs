@@ -383,7 +383,7 @@ Item {
                         iconSize: 22
                         color: Appearance.colors.colOnSecondaryContainer
                         RotationAnimation on rotation {
-                            running: Football.loading
+                            running: Football.loading && root.visible
                             loops: Animation.Infinite
                             from: 0
                             to: 360

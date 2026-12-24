@@ -94,16 +94,33 @@ Scope { // Scope
     }
 
     Timer {
+        id: prewarmTimer
+        interval: 950
+        repeat: false
+        running: Config.ready && !root.loaded && !root.detach
+        onTriggered: root.load()
+    }
+
+    Timer {
         id: unloadTimer
-        interval: 3000
-        onTriggered: root.unload()
+        interval: 60000
+        onTriggered: {
+            if (!GlobalStates.sidebarLeftOpen && root.sidebarContent && typeof root.sidebarContent.unloadInactivePages === "function") {
+                root.sidebarContent.unloadInactivePages();
+            }
+        }
     }
 
     Connections {
         target: GlobalStates
         function onSidebarLeftOpenChanged() {
-            if (GlobalStates.sidebarLeftOpen) root.load();
-            else unloadTimer.restart();
+            if (GlobalStates.sidebarLeftOpen) {
+                prewarmTimer.stop();
+                unloadTimer.stop();
+                root.load();
+            } else {
+                unloadTimer.restart();
+            }
         }
     }
 
@@ -134,31 +151,50 @@ Scope { // Scope
         sourceComponent: PanelWindow { // Window
             id: panelWindow
 
-            readonly property bool animatedEntrance: WM.compositor !== "hyprland"
+            readonly property bool useFullMask: WM.compositor !== "hyprland"
+            property bool isShown: false
+            readonly property real openX: Appearance.sizes.hyprlandGapsOut
+            readonly property real closedX: -sidebarLeftBackground.width - Appearance.sizes.elevationMargin - 8
+            visible: !GlobalStates.screenLocked
 
-            property bool reallyVisible: false
-            visible: reallyVisible
+            function playOpen() {
+                closeSlideAnim.stop();
+                const wasHidden = !panelWindow.isShown;
+                panelWindow.isShown = true;
+                GlobalFocusGrab.addDismissable(panelWindow);
+                sidebarLeftBackground.forceActiveFocus();
+                if (wasHidden) sidebarLeftBackground.x = panelWindow.closedX;
+                openSlideAnim.restart();
+            }
 
-            Component.onCompleted: reallyVisible = GlobalStates.sidebarLeftOpen
+            function playClose() {
+                openSlideAnim.stop();
+                GlobalFocusGrab.removeDismissable(panelWindow);
+                if (panelWindow.isShown) closeSlideAnim.restart();
+            }
+
+            Component.onCompleted: {
+                if (GlobalStates.sidebarLeftOpen) {
+                    panelWindow.playOpen();
+                } else {
+                    sidebarLeftBackground.x = panelWindow.closedX;
+                }
+            }
+            Component.onDestruction: {
+                GlobalFocusGrab.removeDismissable(panelWindow);
+            }
 
             Connections {
                 target: GlobalStates
                 function onSidebarLeftOpenChanged() {
-                    if (GlobalStates.sidebarLeftOpen) {
-                        closeAnimTimer.stop();
-                        panelWindow.reallyVisible = true;
-                    } else if (panelWindow.animatedEntrance) {
-                        closeAnimTimer.restart();
-                    } else {
-                        panelWindow.reallyVisible = false;
+                    if (GlobalStates.sidebarLeftOpen) panelWindow.playOpen();
+                    else panelWindow.playClose();
+                }
+                function onScreenLockedChanged() {
+                    if (GlobalStates.screenLocked && GlobalStates.sidebarLeftOpen) {
+                        GlobalStates.sidebarLeftOpen = false;
                     }
                 }
-            }
-
-            Timer {
-                id: closeAnimTimer
-                interval: Appearance.animation.elementMoveExit.duration
-                onTriggered: panelWindow.reallyVisible = false
             }
 
             property bool extend: false
@@ -173,11 +209,11 @@ Scope { // Scope
             }
 
             exclusionMode: ExclusionMode.Normal
-            exclusiveZone: root.pin ? sidebarWidth : 0
+            exclusiveZone: (root.pin && GlobalStates.sidebarLeftOpen) ? sidebarWidth : 0
             implicitWidth: Math.min(Appearance.sizes.sidebarWidthExtended, Math.max(320, (panelWindow.screen?.width ?? 750) - 16)) + Appearance.sizes.elevationMargin
             WlrLayershell.namespace: "quickshell:sidebarLeft"
             // Hyprland 0.49: OnDemand is Exclusive, Exclusive just breaks click-outside-to-close
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+            WlrLayershell.keyboardFocus: GlobalStates.sidebarLeftOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
             color: "transparent"
 
             anchors {
@@ -218,20 +254,13 @@ Scope { // Scope
             }
 
             mask: Region {
-                item: panelWindow.animatedEntrance ? fullMaskArea : sidebarLeftBackground
+                item: GlobalStates.sidebarLeftOpen ? (panelWindow.useFullMask ? fullMaskArea : sidebarLeftBackground) : null
             }
 
-            onVisibleChanged: {
-                if (visible) {
-                    GlobalFocusGrab.addDismissable(panelWindow);
-                } else {
-                    GlobalFocusGrab.removeDismissable(panelWindow);
-                }
-            }
             Connections {
                 target: GlobalFocusGrab
                 function onDismissed() {
-                    panelWindow.hide();
+                    if (GlobalStates.sidebarLeftOpen) panelWindow.hide();
                 }
             }
 
@@ -244,23 +273,49 @@ Scope { // Scope
             MouseArea {
                 id: outsideClickArea
                 anchors.fill: parent
-                enabled: panelWindow.animatedEntrance
-                visible: panelWindow.animatedEntrance
+                enabled: panelWindow.useFullMask && GlobalStates.sidebarLeftOpen
+                visible: panelWindow.useFullMask && GlobalStates.sidebarLeftOpen
                 onClicked: panelWindow.hide()
             }
 
             StyledRectangularShadow {
+                visible: sidebarLeftBackground.visible
                 target: sidebarLeftBackground
                 radius: sidebarLeftBackground.radius
             }
             WindowGlass {
+                visible: sidebarLeftBackground.visible
                 anchors.fill: sidebarLeftBackground
                 cardRadius: sidebarLeftBackground.radius
                 tint: Appearance.colors.colUiBackground
             }
 
+            NumberAnimation {
+                id: openSlideAnim
+                target: sidebarLeftBackground
+                property: "x"
+                to: panelWindow.openX
+                duration: Math.round(270 / Appearance.animation.speedScale)
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+            }
+
+            NumberAnimation {
+                id: closeSlideAnim
+                target: sidebarLeftBackground
+                property: "x"
+                to: panelWindow.closedX
+                duration: Math.round(210 / Appearance.animation.speedScale)
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.animationCurves.emphasizedAccel
+                onFinished: {
+                    if (!GlobalStates.sidebarLeftOpen) panelWindow.isShown = false;
+                }
+            }
+
             Rectangle {
                 id: sidebarLeftBackground
+                visible: panelWindow.isShown || openSlideAnim.running || closeSlideAnim.running
                 anchors.top: parent.top
                 anchors.topMargin: Appearance.sizes.hyprlandGapsOut
                 width: panelWindow.sidebarWidth - Appearance.sizes.hyprlandGapsOut - Appearance.sizes.elevationMargin
@@ -270,22 +325,9 @@ Scope { // Scope
                 border.color: ColorUtils.transparentize(Appearance.colors.colLayer0Border, 0.8) 
                 radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
 
-                readonly property bool animatedEntrance: panelWindow.animatedEntrance
-                readonly property bool sidebarOpen: GlobalStates.sidebarLeftOpen
-                x: Appearance.sizes.hyprlandGapsOut - (animatedEntrance && !sidebarOpen ? width : 0)
-
-                Behavior on x {
-                    enabled: sidebarLeftBackground.animatedEntrance
-                    NumberAnimation {
-                        duration: sidebarLeftBackground.sidebarOpen
-                            ? Appearance.animation.elementMoveEnter.duration
-                            : Appearance.animation.elementMoveExit.duration
-                        easing.type: sidebarLeftBackground.sidebarOpen
-                            ? Appearance.animation.elementMoveEnter.type
-                            : Appearance.animation.elementMoveExit.type
-                        easing.bezierCurve: sidebarLeftBackground.sidebarOpen
-                            ? Appearance.animation.elementMoveEnter.bezierCurve
-                            : Appearance.animation.elementMoveExit.bezierCurve
+                onWidthChanged: {
+                    if (!panelWindow.isShown && !openSlideAnim.running && !closeSlideAnim.running) {
+                        sidebarLeftBackground.x = panelWindow.closedX;
                     }
                 }
 

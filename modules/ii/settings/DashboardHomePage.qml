@@ -76,9 +76,13 @@ Item {
 
     Component.onCompleted: {
         ResourceUsage.consumers++;
+        ResourceUsage.tempConsumers++;
         if (SystemInfo.cpu === "") SystemInfo.refresh();
     }
-    Component.onDestruction: ResourceUsage.consumers--
+    Component.onDestruction: {
+        ResourceUsage.consumers = Math.max(0, ResourceUsage.consumers - 1);
+        ResourceUsage.tempConsumers = Math.max(0, ResourceUsage.tempConsumers - 1);
+    }
 
     component InfoTile: RowLayout {
         id: tile

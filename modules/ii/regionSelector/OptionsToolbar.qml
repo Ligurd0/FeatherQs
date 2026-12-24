@@ -43,10 +43,29 @@ Toolbar {
         return index >= 0 ? index : 0
     }
 
+    function syncCaptureTab() {
+        const idx = root.recording ? 1 : 0
+        if (captureTabs.currentIndex !== idx) captureTabs.setCurrentIndex(idx)
+    }
+
+    function syncTargetTab() {
+        const idx = root.targetIndex()
+        if (targetTabs.currentIndex !== idx) targetTabs.setCurrentIndex(idx)
+    }
+
+    onRecordingChanged: {
+        syncCaptureTab()
+        syncTargetTab()
+    }
+    onSelectionModeChanged: syncTargetTab()
+    Component.onCompleted: {
+        syncCaptureTab()
+        syncTargetTab()
+    }
+
     ToolbarTabBar {
         id: captureTabs
         tabButtonList: root.captureModes
-        currentIndex: root.recording ? 1 : 0
         onCurrentIndexChanged: {
             const wantsRecording = currentIndex === 1
             if (wantsRecording === root.recording) return
@@ -66,7 +85,6 @@ Toolbar {
     ToolbarTabBar {
         id: targetTabs
         tabButtonList: root.targetModes
-        currentIndex: root.targetIndex()
         onCurrentIndexChanged: {
             const entry = root.targetModes[currentIndex]
             if (entry && root.selectionMode !== entry.mode)

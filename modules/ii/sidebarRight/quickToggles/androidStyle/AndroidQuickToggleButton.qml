@@ -367,73 +367,75 @@ GroupButton {
     }
 
     // resize
-    Item {
-        id: resizeBtn
-        visible: root.editMode && !root.isUnused
+    Loader {
         z: 10
-        width: 32
-        height: 32
+        active: root.editMode && !root.isUnused
+        sourceComponent: Item {
+            id: resizeBtn
+            width: 32
+            height: 32
 
-        readonly property real cornerR: Math.max(8, Math.min(root.buttonRadius, root.height / 2, root.width / 2))
-        readonly property real arcR: cornerR + 4
-        x: root.width - cornerR + arcR * 0.7071 - width / 2
-        y: root.height - cornerR + arcR * 0.7071 - height / 2
+            readonly property real cornerR: Math.max(8, Math.min(root.buttonRadius, root.height / 2, root.width / 2))
+            readonly property real arcR: cornerR + 4
+            x: root.width - cornerR + arcR * 0.7071 - width / 2
+            y: root.height - cornerR + arcR * 0.7071 - height / 2
 
-        Shape {
-            anchors.fill: parent
-            layer.enabled: true
-            layer.samples: 4
+            Shape {
+                anchors.fill: parent
+                layer.enabled: true
+                layer.samples: 4
 
-            ShapePath {
-                strokeWidth: 4
-                strokeColor: resizeHover.pressed || resizeHover.containsMouse
-                    ? Appearance.colors.colPrimary
-                    : ColorUtils.transparentize(Appearance.colors.colOnLayer2, 0.2)
-                fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
+                ShapePath {
+                    strokeWidth: 4
+                    strokeColor: resizeHover.pressed || resizeHover.containsMouse
+                        ? Appearance.colors.colPrimary
+                        : ColorUtils.transparentize(Appearance.colors.colOnLayer2, 0.2)
+                    fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
 
-                Behavior on strokeColor {
-                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-                }
+                    Behavior on strokeColor {
+                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                    }
 
-                PathAngleArc {
-                    centerX: resizeBtn.width / 2 - resizeBtn.arcR * 0.7071
-                    centerY: resizeBtn.height / 2 - resizeBtn.arcR * 0.7071
-                    radiusX: resizeBtn.arcR
-                    radiusY: resizeBtn.arcR
-                    startAngle: 20
-                    sweepAngle: 50
+                    PathAngleArc {
+                        centerX: resizeBtn.width / 2 - resizeBtn.arcR * 0.7071
+                        centerY: resizeBtn.height / 2 - resizeBtn.arcR * 0.7071
+                        radiusX: resizeBtn.arcR
+                        radiusY: resizeBtn.arcR
+                        startAngle: 20
+                        sweepAngle: 50
+                    }
                 }
             }
-        }
 
-        MouseArea {
-            id: resizeHover
-            anchors.fill: parent
-            anchors.margins: -4
-            hoverEnabled: true
-            cursorShape: Qt.SizeFDiagCursor
-            preventStealing: true
+            MouseArea {
+                id: resizeHover
+                anchors.fill: parent
+                anchors.margins: -4
+                hoverEnabled: true
+                cursorShape: Qt.SizeFDiagCursor
+                preventStealing: true
 
-            property real pressSceneX: 0
-            property real pressSize: 1
+                property real pressSceneX: 0
+                property real pressSize: 1
 
-            onPressed: event => {
-                const scene = resizeBtn.mapToItem(null, event.x, event.y);
-                pressSceneX = scene.x;
-                pressSize = root.cellSize;
-            }
-            onPositionChanged: event => {
-                if (!pressed) return;
-                const scene = resizeBtn.mapToItem(null, event.x, event.y);
-                const dx = scene.x - pressSceneX;
-                const steps = Math.round(dx / root.baseCellWidth);
-                const newSize = Math.max(1, Math.min(3, pressSize + steps));
-                if (newSize !== root.cellSize) {
-                    const toggleList = Config.options.sidebar.quickToggles.android.toggles;
-                    const buttonType = root.buttonData.type;
-                    const idx = toggleList.findIndex(t => t.type === buttonType);
-                    if (idx !== -1) toggleList[idx].size = newSize;
+                onPressed: event => {
+                    const scene = resizeBtn.mapToItem(null, event.x, event.y);
+                    pressSceneX = scene.x;
+                    pressSize = root.cellSize;
+                }
+                onPositionChanged: event => {
+                    if (!pressed) return;
+                    const scene = resizeBtn.mapToItem(null, event.x, event.y);
+                    const dx = scene.x - pressSceneX;
+                    const steps = Math.round(dx / root.baseCellWidth);
+                    const newSize = Math.max(1, Math.min(3, pressSize + steps));
+                    if (newSize !== root.cellSize) {
+                        const toggleList = Config.options.sidebar.quickToggles.android.toggles;
+                        const buttonType = root.buttonData.type;
+                        const idx = toggleList.findIndex(t => t.type === buttonType);
+                        if (idx !== -1) toggleList[idx].size = newSize;
+                    }
                 }
             }
         }

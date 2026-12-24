@@ -145,7 +145,7 @@ Item {
         root._crossfadeOpacity = 1.0
         root._pendingCrossfade = true
         const curStatus = root._useInvertedMatte
-            ? directWallpaperImage.status
+            ? (directInvertedLoader.item ? directInvertedLoader.item.imageStatus : Image.Null)
             : (positiveMaskLoader.item ? positiveMaskLoader.item.imageStatus : Image.Null)
         if (curStatus === Image.Ready) {
             root._pendingCrossfade = false
@@ -297,121 +297,131 @@ Item {
 
     // Fast native-resolution path: draw wallpaper directly at full screen resolution (no FBO downscaling),
     // masked by a once-baked inverted MaterialShape cutout plus 4 non-overlapping outer matte strips.
-    Item {
-        id: directWallpaperLayer
+    Loader {
+        id: directInvertedLoader
         anchors.fill: parent
-        clip: true
-        visible: root.centeredShapeActive && root._useInvertedMatte
-            && (root._liveRevealOpacity > 0 || (root._outgoingImagePath !== "" && root._crossfadeOpacity > 0))
-            && (!root.wallpaperIsVideo || directWallpaperImage.status === Image.Ready || root._outgoingImagePath !== "")
-
-        Image {
-            id: directWallpaperImage
+        active: root.centeredWallpaperEnabled && root._useInvertedMatte
+        sourceComponent: Item {
             anchors.fill: parent
-            source: root._useInvertedMatte ? root._currentImagePath : ""
-            opacity: root._liveRevealOpacity
-            visible: opacity > 0
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: !root.wallpaperIsVideo
-            retainWhileLoading: true
-            cache: true
-            smooth: true
-            mipmap: true
-            antialiasing: true
-            sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
-                Math.ceil(root.screen.height * root._dpr))
-            scale: root.centeredDirectImageScale() * root._imageZoom
-            onStatusChanged: {
-                if (root._useInvertedMatte && root._pendingCrossfade && (status === Image.Ready || status === Image.Error)) {
-                    root._pendingCrossfade = false
-                    imageCrossfadeAnim.restart()
-                }
-            }
-        }
+            readonly property int imageStatus: directWallpaperImage.status
 
-        Image {
-            id: directOutgoingImage
-            anchors.fill: parent
-            source: root._useInvertedMatte ? root._outgoingImagePath : ""
-            visible: root._useInvertedMatte && root._outgoingImagePath !== "" && root._crossfadeOpacity > 0
-            opacity: root._crossfadeOpacity
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
-            smooth: true
-            mipmap: true
-            antialiasing: true
-            sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
-                Math.ceil(root.screen.height * root._dpr))
-            scale: directWallpaperImage.scale
-        }
-    }
+            Item {
+                id: directWallpaperLayer
+                anchors.fill: parent
+                clip: true
+                visible: root.centeredShapeActive && root._useInvertedMatte
+                    && (root._liveRevealOpacity > 0 || (root._outgoingImagePath !== "" && root._crossfadeOpacity > 0))
+                    && (!root.wallpaperIsVideo || directWallpaperImage.status === Image.Ready || root._outgoingImagePath !== "")
 
-    Item {
-        id: matteContainer
-        anchors.fill: parent
-        visible: root.centeredShapeActive && root._useInvertedMatte && opacity > 0 && holeCutout._maskPainted
-        opacity: root.centeredBgOpacity()
-        layer.enabled: root.matteColor.a < 0.999
-
-        readonly property real halfBox: Math.max(0, (root.centeredShapeSize() * root._holePad * root._shapeZoom) / 2 - 2)
-        readonly property real leftEdge: Math.max(0, Math.min(root.width, root.width / 2 - halfBox))
-        readonly property real rightEdge: Math.max(0, Math.min(root.width, root.width / 2 + halfBox))
-        readonly property real topEdge: Math.max(0, Math.min(root.height, root.height / 2 - halfBox))
-        readonly property real bottomEdge: Math.max(0, Math.min(root.height, root.height / 2 + halfBox))
-
-        Rectangle {
-            x: 0; y: 0; width: parent.width; height: parent.topEdge
-            color: root.matteColor
-            visible: height > 0
-        }
-        Rectangle {
-            x: 0; y: parent.bottomEdge; width: parent.width; height: parent.height - parent.bottomEdge
-            color: root.matteColor
-            visible: height > 0
-        }
-        Rectangle {
-            x: 0; y: parent.topEdge; width: parent.leftEdge; height: parent.bottomEdge - parent.topEdge
-            color: root.matteColor
-            visible: width > 0 && height > 0
-        }
-        Rectangle {
-            x: parent.rightEdge; y: parent.topEdge; width: parent.width - parent.rightEdge; height: parent.bottomEdge - parent.topEdge
-            color: root.matteColor
-            visible: width > 0 && height > 0
-        }
-
-        Item {
-            id: holeCutout
-            property bool _maskPainted: false
-            anchors.centerIn: parent
-            width: root.centeredMaskRenderSize
-            height: root.centeredMaskRenderSize
-            transformOrigin: Item.Center
-            scale: (root.centeredShapeSize() * root._holePad / root.centeredMaskRenderSize) * root._shapeZoom
-
-            layer.enabled: true
-            layer.smooth: true
-            layer.textureSize: Qt.size(root.centeredMaskTexturePx, root.centeredMaskTexturePx)
-            layer.effect: OpacityMask {
-                invert: true
-                maskSource: Item {
-                    width: root.centeredMaskRenderSize
-                    height: root.centeredMaskRenderSize
-                    MaterialShape {
-                        anchors.centerIn: parent
-                        width: Math.round(root.centeredMaskRenderSize / root._holePad)
-                        height: width
-                        shape: root.centeredWallpaperShape
-                        renderStrategy: Canvas.Immediate
-                        onPainted: holeCutout._maskPainted = true
+                Image {
+                    id: directWallpaperImage
+                    anchors.fill: parent
+                    source: root._useInvertedMatte ? root._currentImagePath : ""
+                    opacity: root._liveRevealOpacity
+                    visible: opacity > 0
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: !root.wallpaperIsVideo
+                    retainWhileLoading: true
+                    cache: true
+                    smooth: true
+                    mipmap: true
+                    antialiasing: true
+                    sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
+                        Math.ceil(root.screen.height * root._dpr))
+                    scale: root.centeredDirectImageScale() * root._imageZoom
+                    onStatusChanged: {
+                        if (root._useInvertedMatte && root._pendingCrossfade && (status === Image.Ready || status === Image.Error)) {
+                            root._pendingCrossfade = false
+                            imageCrossfadeAnim.restart()
+                        }
                     }
                 }
+
+                Image {
+                    id: directOutgoingImage
+                    anchors.fill: parent
+                    source: root._useInvertedMatte ? root._outgoingImagePath : ""
+                    visible: root._useInvertedMatte && root._outgoingImagePath !== "" && root._crossfadeOpacity > 0
+                    opacity: root._crossfadeOpacity
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: true
+                    smooth: true
+                    mipmap: true
+                    antialiasing: true
+                    sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
+                        Math.ceil(root.screen.height * root._dpr))
+                    scale: directWallpaperImage.scale
+                }
             }
 
-            Rectangle {
+            Item {
+                id: matteContainer
                 anchors.fill: parent
-                color: root.matteColor
+                visible: root.centeredShapeActive && root._useInvertedMatte && opacity > 0 && holeCutout._maskPainted
+                opacity: root.centeredBgOpacity()
+                layer.enabled: root.matteColor.a < 0.999
+
+                readonly property real halfBox: Math.max(0, (root.centeredShapeSize() * root._holePad * root._shapeZoom) / 2 - 2)
+                readonly property real leftEdge: Math.max(0, Math.min(root.width, root.width / 2 - halfBox))
+                readonly property real rightEdge: Math.max(0, Math.min(root.width, root.width / 2 + halfBox))
+                readonly property real topEdge: Math.max(0, Math.min(root.height, root.height / 2 - halfBox))
+                readonly property real bottomEdge: Math.max(0, Math.min(root.height, root.height / 2 + halfBox))
+
+                Rectangle {
+                    x: 0; y: 0; width: parent.width; height: parent.topEdge
+                    color: root.matteColor
+                    visible: height > 0
+                }
+                Rectangle {
+                    x: 0; y: parent.bottomEdge; width: parent.width; height: parent.height - parent.bottomEdge
+                    color: root.matteColor
+                    visible: height > 0
+                }
+                Rectangle {
+                    x: 0; y: parent.topEdge; width: parent.leftEdge; height: parent.bottomEdge - parent.topEdge
+                    color: root.matteColor
+                    visible: width > 0 && height > 0
+                }
+                Rectangle {
+                    x: parent.rightEdge; y: parent.topEdge; width: parent.width - parent.rightEdge; height: parent.bottomEdge - parent.topEdge
+                    color: root.matteColor
+                    visible: width > 0 && height > 0
+                }
+
+                Item {
+                    id: holeCutout
+                    property bool _maskPainted: false
+                    anchors.centerIn: parent
+                    width: root.centeredMaskRenderSize
+                    height: root.centeredMaskRenderSize
+                    transformOrigin: Item.Center
+                    scale: (root.centeredShapeSize() * root._holePad / root.centeredMaskRenderSize) * root._shapeZoom
+
+                    layer.enabled: true
+                    layer.smooth: true
+                    layer.textureSize: Qt.size(root.centeredMaskTexturePx, root.centeredMaskTexturePx)
+                    layer.effect: OpacityMask {
+                        invert: true
+                        maskSource: Item {
+                            width: root.centeredMaskRenderSize
+                            height: root.centeredMaskRenderSize
+                            MaterialShape {
+                                anchors.centerIn: parent
+                                width: Math.round(root.centeredMaskRenderSize / root._holePad)
+                                height: width
+                                shape: root.centeredWallpaperShape
+                                renderStrategy: Canvas.Immediate
+                                onPainted: holeCutout._maskPainted = true
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: root.matteColor
+                    }
+                }
             }
         }
     }

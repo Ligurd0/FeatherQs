@@ -48,10 +48,22 @@ NestableObject {
 
     property list<bool> occupied: []
     readonly property bool shouldShowAppIcons: (C.Config.options.bar?.workspaces?.style ?? "default") === "default" && Boolean(C.Config.options.bar?.workspaces?.showAppIcons || C.Config.options.bar?.workspaces?.indicatorStyle === "icon")
-    property list<var> biggestWindow: shouldShowAppIcons ? occupied.map((_, index) => {
-        const number = getWorkspaceIdAt(index)
-        return root.biggestWindowForNumber(number)
-    }) : []
+    property list<var> biggestWindow: {
+        if (!shouldShowAppIcons) return [];
+        const count = root.shownCount;
+        const result = new Array(count);
+        if (WM.compositor === "hyprland") {
+            const byWs = HyprlandData.biggestWindowByWorkspace;
+            for (let i = 0; i < count; i++) {
+                result[i] = byWs[root.getWorkspaceIdAt(i)] ?? null;
+            }
+            return result;
+        }
+        for (let i = 0; i < count; i++) {
+            result[i] = root.biggestWindowForNumber(root.getWorkspaceIdAt(i));
+        }
+        return result;
+    }
 
     function getWorkspaceId(group, index) {
         return group * root.shownCount + index + 1
@@ -109,6 +121,16 @@ NestableObject {
                 const realId = root._niriRealId(number);
                 newOccupied[i] = (realId !== null) && winList.some(w => w.workspaceId === realId);
             }
+        }
+        if (root.occupied.length === newOccupied.length) {
+            let same = true;
+            for (let i = 0; i < newOccupied.length; i++) {
+                if (Boolean(root.occupied[i]) !== Boolean(newOccupied[i])) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) return;
         }
         root.occupied = newOccupied;
     }

@@ -53,11 +53,11 @@ Item {
 
     Shape {
         id: shape
-        visible: !root.glassOn
+        visible: !root.glassOn && root.color.a > 0
         x: root.isLeft ? root.leftVisualMargin : root.width - shape.width - root.rightVisualMargin
         y: root.isTop ? root.topVisualMargin : root.height - shape.height - root.bottomVisualMargin
-        layer.enabled: true
-        layer.smooth: true
+        layer.enabled: root.glassOn
+        layer.smooth: root.glassOn
         preferredRendererType: Shape.CurveRenderer
 
         ShapePath {

@@ -263,6 +263,7 @@ Item {
 
                             StyledImage {
                                 id: bannerImage
+                                readonly property bool isVideoFallback: Config.options.sidebar.bannerImage === "" && Images.isValidLiveByName(Config.options.background.wallpaperPath)
                                 x: -wallpaperRect.overflowX * wallpaperRect.focusX
                                 y: -wallpaperRect.overflowY * wallpaperRect.focusY
                                 width: wallpaperRect.coverWidth
@@ -271,10 +272,10 @@ Item {
                                 source: Config.options.sidebar.bannerImage !== ""
                                     ? Config.options.sidebar.bannerImage
                                     : Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
-                                cache: false
+                                cache: !isVideoFallback
                                 antialiasing: true
-                                sourceSize.width: wallpaperRect.width * 2
-                                sourceSize.height: wallpaperRect.height * 2
+                                sourceSize.width: Math.round(root.sidebarWidth * 2)
+                                sourceSize.height: Math.round(root.sidebarWidth * 2)
                             }
                         }
 
@@ -606,6 +607,7 @@ Item {
         onShownChanged: {
             if (!shown) return;
             Network.enableWifi();
+            Network.refreshNetworks();
             Network.rescanWifi();
         }
     }

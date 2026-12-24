@@ -9,7 +9,8 @@ Rectangle {
     property real iconSize: 32
     property color iconColor: Appearance.colors.colOnPrimaryContainer
     readonly property alias status: avatarImage.status
-    readonly property string picturePath: Config.options.profile.avatarPath !== "" && Config.options.profile.avatarPicture !== ""
+    readonly property bool hasNamedPicture: Config.options.profile.avatarPath !== "" && Config.options.profile.avatarPicture !== ""
+    readonly property string picturePath: root.hasNamedPicture
         ? Config.options.profile.avatarPicture
         : `${FileUtils.trimFileProtocol(Directories.home)}/.face`
 
@@ -23,12 +24,13 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: root.border.width
         source: `file://${root.picturePath}`
-        sourceSize.width: width * 2
-        sourceSize.height: height * 2
+        sourceSize.width: Math.round(Math.max(root.width, root.implicitWidth) * 2)
+        sourceSize.height: Math.round(Math.max(root.height, root.implicitHeight) * 2)
         fillMode: Image.PreserveAspectCrop
-        cache: false
+        asynchronous: true
+        cache: root.hasNamedPicture
         visible: status === Image.Ready
-        layer.enabled: true
+        layer.enabled: status === Image.Ready
         layer.effect: OpacityMask {
             maskSource: Rectangle {
                 width: avatarImage.width

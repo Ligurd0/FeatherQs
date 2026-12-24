@@ -279,34 +279,35 @@ Item {
     }
 
     // ─── Floating drag ghost ───
-    Item {
-        id: dragGhost
-        visible: root.isDragging && root.draggedItemData !== null
+    Loader {
+        active: root.isDragging && root.draggedItemData !== null
         z: 120
         width: grid.cellWidth
         height: grid.cellHeight
         x: root.dragX - width / 2
         y: root.dragY - height / 2
-        scale: 1.05
-        opacity: 0.92
+        sourceComponent: Item {
+            scale: 1.05
+            opacity: 0.92
 
-        StyledRectangularShadow {
-            target: dragGhostBg
-        }
+            StyledRectangularShadow {
+                target: dragGhostBg
+            }
 
-        Rectangle {
-            id: dragGhostBg
-            anchors.fill: parent
-            radius: Appearance.rounding.normal
-            color: Appearance.colors.colLayer2
-            border.width: 2
-            border.color: Appearance.colors.colPrimary
-
-            WallpaperDirectoryItem {
+            Rectangle {
+                id: dragGhostBg
                 anchors.fill: parent
-                fileModelData: root.draggedItemData ? root.draggedItemData : ({})
-                colBackground: Appearance.colors.colSecondaryContainer
-                colText: Appearance.colors.colOnSecondaryContainer
+                radius: Appearance.rounding.normal
+                color: Appearance.colors.colLayer2
+                border.width: 2
+                border.color: Appearance.colors.colPrimary
+
+                WallpaperDirectoryItem {
+                    anchors.fill: parent
+                    fileModelData: root.draggedItemData ? root.draggedItemData : ({})
+                    colBackground: Appearance.colors.colSecondaryContainer
+                    colText: Appearance.colors.colOnSecondaryContainer
+                }
             }
         }
     }

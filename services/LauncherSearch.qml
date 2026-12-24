@@ -182,7 +182,9 @@ Singleton {
     property var smartSuggestions: []
     property string lastSuggestionQuery: ""
 
+    property bool _keybindsRequested: false
     readonly property var flatKeybinds: {
+        if (!root._keybindsRequested) return [];
         function flatten(node) {
             if (!node) return [];
             let result = [...(node.keybinds ?? [])];
@@ -280,6 +282,11 @@ Singleton {
             }
         } else if (!isNonMathSpecial && Config.options.search.omni.enableBrowserHistory && q.trim().length > 0) {
             suggestionTimer.restart();
+        }
+
+        if (q.startsWith(prefixes.keybinds ?? "<") && !root._keybindsRequested) {
+            root._keybindsRequested = true;
+            HyprlandKeybinds.ensureLoaded();
         }
 
         if (isNonMathSpecial) {

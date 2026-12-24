@@ -86,7 +86,7 @@ RippleButton {
 
         return result;
     }
-    property string displayContent: highlightContent(root.itemName, root.query)
+    property string displayContent: (root.query.length > 0 && !root.selected) ? highlightContent(root.itemName, root.query) : ""
 
     property list<string> urls: {
         if (!root.itemName || !root.itemName.includes("http")) return [];
@@ -137,7 +137,7 @@ RippleButton {
         // Icon
         Loader {
             id: iconLoader
-            active: true
+            active: root.iconType !== undefined && root.iconType !== LauncherSearchResult.IconType.None
             sourceComponent: switch(root.iconType) {
                 case LauncherSearchResult.IconType.Material:
                     return materialSymbolComponent
@@ -229,13 +229,13 @@ RippleButton {
                 StyledText { // Item name/content
                     Layout.fillWidth: true
                     id: nameText
-                    textFormat: Text.StyledText // RichText also works, but StyledText ensures elide work
+                    textFormat: (root.query.length > 0 && !root.selected) ? Text.StyledText : Text.PlainText
                     font.pixelSize: Appearance.font.pixelSize.small
                     font.family: Appearance.font.family[root.fontType]
                     color: root.colForeground
                     horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideRight
-                    text: root.selected ? root.itemName : root.displayContent
+                    text: (root.query.length > 0 && !root.selected) ? root.displayContent : root.itemName
                 }
             }
             StyledText { // Symbol tags / description

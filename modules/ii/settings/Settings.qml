@@ -22,7 +22,7 @@ Scope {
     readonly property bool isPanelStyle: Config.options.settings.style !== "dashboard"
     readonly property bool panelRequested: GlobalStates.settingsOpen && isPanelStyle
     property bool panelLoaded: false
-    property int idleUnloadMs: 45000
+    property int idleUnloadMs: 300000
 
     QtObject {
         id: settingsViewState
@@ -35,14 +35,27 @@ Scope {
         GlobalStates.settingsOpen = false;
     }
 
-    // Plays the close animation, then hides the PanelWindow (zero GPU/surface cost)
-    // while keeping it in warm standby for instant reopen.
+    Timer {
+        id: prewarmTimer
+        interval: 1200
+        repeat: false
+        running: Config.ready && root.isPanelStyle && !root.panelLoaded
+        onTriggered: {
+            if (root.isPanelStyle && !root.panelLoaded) {
+                root.panelLoaded = true;
+                if (!root.panelRequested) idleUnloadTimer.restart();
+            }
+        }
+    }
+
+    // Plays the close animation, then hides inner items (zero GPU draws / 0% idle CPU)
+    // while keeping the PanelWindow surface mapped for instant 1-frame reopen.
     Timer {
         id: closeAnimTimer
         interval: 170
         onTriggered: {
             if (!root.panelRequested) {
-                if (panelLoader.item) panelLoader.item.visible = false;
+                if (panelLoader.item) panelLoader.item.contentShown = false;
                 idleUnloadTimer.restart();
             }
         }
@@ -62,14 +75,14 @@ Scope {
 
     onPanelRequestedChanged: {
         if (panelRequested) {
+            prewarmTimer.stop();
             closeAnimTimer.stop();
             idleUnloadTimer.stop();
             if (!panelLoaded) {
                 panelLoaded = true;
-            } else if (panelLoader.item) {
-                panelLoader.item.visible = true;
             }
         } else if (!isPanelStyle) {
+            prewarmTimer.stop();
             closeAnimTimer.stop();
             idleUnloadTimer.stop();
             panelLoaded = false;
@@ -81,6 +94,7 @@ Scope {
 
     onIsPanelStyleChanged: {
         if (!isPanelStyle) {
+            prewarmTimer.stop();
             closeAnimTimer.stop();
             idleUnloadTimer.stop();
             panelLoaded = false;
@@ -100,35 +114,49 @@ Scope {
             id: panelWindow
 
             property bool animOpen: false
-            visible: true
+            property bool contentShown: false
+            visible: !GlobalStates.screenLocked
 
             function hide() {
                 GlobalStates.settingsOpen = false;
             }
 
-            function syncOpenState() {
+            function syncOpenState(fromCompleted) {
                 if (root.panelRequested) {
-                    panelWindow.visible = true;
+                    panelWindow.contentShown = true;
                     GlobalFocusGrab.addDismissable(panelWindow);
                     settingsWindow.userMoved = false;
-                    Qt.callLater(() => {
-                        if (panelWindow && root.panelRequested) {
-                            panelWindow.animOpen = true;
-                        }
-                    });
+                    if (fromCompleted) {
+                        Qt.callLater(() => {
+                            if (panelWindow && root.panelRequested) {
+                                panelWindow.animOpen = true;
+                            }
+                        });
+                    } else {
+                        panelWindow.animOpen = true;
+                    }
                 } else {
                     panelWindow.animOpen = false;
                     GlobalFocusGrab.removeDismissable(panelWindow);
                 }
             }
 
-            Component.onCompleted: syncOpenState()
+            Component.onCompleted: syncOpenState(true)
             Component.onDestruction: GlobalFocusGrab.removeDismissable(panelWindow)
 
             Connections {
                 target: root
                 function onPanelRequestedChanged() {
-                    panelWindow.syncOpenState();
+                    panelWindow.syncOpenState(false);
+                }
+            }
+
+            Connections {
+                target: GlobalStates
+                function onScreenLockedChanged() {
+                    if (GlobalStates.screenLocked && root.panelRequested) {
+                        panelWindow.hide();
+                    }
                 }
             }
 
@@ -160,6 +188,7 @@ Scope {
                 id: backdropRect
                 anchors.fill: parent
                 color: "transparent"
+                visible: panelWindow.contentShown || opacity > 0.005
                 opacity: panelWindow.animOpen ? 1 : 0
                 z: 0
                 Behavior on opacity {
@@ -176,6 +205,7 @@ Scope {
             Rectangle {
                 id: settingsWindow
                 focus: root.panelRequested
+                visible: panelWindow.contentShown || opacity > 0.005
 
                 WindowGlass {
                     anchors.fill: parent

@@ -36,26 +36,20 @@ RippleButton {
 
     property real baseWidth: 56
     property real baseHeight: 54
-    property var widthMultiplier: ({
-        "normal": 1,
-        "fn": 1,
-        "tab": 1.6,
-        "caps": 1.9,
-        "shift": 2.3,
-        "control": 1.3,
-        "space": 5.5,
-        "expand": 1.8
-    })
-    property var heightMultiplier: ({
-        "normal": 1,
-        "fn": 0.68,
-        "tab": 1,
-        "caps": 1,
-        "shift": 1,
-        "control": 1,
-        "space": 1,
-        "expand": 1
-    })
+    function widthMultiplierFor(s) {
+        switch (s) {
+        case "tab": return 1.6
+        case "caps": return 1.9
+        case "shift": return 2.3
+        case "control": return 1.3
+        case "space": return 5.5
+        case "expand": return 1.8
+        default: return 1
+        }
+    }
+    function heightMultiplierFor(s) {
+        return s === "fn" ? 0.68 : 1
+    }
 
     readonly property int effectiveShiftMode: root.directInputMode ? root.directShiftMode : Ydotool.shiftMode
     readonly property string displayedChar: {
@@ -69,8 +63,8 @@ RippleButton {
     enabled: shape !== "empty" && (!root.directInputMode || !(root.type === "modkey" && !root.isShift) && root.key.toLowerCase() !== "tab" && !root.isDelete)
     colBackground: shape === "empty" ? ColorUtils.transparentize(Appearance.colors.colLayer1) : Appearance.colors.colLayer1
     buttonRadius: Appearance.rounding.small
-    implicitWidth: (baseWidth * (widthMultiplier[shape] ?? 1)) || baseWidth
-    implicitHeight: (baseHeight * (heightMultiplier[shape] ?? 1)) || baseHeight
+    implicitWidth: (baseWidth * root.widthMultiplierFor(shape)) || baseWidth
+    implicitHeight: (baseHeight * root.heightMultiplierFor(shape)) || baseHeight
     Layout.fillWidth: shape === "space" || shape === "expand"
     rippleDuration: 280
 

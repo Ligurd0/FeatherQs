@@ -41,8 +41,12 @@ Singleton {
     property int diskTick: 0
     property double _lastDiskRefreshMs: 0
     property int consumers: 0
+    property int historyConsumers: 0
+    property int tempConsumers: 0
     property int networkConsumers: 0
     property int _prevNetworkConsumers: 0
+    property bool _thermalProbeDone: false
+    readonly property bool _needsTemp: (Config.options?.bar?.resources?.alwaysShowCpuTemp ?? false) || root.tempConsumers > 0
     property real netDownloadSpeed: 0
     property real netUploadSpeed: 0
     property real netDownloadedBytes: 0
@@ -59,6 +63,31 @@ Singleton {
         if (!diskProc.running) {
             root._lastDiskRefreshMs = now
             diskProc.running = true
+        }
+    }
+
+    function refreshTempNow() {
+        if (root.thermalPath.length > 0) {
+            fileTemp.reload()
+        } else if (!root._thermalProbeDone && !findThermalPathProc.running) {
+            findThermalPathProc.running = true
+        } else if (root._thermalProbeDone && !tempProcFallback.running) {
+            tempProcFallback.running = true
+        }
+    }
+
+    on_NeedsTempChanged: {
+        if (root._needsTemp && !root._sleeping) {
+            root.refreshTempNow()
+        }
+    }
+
+    onHistoryConsumersChanged: {
+        if (root.historyConsumers > 0) {
+            if (root.memoryUsageHistory.length === 0) root.memoryUsageHistory = [root.memoryUsedPercentage]
+            if (root.swapUsageHistory.length === 0) root.swapUsageHistory = [root.swapUsedPercentage]
+            if (root.cpuUsageHistory.length === 0) root.cpuUsageHistory = [root.cpuUsage]
+            if (root.diskUsageHistory.length === 0) root.diskUsageHistory = [root.diskUsedPercentage]
         }
     }
 
@@ -79,9 +108,11 @@ Singleton {
     }
 
     Component.onCompleted: {
-        fileNetDev.reload()
         root.refreshDiskIfNeeded()
         fileCpuMaxFreq.reload()
+        if (root._needsTemp && !root._sleeping) {
+            root.refreshTempNow()
+        }
     }
     property real diskTotal: 1
     property real diskUsed: 0
@@ -94,7 +125,7 @@ Singleton {
 
     Process {
         id: findThermalPathProc
-        running: true
+        running: false
         command: ["sh", "-c", "for h in /sys/class/hwmon/hwmon*; do [ -d \"$h\" ] || continue; for l in \"$h\"/temp*_label; do [ -f \"$l\" ] || continue; if grep -qE 'Package id 0|Tctl|Tdie' \"$l\" 2>/dev/null; then inp=\"${l%_label}_input\"; [ -f \"$inp\" ] && echo \"$inp\" && exit 0; fi; done; done; for z in /sys/class/thermal/thermal_zone*; do [ -d \"$z\" ] || continue; type=$(cat \"$z/type\" 2>/dev/null); case \"$type\" in x86_pkg_temp|cpu*|TCPU) [ -f \"$z/temp\" ] && echo \"$z/temp\" && exit 0;; esac; done; for t in /sys/class/hwmon/hwmon*/temp1_input /sys/class/thermal/thermal_zone0/temp; do [ -f \"$t\" ] && echo \"$t\" && exit 0; done"]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -103,6 +134,12 @@ Singleton {
                     root.thermalPath = foundPath;
                     fileTemp.reload();
                 }
+            }
+        }
+        onExited: {
+            root._thermalProbeDone = true;
+            if (root.thermalPath.length === 0 && root._needsTemp && !tempProcFallback.running) {
+                tempProcFallback.running = true;
             }
         }
     }
@@ -210,23 +247,27 @@ Singleton {
         _prevNetSampleTime = now
     }
 
+    function _pushHistory(list, value) {
+        const limit = root.historyLength
+        if (limit <= 0) return []
+        return list.length >= limit
+            ? [...list.slice(list.length - limit + 1), value]
+            : [...list, value]
+    }
     function updateMemoryUsageHistory() {
-        memoryUsageHistory = [...memoryUsageHistory, memoryUsedPercentage]
-        if (memoryUsageHistory.length > historyLength) memoryUsageHistory.shift()
+        memoryUsageHistory = root._pushHistory(memoryUsageHistory, memoryUsedPercentage)
     }
     function updateSwapUsageHistory() {
-        swapUsageHistory = [...swapUsageHistory, swapUsedPercentage]
-        if (swapUsageHistory.length > historyLength) swapUsageHistory.shift()
+        swapUsageHistory = root._pushHistory(swapUsageHistory, swapUsedPercentage)
     }
     function updateCpuUsageHistory() {
-        cpuUsageHistory = [...cpuUsageHistory, cpuUsage]
-        if (cpuUsageHistory.length > historyLength) cpuUsageHistory.shift()
+        cpuUsageHistory = root._pushHistory(cpuUsageHistory, cpuUsage)
     }
     function updateDiskUsageHistory() {
-        diskUsageHistory = [...diskUsageHistory, diskUsedPercentage]
-        if (diskUsageHistory.length > historyLength) diskUsageHistory.shift()
+        diskUsageHistory = root._pushHistory(diskUsageHistory, diskUsedPercentage)
     }
     function updateHistories() {
+        if (root.historyConsumers <= 0) return
         updateMemoryUsageHistory()
         updateSwapUsageHistory()
         updateCpuUsageHistory()
@@ -242,10 +283,8 @@ Singleton {
             fileMeminfo.reload()
             fileStat.reload()
 
-            if (root.thermalPath.length > 0) {
-                fileTemp.reload()
-            } else if (!findThermalPathProc.running && !tempProcFallback.running) {
-                tempProcFallback.running = true
+            if (root._needsTemp) {
+                root.refreshTempNow()
             }
 
             if (root.diskTick === 0 || (root.diskTick % 20 === 0 && ((Config.options?.bar?.resources?.alwaysShowDisk ?? false) || !Battery.available))) {

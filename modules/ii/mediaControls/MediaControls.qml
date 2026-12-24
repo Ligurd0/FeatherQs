@@ -259,6 +259,7 @@ Scope {
             Config.options.bar.layouts.rightLayout.includes("visualizer") ||
             Config.options.background.widgets.visualizer.enable)
             && !GlobalStates.screenLocked
+            && !(SleepTransition.isDimmed ?? false)
             && (MprisController.activePlayer?.isPlaying ?? false)
         onRunningChanged: {
             if (!cavaProc.running) {
@@ -268,7 +269,12 @@ Scope {
         command: ["cava", "-p", `${FileUtils.trimFileProtocol(Directories.scriptPath)}/cava/raw_output_config.txt`]
         stdout: SplitParser {
             onRead: data => {
-                let points = data.split(";").map(p => parseFloat(p.trim())).filter(p => !isNaN(p));
+                const raw = data.split(";");
+                const points = [];
+                for (let i = 0; i < raw.length; i++) {
+                    const v = parseFloat(raw[i]);
+                    if (!isNaN(v)) points.push(v);
+                }
                 GlobalStates.visualizerPoints = points;
             }
         }

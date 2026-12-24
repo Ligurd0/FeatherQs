@@ -506,7 +506,7 @@ Item {
     // seek slider's value binding often enough for it to crawl smoothly
     // instead of jumping every few seconds.
     Timer {
-        running: root.player?.playbackState == MprisPlaybackState.Playing
+        running: root.visible && root.player?.playbackState == MprisPlaybackState.Playing && !(SleepTransition.isDimmed ?? false)
         interval: Config.options.resources.updateInterval
         repeat: true
         onTriggered: root.player.positionChanged()

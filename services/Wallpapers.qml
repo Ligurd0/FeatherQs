@@ -302,7 +302,9 @@ Singleton {
         showOnlyReadable: true
         sortField: FolderListModel.Time
         sortReversed: false
-        onCountChanged: debounceRebuildTimer.restart()
+        onCountChanged: {
+            if (folderModel.status === FolderListModel.Ready) debounceRebuildTimer.restart();
+        }
         onStatusChanged: {
             if (status === FolderListModel.Ready) debounceRebuildTimer.restart();
         }
@@ -437,7 +439,7 @@ Singleton {
             if (!customList || customList.length === 0) {
                 return items.slice().sort((a, b) => {
                     if (a.fileIsDir !== b.fileIsDir) return a.fileIsDir ? -1 : 1;
-                    return new Date(b.fileModified) - new Date(a.fileModified);
+                    return b.fileModifiedMs - a.fileModifiedMs;
                 });
             }
             const orderLookup = {};
@@ -459,7 +461,7 @@ Singleton {
             }
             dirs.sort((a, b) => a.fileName.localeCompare(b.fileName, undefined, { numeric: true, sensitivity: "base" }));
             orderedFiles.sort((a, b) => orderLookup[a.fileName] - orderLookup[b.fileName]);
-            remainingFiles.sort((a, b) => new Date(b.fileModified) - new Date(a.fileModified));
+            remainingFiles.sort((a, b) => b.fileModifiedMs - a.fileModifiedMs);
             return dirs.concat(orderedFiles, remainingFiles);
         } else if (mode === "name") {
             return items.slice().sort((a, b) => {
@@ -474,12 +476,12 @@ Singleton {
         } else if (mode === "time") {
             return items.slice().sort((a, b) => {
                 if (a.fileIsDir !== b.fileIsDir) return a.fileIsDir ? -1 : 1;
-                return new Date(b.fileModified) - new Date(a.fileModified);
+                return b.fileModifiedMs - a.fileModifiedMs;
             });
         } else if (mode === "time_rev") {
             return items.slice().sort((a, b) => {
                 if (a.fileIsDir !== b.fileIsDir) return a.fileIsDir ? -1 : 1;
-                return new Date(a.fileModified) - new Date(b.fileModified);
+                return a.fileModifiedMs - b.fileModifiedMs;
             });
         } else if (mode === "size") {
             return items.slice().sort((a, b) => {
@@ -541,27 +543,41 @@ Singleton {
     }
 
     function syncModel(list) {
-        const wanted = new Set(list.map(item => root.itemKey(item)));
+        if (wallpaperModel.count === 0) {
+            for (let i = 0; i < list.length; i++) {
+                wallpaperModel.append(list[i]);
+            }
+            return;
+        }
+        const wanted = new Set();
+        for (let i = 0; i < list.length; i++) wanted.add(root.itemKey(list[i]));
         for (let i = wallpaperModel.count - 1; i >= 0; i--) {
             if (!wanted.has(root.itemKey(wallpaperModel.get(i)))) wallpaperModel.remove(i);
+        }
+        const posByKey = new Map();
+        for (let i = 0; i < wallpaperModel.count; i++) {
+            posByKey.set(root.itemKey(wallpaperModel.get(i)), i);
         }
         for (let target = 0; target < list.length; target++) {
             const item = list[target];
             const key = root.itemKey(item);
             if (target < wallpaperModel.count && root.itemKey(wallpaperModel.get(target)) === key) {
                 const current = wallpaperModel.get(target);
-                if (current.fileModified !== item.fileModified || current.fileSize !== item.fileSize) wallpaperModel.set(target, item);
+                if (current.fileModifiedMs !== item.fileModifiedMs || current.fileSize !== item.fileSize) wallpaperModel.set(target, item);
                 continue;
             }
-            let found = -1;
-            for (let j = target + 1; j < wallpaperModel.count; j++) {
-                if (root.itemKey(wallpaperModel.get(j)) === key) {
-                    found = j;
-                    break;
+            const found = posByKey.has(key) ? posByKey.get(key) : -1;
+            if (found > target) {
+                wallpaperModel.move(found, target, 1);
+                for (let k = target; k <= found; k++) {
+                    posByKey.set(root.itemKey(wallpaperModel.get(k)), k);
+                }
+            } else if (found < 0) {
+                wallpaperModel.insert(target, item);
+                for (let k = target; k < wallpaperModel.count; k++) {
+                    posByKey.set(root.itemKey(wallpaperModel.get(k)), k);
                 }
             }
-            if (found >= 0) wallpaperModel.move(found, target, 1);
-            else wallpaperModel.insert(target, item);
         }
     }
 
@@ -604,6 +620,7 @@ Singleton {
                 fileIsDir: Boolean(folderModel.get(i, "fileIsDir")),
                 fileSize: folderModel.get(i, "fileSize") || 0,
                 fileModified: modified ? modified.toString() : "",
+                fileModifiedMs: modified ? new Date(modified).getTime() : 0,
                 searchKey: root.searchKeyFor(fn)
             });
         }

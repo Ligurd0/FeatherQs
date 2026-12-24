@@ -117,7 +117,7 @@ LockScreen {
         interval: 1200
         repeat: false
         onTriggered: {
-            if (!GlobalStates.screenLocked && root._lockMetaLoaded) {
+            if (!GlobalStates.screenLocked && root._lockMetaLoaded && (Config.options?.background?.lockWall ?? "") !== "") {
                 root.ensureLockThemePrepared()
             }
         }
@@ -125,7 +125,7 @@ LockScreen {
 
     FileView {
         id: lockMetaView
-        path: Qt.resolvedUrl(root.lockMetaPath)
+        path: (Config.options?.background?.lockWall ?? "") !== "" ? Qt.resolvedUrl(root.lockMetaPath) : ""
         printErrors: false
         onLoaded: {
             const raw = lockMetaView.text().trim()
@@ -145,7 +145,7 @@ LockScreen {
 
     Component.onCompleted: {
         // Ensure lock theme precompute runs even if FileView has already settled on load.
-        if (Config.ready) precomputeLockThemeTimer.restart()
+        if (Config.ready && (Config.options?.background?.lockWall ?? "") !== "") precomputeLockThemeTimer.restart()
     }
 
     lockSurface: LockSurface {
@@ -178,21 +178,21 @@ LockScreen {
     Connections {
         target: Config
         function onReadyChanged() {
-            if (Config.ready) precomputeLockThemeTimer.restart()
+            if (Config.ready && (Config.options?.background?.lockWall ?? "") !== "") precomputeLockThemeTimer.restart()
         }
     }
 
     Connections {
         target: Config.options.background
         function onLockWallChanged() {
-            if (!GlobalStates.screenLocked) precomputeLockThemeTimer.restart()
+            if (!GlobalStates.screenLocked && (Config.options?.background?.lockWall ?? "") !== "") precomputeLockThemeTimer.restart()
         }
     }
 
     Connections {
         target: Appearance.m3colors
         function onDarkmodeChanged() {
-            if (!GlobalStates.screenLocked) precomputeLockThemeTimer.restart()
+            if (!GlobalStates.screenLocked && (Config.options?.background?.lockWall ?? "") !== "") precomputeLockThemeTimer.restart()
         }
     }
 
@@ -219,17 +219,6 @@ LockScreen {
                     restoreTimer.start()
                 }
             }
-        }
-    }
-
-    Variants {
-        model: Quickshell.screens
-        delegate: Scope {
-            required property ShellScreen modelData
-            property bool shouldPush: GlobalStates.screenLocked
-            property string targetMonitorName: modelData.name
-            property int verticalMovementDistance: modelData.height
-            property int horizontalSqueeze: modelData.width * 0.2
         }
     }
 }

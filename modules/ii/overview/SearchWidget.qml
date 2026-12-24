@@ -57,7 +57,7 @@ Item { // Wrapper
     }
 
     function setPreviewItem(item, selected) {
-        const wantsPreview = selected && Config.options.search.clipboardPreviewPopup && (item.entry?.clipboard ?? false)
+        const wantsPreview = GlobalStates.overviewOpen && selected && Config.options.search.clipboardPreviewPopup && (item.entry?.clipboard ?? false)
         if (wantsPreview) {
             root.previewItem = item
             previewDelay.interval = clipboardPopover.active ? 60 : 220
@@ -119,14 +119,13 @@ Item { // Wrapper
     }
 
     function cancelSearch() {
-        searchBar.searchInput.text = ""; 
+        searchBar.searchInput.text = "";
         LauncherSearch.query = "";
-        searchBar.animateWidth = true;
-        root.animateHeight = true;
     }
 
     function setSearchingText(text) {
-        searchBar.searchInput.text = text;
+        if (searchBar.searchInput.text !== text)
+            searchBar.searchInput.text = text;
         if (LauncherSearch.query !== text)
             LauncherSearch.query = text;
     }

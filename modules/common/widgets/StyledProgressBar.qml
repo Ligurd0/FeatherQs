@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import QtQuick
@@ -59,7 +60,7 @@ ProgressBar {
                     function onHighlightColorChanged() { wavyFill.requestPaint(); }
                 }
                 FrameAnimation {
-                    running: root.animateWave
+                    running: root.animateWave && root.visible && wavyFill.visible && !(SleepTransition.isDimmed ?? false)
                     onTriggered: {
                         wavyFill.requestPaint()
                     }

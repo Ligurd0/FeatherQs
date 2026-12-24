@@ -33,7 +33,7 @@ Dial {
         to: 360
         duration: 2000
         loops: Animation.Infinite
-        running: true
+        running: control.visible
     }
 
     MouseArea {
@@ -85,8 +85,6 @@ Dial {
 
         Shape {
             anchors.fill: parent
-            layer.enabled: true
-            layer.smooth: true
             preferredRendererType: Shape.CurveRenderer
 
             ShapePath {

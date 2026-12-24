@@ -100,33 +100,13 @@ AbstractBackgroundWidget {
     readonly property string todayString: "Today • " + DateTime.clock.date.toLocaleDateString(Qt.locale(), "dddd d MMM")
 
     // Uptime split into days / hours / minutes for the 2x3 stats row
-    property int uptimeSeconds: 0
-    property bool uptimeLoaded: false
+    readonly property int uptimeSeconds: DateTime.uptimeSeconds
+    readonly property bool uptimeLoaded: DateTime.uptimeLoaded
     readonly property bool userInfoLoaded: (Config.options.profile.displayName !== "" || SystemInfo.usernameLoaded)
         && (root.username.length > 10 || SystemInfo.hostnameLoaded)
     readonly property int uptimeDays: Math.floor(root.uptimeSeconds / 86400)
     readonly property int uptimeHours: Math.floor((root.uptimeSeconds % 86400) / 3600)
     readonly property int uptimeMinutes: Math.floor((root.uptimeSeconds % 3600) / 60)
-
-    Process {
-        id: uptimeProc
-        command: ["cat", "/proc/uptime"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const secs = parseFloat(text.trim().split(" ")[0])
-                if (!isNaN(secs)) root.uptimeSeconds = Math.floor(secs)
-                root.uptimeLoaded = true
-            }
-        }
-    }
-
-    Timer {
-        interval: 60000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: uptimeProc.running = true
-    }
 
     implicitWidth:  card.implicitWidth
     implicitHeight: card.implicitHeight
@@ -261,90 +241,99 @@ AbstractBackgroundWidget {
                 readonly property color outerMutedColor: ColorUtils.applyAlpha(outerRect.outerTextColor, 0.72)
                 readonly property color outerSkeletonColor: ColorUtils.applyAlpha(outerRect.outerTextColor, outerRect.outerIsDark ? 0.26 : 0.20)
 
-                Item {
-                    id: bgImage
+                Loader {
+                    id: unblurredBgLoader
                     anchors.fill: parent
-                    visible: false
-
-                    // Only feeds the FastBlur used when widget blur is off
-                    property string effectiveSource: Config.options.background.widgets.blurWidgets ? "" : "file://" + (GlobalStates.screenLocked && Config.options.background.lockWall !== ""
-                        ? Config.options.background.lockWall
-                        : Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath))
-
-                    Image {
-                        id: bgImageA
+                    active: !Config.options.background.widgets.blurWidgets
+                    sourceComponent: Item {
                         anchors.fill: parent
-                        fillMode: Image.PreserveAspectCrop
-                        sourceSize: Qt.size(root.snapWidth3, root.snapHeight3)
-                        asynchronous: true
-                        cache: false
-                        opacity: 1
-                        Behavior on opacity {
-                            NumberAnimation { duration: 400; easing.type: Easing.InOutCubic }
-                        }
-                    }
-                    Image {
-                        id: bgImageB
-                        anchors.fill: parent
-                        fillMode: Image.PreserveAspectCrop
-                        sourceSize: Qt.size(root.snapWidth3, root.snapHeight3)
-                        asynchronous: true
-                        cache: false
-                        opacity: 0
-                        Behavior on opacity {
-                            NumberAnimation { duration: 400; easing.type: Easing.InOutCubic }
-                        }
-                    }
 
-                    property bool usingA: true
+                        Item {
+                            id: bgImage
+                            anchors.fill: parent
+                            visible: false
 
-                    onEffectiveSourceChanged: {
-                        if (usingA) {
-                            bgImageB.source = effectiveSource
-                            bgImageB.opacity = 1
-                            bgImageA.opacity = 0
-                        } else {
-                            bgImageA.source = effectiveSource
-                            bgImageA.opacity = 1
-                            bgImageB.opacity = 0
+                            property string effectiveSource: "file://" + (GlobalStates.screenLocked && Config.options.background.lockWall !== ""
+                                ? Config.options.background.lockWall
+                                : Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath))
+
+                            Image {
+                                id: bgImageA
+                                anchors.fill: parent
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize: Qt.size(root.snapWidth3, root.snapHeight3)
+                                asynchronous: true
+                                cache: false
+                                opacity: 1
+                                Behavior on opacity {
+                                    NumberAnimation { duration: 400; easing.type: Easing.InOutCubic }
+                                }
+                            }
+                            Image {
+                                id: bgImageB
+                                anchors.fill: parent
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize: Qt.size(root.snapWidth3, root.snapHeight3)
+                                asynchronous: true
+                                cache: false
+                                opacity: 0
+                                Behavior on opacity {
+                                    NumberAnimation { duration: 400; easing.type: Easing.InOutCubic }
+                                }
+                            }
+
+                            property bool usingA: true
+
+                            onEffectiveSourceChanged: {
+                                if (usingA) {
+                                    bgImageB.source = effectiveSource
+                                    bgImageB.opacity = 1
+                                    bgImageA.opacity = 0
+                                } else {
+                                    bgImageA.source = effectiveSource
+                                    bgImageA.opacity = 1
+                                    bgImageB.opacity = 0
+                                }
+                                usingA = !usingA
+                            }
+
+                            Component.onCompleted: {
+                                bgImageA.source = effectiveSource
+                            }
                         }
-                        usingA = !usingA
-                    }
 
-                    Component.onCompleted: {
-                        bgImageA.source = effectiveSource
+                        FastBlur {
+                            id: blurredBg
+                            anchors.fill: bgImage
+                            source: bgImage
+                            radius: 48
+                            layer.enabled: true
+                            layer.effect: OpacityMask {
+                                maskSource: Rectangle {
+                                    width: outerRect.width
+                                    height: outerRect.height
+                                    radius: Appearance.rounding?.verylarge ?? 30
+                                }
+                            }
+                        }
                     }
                 }
 
-                FastBlur {
-                    id: blurredBg
-                    anchors.fill: bgImage
-                    visible: !Config.options.background.widgets.blurWidgets 
-                    source: bgImage
-                    radius: 48
-                    layer.enabled: true
-                    layer.effect: OpacityMask {
-                        maskSource: Rectangle {
-                            width: outerRect.width
-                            height: outerRect.height
-                            radius: Appearance.rounding?.verylarge ?? 30
-                        }
-                    }
-                }
-
-                FastBlurred {
+                Loader {
                     anchors.fill: parent
-                    blurSource: root.wallpaperItem
-                    cardRadius: Appearance.rounding?.verylarge ?? 30
-                    tint: Appearance.colors.colLayer1
-                    tintOpacity: 0.55
-                    trackX: root.x  
-                    trackY: root.y
-                    visible: Config.options.background.widgets.blurWidgets 
+                    active: Config.options.background.widgets.blurWidgets
+                    sourceComponent: FastBlurred {
+                        blurSource: root.wallpaperItem
+                        cardRadius: Appearance.rounding?.verylarge ?? 30
+                        tint: Appearance.colors.colLayer1
+                        tintOpacity: 0.55
+                        trackX: root.x
+                        trackY: root.y
+                    }
                 }
 
                 Rectangle {
-                    anchors.fill: blurredBg
+                    anchors.fill: parent
                     radius: Appearance.rounding?.verylarge ?? 30
                     color: Appearance.colors.colScrim
                     opacity: 0.1

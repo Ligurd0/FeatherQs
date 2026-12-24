@@ -54,8 +54,12 @@ Singleton {
         return result;
     }
 
+    property var _cache: ({ preppedIcons: null })
     property var _iconGuessCache: ({})
-    onListChanged: root._iconGuessCache = ({})
+    onListChanged: {
+        root._iconGuessCache = ({});
+        root._cache.preppedIcons = null;
+    }
 
     Connections {
         target: SystemAppearance
@@ -69,10 +73,15 @@ Singleton {
         entry: a
     }))
 
-    readonly property var preppedIcons: list.map(a => ({
-        name: Fuzzy.prepare(`${a.icon} `),
-        entry: a
-    }))
+    function _getPreppedIcons() {
+        if (root._cache.preppedIcons === null) {
+            root._cache.preppedIcons = root.list.map(a => ({
+                name: Fuzzy.prepare(`${a.icon} `),
+                entry: a
+            }));
+        }
+        return root._cache.preppedIcons;
+    }
 
     function fuzzyQuery(search: string, limit = 0): var { // Idk why list<DesktopEntry> doesn't work
         if (!search || search.length === 0) {
@@ -163,8 +172,8 @@ Singleton {
         if (iconExists(undescoreToKebabGuess)) return undescoreToKebabGuess;
 
         // Search in desktop entries
-        const iconSearchResults = Fuzzy.go(str, preppedIcons, {
-            all: true,
+        const iconSearchResults = Fuzzy.go(str, root._getPreppedIcons(), {
+            limit: 1,
             key: "name"
         }).map(r => {
             return r.obj.entry
@@ -174,7 +183,7 @@ Singleton {
             if (iconExists(guess)) return guess;
         }
 
-        const nameSearchResults = root.fuzzyQuery(str);
+        const nameSearchResults = root.fuzzyQuery(str, 1);
         if (nameSearchResults.length > 0) {
             const guess = nameSearchResults[0].icon
             if (iconExists(guess)) return guess;

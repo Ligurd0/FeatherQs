@@ -21,13 +21,24 @@ Canvas {
         ctx.strokeStyle = root.color;
         ctx.lineWidth = root.lineWidth;
         ctx.lineCap = "round";
+        var halfStroke = ctx.lineWidth / 2;
+        var endX = root.width - halfStroke;
         ctx.beginPath();
-        for (var x = ctx.lineWidth / 2; x <= root.width - ctx.lineWidth / 2; x += 1) {
+        var first = true;
+        var lastX = halfStroke;
+        for (var x = halfStroke; x <= endX; x += 2) {
             var waveY = centerY + amplitude * Math.sin(frequency * 2 * Math.PI * x / root.fullLength + phase);
-            if (x === 0)
+            if (first) {
                 ctx.moveTo(x, waveY);
-            else
+                first = false;
+            } else {
                 ctx.lineTo(x, waveY);
+            }
+            lastX = x;
+        }
+        if (lastX < endX && !first) {
+            var endY = centerY + amplitude * Math.sin(frequency * 2 * Math.PI * endX / root.fullLength + phase);
+            ctx.lineTo(endX, endY);
         }
         ctx.stroke();
     }

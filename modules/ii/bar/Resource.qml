@@ -115,7 +115,7 @@ Item {
     // Vertical
     Loader {
         id: resourceProgress
-        active: root.vertical
+        active: root.vertical && root.visible
         visible: active
         anchors.centerIn: parent
         sourceComponent: root.styleComponent
@@ -131,7 +131,7 @@ Item {
 
         Loader {
             Layout.alignment: Qt.AlignVCenter
-            active: !root.vertical
+            active: !root.vertical && (root.shown || root.width > 0)
             visible: active
             sourceComponent: root.styleComponent
         }

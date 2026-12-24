@@ -15,11 +15,24 @@ Scope {
         ? Config.options.bar.frameThickness
         : Appearance.sizes.barHeight
     property bool panelLoaded: GlobalStates.sidebarRightOpen
+    property bool _prewarmTriggered: false
+
+    Timer {
+        id: prewarmTimer
+        interval: 750
+        repeat: false
+        running: Config.ready && !root.panelLoaded && !root._prewarmTriggered && (Config?.options?.sidebar?.keepRightSidebarLoaded ?? false)
+        onTriggered: {
+            root._prewarmTriggered = true;
+            root.panelLoaded = true;
+        }
+    }
 
     Connections {
         target: GlobalStates
         function onSidebarRightOpenChanged() {
             if (GlobalStates.sidebarRightOpen) {
+                prewarmTimer.stop();
                 unloadTimer.stop();
                 root.panelLoaded = true;
             } else {
@@ -30,10 +43,10 @@ Scope {
 
     Timer {
         id: unloadTimer
-        interval: 3000
+        interval: 60000
         repeat: false
         onTriggered: {
-            if (!GlobalStates.sidebarRightOpen) {
+            if (!GlobalStates.sidebarRightOpen && !(Config?.options?.sidebar?.keepRightSidebarLoaded ?? false)) {
                 root.panelLoaded = false;
             }
         }
@@ -41,18 +54,37 @@ Scope {
 
     Loader {
         id: panelLoader
-        active: root.panelLoaded || (Config?.options?.sidebar?.keepRightSidebarLoaded ?? false)
+        active: root.panelLoaded || (root._prewarmTriggered && (Config?.options?.sidebar?.keepRightSidebarLoaded ?? false))
 
         sourceComponent: PanelWindow {
             id: panelWindow
 
-            readonly property bool animatedEntrance: WM.compositor !== "hyprland"
-            property bool reallyVisible: false
-            visible: reallyVisible
+            readonly property bool useFullMask: WM.compositor !== "hyprland"
+            property bool isShown: false
+            visible: !GlobalStates.screenLocked
+
+            function playOpen() {
+                closeSlideAnim.stop();
+                const wasHidden = !panelWindow.isShown;
+                panelWindow.isShown = true;
+                GlobalFocusGrab.addDismissable(panelWindow);
+                if (wasHidden) entranceWrapper.x = entranceWrapper.closedX;
+                openSlideAnim.restart();
+                sidebarContentLoader.forceActiveFocus();
+            }
+
+            function playClose() {
+                openSlideAnim.stop();
+                GlobalFocusGrab.removeDismissable(panelWindow);
+                if (panelWindow.isShown) closeSlideAnim.restart();
+            }
 
             Component.onCompleted: {
-                reallyVisible = GlobalStates.sidebarRightOpen;
-                if (visible) GlobalFocusGrab.addDismissable(panelWindow);
+                if (GlobalStates.sidebarRightOpen) {
+                    panelWindow.playOpen();
+                } else {
+                    entranceWrapper.x = entranceWrapper.closedX;
+                }
             }
             Component.onDestruction: {
                 GlobalFocusGrab.removeDismissable(panelWindow);
@@ -61,39 +93,24 @@ Scope {
             Connections {
                 target: GlobalStates
                 function onSidebarRightOpenChanged() {
-                    if (GlobalStates.sidebarRightOpen) {
-                        closeAnimTimer.stop();
-                        panelWindow.reallyVisible = true;
-                    } else if (panelWindow.animatedEntrance) {
-                        closeAnimTimer.restart();
-                    } else {
-                        panelWindow.reallyVisible = false;
+                    if (GlobalStates.sidebarRightOpen) panelWindow.playOpen();
+                    else panelWindow.playClose();
+                }
+                function onScreenLockedChanged() {
+                    if (GlobalStates.screenLocked && GlobalStates.sidebarRightOpen) {
+                        GlobalStates.sidebarRightOpen = false;
                     }
                 }
-            }
-
-            Timer {
-                id: closeAnimTimer
-                interval: 150
-                onTriggered: panelWindow.reallyVisible = false
             }
 
             function hide() {
                 GlobalStates.sidebarRightOpen = false;
             }
 
-            onVisibleChanged: {
-                if (visible) {
-                    GlobalFocusGrab.addDismissable(panelWindow);
-                } else {
-                    GlobalFocusGrab.removeDismissable(panelWindow);
-                }
-            }
-
             Connections {
                 target: GlobalFocusGrab
                 function onDismissed() {
-                    panelWindow.hide();
+                    if (GlobalStates.sidebarRightOpen) panelWindow.hide();
                 }
             }
 
@@ -104,11 +121,15 @@ Scope {
             WlrLayershell.keyboardFocus: GlobalStates.sidebarRightOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
             color: "transparent"
 
+            mask: Region {
+                item: GlobalStates.sidebarRightOpen ? (panelWindow.useFullMask ? outsideClickArea : entranceWrapper) : null
+            }
+
             anchors {
                 top: true
                 right: true
                 bottom: true
-                left: animatedEntrance
+                left: panelWindow.useFullMask
             }
 
             margins {
@@ -148,8 +169,8 @@ Scope {
                 MouseArea {
                     id: outsideClickArea
                     anchors.fill: parent
-                    enabled: panelWindow.animatedEntrance
-                    visible: panelWindow.animatedEntrance
+                    enabled: panelWindow.useFullMask && GlobalStates.sidebarRightOpen
+                    visible: panelWindow.useFullMask && GlobalStates.sidebarRightOpen
                     onClicked: panelWindow.hide()
                 }
 
@@ -159,11 +180,19 @@ Scope {
                     anchors.bottom: parent.bottom
                     width: panelWindow.effectiveSidebarWidth
                     clip: true
+                    visible: panelWindow.isShown || openSlideAnim.running || closeSlideAnim.running
 
-                    readonly property bool open: GlobalStates.sidebarRightOpen
                     property real cachedParentWidth: sidebarWidth
-                    readonly property real restX: cachedParentWidth - width
-                    x: panelWindow.animatedEntrance ? (open ? restX : cachedParentWidth) : restX
+                    readonly property real restX: panelWindow.useFullMask ? (cachedParentWidth - width) : 0
+                    readonly property real closedX: panelWindow.useFullMask ? cachedParentWidth : width
+
+                    function syncIdlePosition() {
+                        if (openSlideAnim.running || closeSlideAnim.running) return;
+                        entranceWrapper.x = GlobalStates.sidebarRightOpen ? entranceWrapper.restX : entranceWrapper.closedX;
+                    }
+
+                    onRestXChanged: syncIdlePosition()
+                    onClosedXChanged: syncIdlePosition()
 
                     Connections {
                         target: entranceWrapper.parent
@@ -173,18 +202,26 @@ Scope {
                         }
                     }
 
-                    Behavior on x {
-                        enabled: panelWindow.animatedEntrance
-                        NumberAnimation {
-                            duration: entranceWrapper.open
-                                ? Appearance.animation.sidebarSlideEnter.duration
-                                : Appearance.animation.sidebarSlideExit.duration
-                            easing.type: entranceWrapper.open
-                                ? Appearance.animation.sidebarSlideEnter.type
-                                : Appearance.animation.sidebarSlideExit.type
-                            easing.bezierCurve: entranceWrapper.open
-                                ? Appearance.animation.sidebarSlideEnter.bezierCurve
-                                : Appearance.animation.sidebarSlideExit.bezierCurve
+                    NumberAnimation {
+                        id: openSlideAnim
+                        target: entranceWrapper
+                        property: "x"
+                        to: entranceWrapper.restX
+                        duration: Math.round(270 / Appearance.animation.speedScale)
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+                    }
+
+                    NumberAnimation {
+                        id: closeSlideAnim
+                        target: entranceWrapper
+                        property: "x"
+                        to: entranceWrapper.closedX
+                        duration: Math.round(210 / Appearance.animation.speedScale)
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.animationCurves.emphasizedAccel
+                        onFinished: {
+                            if (!GlobalStates.sidebarRightOpen) panelWindow.isShown = false;
                         }
                     }
 
@@ -196,7 +233,7 @@ Scope {
 
                     Loader {
                         id: sidebarContentLoader
-                        active: panelWindow.reallyVisible || Config?.options.sidebar.keepRightSidebarLoaded
+                        active: true
                         anchors {
                             fill: parent
                             margins: Appearance.sizes.hyprlandGapsOut

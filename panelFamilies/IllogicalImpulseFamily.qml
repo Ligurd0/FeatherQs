@@ -54,7 +54,7 @@ Scope {
     PanelLoader { component: Settings {} }
     PanelLoader { component: DesktopMenu {} }
     PanelLoader { extraCondition: GlobalStates.dropShelfOpen; component: DropShelfPanel {} }
-    PanelLoader { component: NiriBackdrop {} }
+    PanelLoader { extraCondition: WM.compositor === "niri"; component: NiriBackdrop {} }
     PanelLoader { component: ScreenFrame {} }
     PanelLoader { extraCondition: TabletMode.enabled && Config.options.osk.edgeGestures && !GlobalStates.screenLocked && !GlobalStates.startupLockPending; component: TouchEdgeGestures {} }
 }

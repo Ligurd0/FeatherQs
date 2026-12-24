@@ -50,6 +50,7 @@ Scope {
             property bool isShown: false
             property bool overviewMounted: false
             property bool _didPrewarm: false
+            property bool _didClipWarm: false
             onSearchingTextChanged: {
                 if (GlobalStates.overviewOpen && !panelWindow.isClosing) {
                     if (panelWindow.searchingText === "" && (Config?.options.overview.enable ?? true)) {
@@ -136,8 +137,26 @@ Scope {
                 }
             }
 
+            Timer {
+                id: clipboardWarmTimer
+                interval: 450
+                repeat: false
+                running: !panelWindow._didClipWarm && !GlobalStates.overviewOpen && !panelWindow.isShown && Cliphist.entries.length > 0
+                onTriggered: {
+                    if (GlobalStates.overviewOpen || panelWindow.isShown || panelWindow.isClosing) return;
+                    const clipPrefix = Config.options.search.prefix.clipboard;
+                    if (!clipPrefix) return;
+                    panelWindow._didClipWarm = true;
+                    if (panelWindow.searchingText !== clipPrefix) {
+                        searchWidget.disableExpandAnimation();
+                        panelWindow.setSearchingText(clipPrefix);
+                    }
+                }
+            }
+
             function playOpen() {
                 const wasHidden = !panelWindow.isShown || columnLayout.opacity <= 0.005;
+                clipboardWarmTimer.stop();
                 idleUnloadTimer.stop();
                 closeAnim.stop();
                 panelWindow.isClosing = false;
@@ -299,8 +318,13 @@ Scope {
                         panelWindow.isClosing = false;
                         panelWindow.isShown = false;
                         idleUnloadTimer.restart();
-                        searchWidget.disableExpandAnimation();
-                        searchWidget.cancelSearch();
+                        const clipPrefix = Config.options.search.prefix.clipboard;
+                        if (panelWindow.searchingText !== clipPrefix) {
+                            searchWidget.disableExpandAnimation();
+                            searchWidget.cancelSearch();
+                            clipboardWarmTimer.interval = 250;
+                            clipboardWarmTimer.restart();
+                        }
                     }
                 }
             }

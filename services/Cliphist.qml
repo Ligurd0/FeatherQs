@@ -17,8 +17,10 @@ Singleton {
     property bool sloppySearch: Config.options?.search.sloppy ?? false
     property real scoreThreshold: 0.2
     property list<string> entries: []
+    signal imageDecoded(int entryNumber, string path)
     readonly property var _prepCache: ({ source: null, entries: [] })
     readonly property var _decodedImageCache: ({})
+    readonly property var _predecodingIds: ({})
     property bool _pendingRefresh: false
 
     function getDecodedImage(entryNumber) {
@@ -26,8 +28,37 @@ Singleton {
     }
 
     function markImageDecoded(entryNumber, path) {
-        if (entryNumber > 0 && path)
+        if (entryNumber > 0 && path) {
             root._decodedImageCache[entryNumber] = path;
+            delete root._predecodingIds[entryNumber];
+            root.imageDecoded(entryNumber, path);
+        }
+    }
+
+    function isPredecoding(entryNumber) {
+        return Boolean(root._predecodingIds[entryNumber]);
+    }
+
+    function predecodeRecentImages(limit = 10) {
+        if (predecodeProc.running || root.entries.length === 0) return;
+        const dir = Directories.cliphistDecode;
+        const scanCount = Math.min(root.entries.length, 25);
+        const cmds = [`mkdir -p '${StringUtils.shellSingleQuoteEscape(dir)}'`];
+        let count = 0;
+        for (let i = 0; i < scanCount && count < limit; i++) {
+            const entry = root.entries[i];
+            if (!root.entryIsImage(entry)) continue;
+            const id = parseInt(root.entryId(entry), 10);
+            if (!(id > 0) || root._decodedImageCache[id] || root._predecodingIds[id]) continue;
+            root._predecodingIds[id] = true;
+            const escapedEntry = StringUtils.shellSingleQuoteEscape(entry);
+            const target = `${StringUtils.shellSingleQuoteEscape(dir)}/${id}`;
+            cmds.push(`[ -s '${target}' ] || printf '%s\\n' '${escapedEntry}' | ${root.cliphistBinary} decode > '${target}'; [ -s '${target}' ] && printf '%s\\n' '${id}'`);
+            count++;
+        }
+        if (count === 0) return;
+        predecodeProc.command = ["sh", "-c", cmds.join("\n")];
+        predecodeProc.running = true;
     }
 
     function _getPreparedEntries() {
@@ -234,10 +265,28 @@ Singleton {
     }
 
     function wipe() {
+        predecodeProc.running = false;
         for (const k in root._decodedImageCache)
             delete root._decodedImageCache[k];
+        for (const k in root._predecodingIds)
+            delete root._predecodingIds[k];
         root.entries = [];
         wipeProc.running = true;
+    }
+
+    Process {
+        id: predecodeProc
+        running: false
+        stdout: SplitParser {
+            onRead: data => {
+                const id = parseInt(data.trim(), 10);
+                if (id > 0) root.markImageDecoded(id, `${Directories.cliphistDecode}/${id}`);
+            }
+        }
+        onExited: {
+            for (const k in root._predecodingIds)
+                delete root._predecodingIds[k];
+        }
     }
 
     Connections {
@@ -272,6 +321,7 @@ Singleton {
             if (exitCode === 0) {
                 root.entries = readProc.buffer
                 root.dedupePinned()
+                root.predecodeRecentImages()
             } else {
                 root.entries = []
                 console.error("[Cliphist] Failed to refresh with code", exitCode, "and status", exitStatus)

@@ -11,8 +11,8 @@ import qs.services
 Singleton {
     id: root
 
-    readonly property string overviewNs: "^quickshell:overview$"
-    readonly property string antiXrayNs: "^quickshell:(settings|sidebarLeft|sidebarRight|wallpaperSelector|desktopMenu|mediaControls|equalizer|osk|onScreenDisplay|dropshelf|popup|popupMorph|polkit|overlay|session|notificationPopup)$"
+    readonly property string instantPanelsNs: "^quickshell:(overview|sidebarLeft|sidebarRight|settings|osk)$"
+    readonly property string antiXrayNs: "^quickshell:(wallpaperSelector|desktopMenu|mediaControls|equalizer|onScreenDisplay|dropshelf|popup|popupMorph|polkit|overlay|session|notificationPopup)$"
 
     readonly property bool transparencyEnabled: Config.options?.appearance?.transparency?.enable ?? false
     property bool _initialized: false
@@ -29,15 +29,15 @@ Singleton {
 
     function _buildLua() {
         const lines = [
-            `hl.layer_rule({ match = { namespace = "${root.overviewNs}" }, no_anim = true })`,
-            `hl.layer_rule({ match = { namespace = "${root.overviewNs}" }, xray = false })`,
+            `hl.layer_rule({ match = { namespace = "${root.instantPanelsNs}" }, no_anim = true })`,
+            `hl.layer_rule({ match = { namespace = "${root.instantPanelsNs}" }, xray = false })`,
         ];
         if (root.transparencyEnabled) {
-            lines.push(`hl.layer_rule({ match = { namespace = "${root.overviewNs}" }, blur = true })`);
-            lines.push(`hl.layer_rule({ match = { namespace = "${root.overviewNs}" }, ignore_alpha = 0.79 })`);
+            lines.push(`hl.layer_rule({ match = { namespace = "${root.instantPanelsNs}" }, blur = true })`);
+            lines.push(`hl.layer_rule({ match = { namespace = "${root.instantPanelsNs}" }, ignore_alpha = 0.79 })`);
         } else {
-            lines.push(`hl.layer_rule({ match = { namespace = "${root.overviewNs}" }, blur = false })`);
-            lines.push(`hl.layer_rule({ match = { namespace = "${root.overviewNs}" }, ignore_alpha = 1 })`);
+            lines.push(`hl.layer_rule({ match = { namespace = "${root.instantPanelsNs}" }, blur = false })`);
+            lines.push(`hl.layer_rule({ match = { namespace = "${root.instantPanelsNs}" }, ignore_alpha = 1 })`);
         }
         lines.push(`hl.layer_rule({ match = { namespace = "${root.antiXrayNs}" }, xray = false })`);
         return lines.join("; ");

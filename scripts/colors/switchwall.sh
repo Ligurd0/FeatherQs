@@ -33,6 +33,7 @@ CFG_ACCENT_COLOR=""
 CFG_WALLPAPER_PATH=""
 CFG_CACHE_BLUR_COLORS="true"
 CFG_PROMPT_UPSCALE="true"
+CFG_COLLAGE_ENABLE="false"
 
 load_shell_config() {
     [ -f "$SHELL_CONFIG_FILE" ] || return 0
@@ -56,7 +57,8 @@ load_shell_config() {
             s(.appearance.palette.accentColor // ""),
             s(.background.wallpaperPath // ""),
             s(b(.background.cacheBlurAndColors; true)),
-            s(b(.background.promptUpscale; true))
+            s(b(.background.promptUpscale; true)),
+            s(b(.background.collage.enable; false))
         ] | join("\u001f")
     ' "$SHELL_CONFIG_FILE" 2>/dev/null || true)"
     [ -n "$out" ] || return 0
@@ -64,7 +66,8 @@ load_shell_config() {
         CFG_AI_STYLING CFG_FORCE_DARK CFG_ENABLE_APPS_SHELL CFG_ENABLE_QT_APPS \
         CFG_LOCK_KONSOLE CFG_HARMONY CFG_HARMONIZE_THRESHOLD CFG_TERM_FG_BOOST \
         CFG_PALETTE_TYPE CFG_NAMED_SCHEME CFG_NAMED_PRIMARY CFG_NAMED_SECONDARY \
-        CFG_ACCENT_COLOR CFG_WALLPAPER_PATH CFG_CACHE_BLUR_COLORS CFG_PROMPT_UPSCALE <<< "$out"
+        CFG_ACCENT_COLOR CFG_WALLPAPER_PATH CFG_CACHE_BLUR_COLORS CFG_PROMPT_UPSCALE \
+        CFG_COLLAGE_ENABLE <<< "$out"
 }
 
 handle_kde_material_you_colors() {
@@ -187,7 +190,7 @@ apply_named_scheme() {
 }
 
 apply_named_qt() {
-    if [ -f "$SHELL_CONFIG_FILE" ] && [ "$(jq -r '.appearance.wallpaperTheming.enableQtApps' "$SHELL_CONFIG_FILE")" == "false" ]; then
+    if [[ "$CFG_ENABLE_QT_APPS" == "false" ]]; then
         return
     fi
     command -v plasma-apply-colorscheme >/dev/null || return
@@ -198,7 +201,7 @@ apply_named_qt() {
 check_and_prompt_upscale() {
     [[ "$CFG_PROMPT_UPSCALE" == "false" ]] && return
     local img="$1"
-    if [ -f "$SHELL_CONFIG_FILE" ] && [ "$(jq -r '.background.collage.enable // false' "$SHELL_CONFIG_FILE")" == "true" ]; then
+    if [[ "$CFG_COLLAGE_ENABLE" == "true" ]]; then
         return
     fi
     local min_width_desired="" min_height_desired=""

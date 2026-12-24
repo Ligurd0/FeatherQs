@@ -87,7 +87,10 @@ Item {
     Connections {
         target: GlobalStates
         function onOverviewOpenChanged() {
-            if (GlobalStates.overviewOpen) scrollTimer.restart()
+            if (GlobalStates.overviewOpen) {
+                HyprlandData.updateWindowList()
+                scrollTimer.restart()
+            }
         }
     }
 

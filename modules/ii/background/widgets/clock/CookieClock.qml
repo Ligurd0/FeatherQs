@@ -119,7 +119,7 @@ Item {
         anchors.fill: parent
 
         RotationAnimation on rotation {
-            running: Config.options.background.widgets.clock.cookie.constantlyRotate
+            running: Config.options.background.widgets.clock.cookie.constantlyRotate && root.visible && !(SleepTransition.isDimmed ?? false)
             duration: 30000
             easing.type: Easing.Linear
             loops: Animation.Infinite
@@ -163,24 +163,31 @@ Item {
         }
 
         // Blurred wallpaper, masked by the cookie shape
-        FastBlurred {
-            id: cookieBlur
+        Loader {
             anchors.fill: parent
-            blurSource: root.wallpaperItem
-            cardRadius: 0
-            tint: Appearance.colors.colLayer1
-            tintOpacity: 0.55
-            trackX: root.originX + root.x
-            trackY: root.originY + root.y
-            forceLive: Config.options.background.widgets.clock.cookie.constantlyRotate
-            visible: false
-        }
-        OpacityMask {
-            anchors.fill: parent
-            source: cookieBlur
-            maskSource: root.useSineCookie ? sineCookieLoader.item : roundedPolygonCookieLoader.item
             z: 0
-            visible: root.blurWidgets
+            active: root.blurWidgets
+            sourceComponent: Item {
+                anchors.fill: parent
+
+                FastBlurred {
+                    id: cookieBlur
+                    anchors.fill: parent
+                    blurSource: root.wallpaperItem
+                    cardRadius: 0
+                    tint: Appearance.colors.colLayer1
+                    tintOpacity: 0.55
+                    trackX: root.originX + root.x
+                    trackY: root.originY + root.y
+                    forceLive: Config.options.background.widgets.clock.cookie.constantlyRotate
+                    visible: false
+                }
+                OpacityMask {
+                    anchors.fill: parent
+                    source: cookieBlur
+                    maskSource: root.useSineCookie ? sineCookieLoader.item : roundedPolygonCookieLoader.item
+                }
+            }
         }
     }
 

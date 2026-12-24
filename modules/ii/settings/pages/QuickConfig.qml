@@ -53,8 +53,15 @@ ContentPage {
         property real cardRadius: Appearance.rounding.large
         default property alias content: contentHolder.data
 
+        property bool _blurQueued: false
         function refreshBlur() {
-            if (glass.visible && glass.width > 0 && glass.height > 0) blurSource.scheduleUpdate()
+            if (glass._blurQueued) return
+            glass._blurQueued = true
+            Qt.callLater(() => {
+                if (!glass) return
+                glass._blurQueued = false
+                if (glass.visible && glass.width > 0 && glass.height > 0) blurSource.scheduleUpdate()
+            })
         }
         onXChanged: refreshBlur()
         onYChanged: refreshBlur()
@@ -122,16 +129,23 @@ ContentPage {
         property real cardRadius: Appearance.rounding.normal
         default property alias content: contentHolder.data
 
+        property bool _syncQueued: false
         function syncBackdropRect() {
-            if (!backdrop)
-                return
-            const p = glassPopup.mapToItem(backdrop, 0, 0)
-            const x = Math.max(0, Math.min(p.x, backdrop.width - glassPopup.width))
-            const y = Math.max(0, Math.min(p.y, backdrop.height - glassPopup.height))
-            const w = Math.min(glassPopup.width, backdrop.width)
-            const h = Math.min(glassPopup.height, backdrop.height)
-            popupBlurSource.sourceRect = Qt.rect(x, y, w, h)
-            if (glassPopup.visible && w > 0 && h > 0) popupBlurSource.scheduleUpdate()
+            if (glassPopup._syncQueued) return
+            glassPopup._syncQueued = true
+            Qt.callLater(() => {
+                if (!glassPopup) return
+                glassPopup._syncQueued = false
+                if (!glassPopup.backdrop)
+                    return
+                const p = glassPopup.mapToItem(glassPopup.backdrop, 0, 0)
+                const x = Math.max(0, Math.min(p.x, glassPopup.backdrop.width - glassPopup.width))
+                const y = Math.max(0, Math.min(p.y, glassPopup.backdrop.height - glassPopup.height))
+                const w = Math.min(glassPopup.width, glassPopup.backdrop.width)
+                const h = Math.min(glassPopup.height, glassPopup.backdrop.height)
+                popupBlurSource.sourceRect = Qt.rect(x, y, w, h)
+                if (glassPopup.visible && w > 0 && h > 0) popupBlurSource.scheduleUpdate()
+            })
         }
         onWidthChanged: syncBackdropRect()
         onHeightChanged: syncBackdropRect()

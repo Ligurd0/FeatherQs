@@ -6,8 +6,9 @@ import Qt5Compat.GraphicalEffects
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 
-Rectangle {
+ClippingRectangle {
     id: root
     property string entry
     property real maxWidth
@@ -38,9 +39,16 @@ Rectangle {
         const match = root.entry.match(/(\d+)x(\d+)/);
         return match ? parseInt(match[2]) : 0;
     }
-    property real scale: {
-        return Math.min(root.maxWidth / imageWidth, root.maxHeight / imageHeight, 1);
-    }
+    readonly property real safeMaxWidth: root.maxWidth > 1 ? root.maxWidth : 340
+    readonly property real safeMaxHeight: root.maxHeight > 1 ? root.maxHeight : 140
+    property real scale: (root.imageWidth > 0 && root.imageHeight > 0)
+        ? Math.min(root.safeMaxWidth / root.imageWidth, root.safeMaxHeight / root.imageHeight, 1)
+        : 1
+    readonly property real _decodeScale: (root.imageWidth > 0 && root.imageHeight > 0)
+        ? Math.min(360 / root.imageWidth, root.safeMaxHeight / root.imageHeight, 1)
+        : 1
+    readonly property int decodeWidth: Math.max(1, Math.round(root.imageWidth * _decodeScale))
+    readonly property int decodeHeight: Math.max(1, Math.round(root.imageHeight * _decodeScale))
 
     color: Appearance.colors.colLayer1
     radius: Appearance.rounding.small
@@ -51,8 +59,16 @@ Rectangle {
         const cached = Cliphist.getDecodedImage(root.entryNumber);
         if (cached !== "") {
             root.source = cached;
-        } else {
+        } else if (!Cliphist.isPredecoding(root.entryNumber)) {
             decodeImageProcess.running = true;
+        }
+    }
+
+    Connections {
+        target: Cliphist
+        enabled: root.source === ""
+        function onImageDecoded(num, path) {
+            if (num === root.entryNumber) root.source = path;
         }
     }
 
@@ -70,16 +86,7 @@ Rectangle {
         }
     }
 
-    layer.enabled: image.status === Image.Ready
-    layer.effect: OpacityMask {
-        maskSource: Rectangle {
-            width: image.width
-            height: image.height
-            radius: root.radius
-        }
-    }
-
-    StyledImage {
+    Image {
         id: image
         anchors.fill: parent
 
@@ -87,11 +94,11 @@ Rectangle {
         fillMode: Image.PreserveAspectFit
         antialiasing: true
         asynchronous: true
+        cache: true
+        retainWhileLoading: true
 
-        width: root.imageWidth * root.scale
-        height: root.imageHeight * root.scale
-        sourceSize.width: width
-        sourceSize.height: height
+        sourceSize.width: root.decodeWidth
+        sourceSize.height: root.decodeHeight
     }
 
     Loader {

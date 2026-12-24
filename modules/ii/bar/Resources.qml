@@ -17,7 +17,9 @@ BarWidgetSwitcherArea {
 
     readonly property bool needsNetwork: (Config.options.bar.resources.alwaysShowNetwork && !root.compact)
         || (resourcesPopup.active && (Config.options.bar.resources.popupCards ?? []).includes("network"))
+    readonly property bool needsTemp: resourcesPopup.active && (Config.options.bar.resources.popupCards ?? []).includes("cpu")
     property bool _netClaimed: false
+    property bool _tempClaimed: false
 
     Connections {
         target: resourcesPopup
@@ -38,16 +40,32 @@ BarWidgetSwitcherArea {
         }
     }
 
+    function syncTempClaim() {
+        if (root.needsTemp && !root._tempClaimed) {
+            ResourceUsage.tempConsumers++;
+            root._tempClaimed = true;
+        } else if (!root.needsTemp && root._tempClaimed) {
+            ResourceUsage.tempConsumers = Math.max(0, ResourceUsage.tempConsumers - 1);
+            root._tempClaimed = false;
+        }
+    }
+
     onNeedsNetworkChanged: syncNetworkClaim()
+    onNeedsTempChanged: syncTempClaim()
     Component.onCompleted: {
         ResourceUsage.consumers++;
         syncNetworkClaim();
+        syncTempClaim();
     }
     Component.onDestruction: {
         ResourceUsage.consumers = Math.max(0, ResourceUsage.consumers - 1);
         if (root._netClaimed) {
             ResourceUsage.networkConsumers = Math.max(0, ResourceUsage.networkConsumers - 1);
             root._netClaimed = false;
+        }
+        if (root._tempClaimed) {
+            ResourceUsage.tempConsumers = Math.max(0, ResourceUsage.tempConsumers - 1);
+            root._tempClaimed = false;
         }
     }
 
@@ -176,10 +194,12 @@ BarWidgetSwitcherArea {
                 Layout.leftMargin: shown ? (root.compact ? 3 : 6) : 0
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
             }
-            BarNetSpeed {
-                visible: Config.options.bar.resources.alwaysShowNetwork && !root.compact
+            Loader {
+                active: Config.options.bar.resources.alwaysShowNetwork && !root.compact
+                visible: active
                 Layout.leftMargin: visible ? (root.compact ? 3 : 6) : 0
                 Layout.alignment: Qt.AlignVCenter
+                sourceComponent: BarNetSpeed {}
             }
         }
     }
@@ -234,10 +254,12 @@ BarWidgetSwitcherArea {
                 Layout.leftMargin: shown ? (root.compact ? 3 : 6) : 0
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
             }
-            BarNetSpeed {
-                visible: Config.options.bar.resources.alwaysShowNetwork && !root.compact
+            Loader {
+                active: Config.options.bar.resources.alwaysShowNetwork && !root.compact
+                visible: active
                 Layout.leftMargin: visible ? (root.compact ? 3 : 6) : 0
                 Layout.alignment: Qt.AlignVCenter
+                sourceComponent: BarNetSpeed {}
             }
         }
     }
@@ -298,10 +320,11 @@ BarWidgetSwitcherArea {
                 percentage: ResourceUsage.swapUsedPercentage
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
             }
-            BarNetSpeed {
-                vertical: true
-                visible: Config.options.bar.resources.alwaysShowNetwork
+            Loader {
+                active: Config.options.bar.resources.alwaysShowNetwork
+                visible: active
                 Layout.alignment: Qt.AlignHCenter
+                sourceComponent: BarNetSpeed { vertical: true }
             }
         }
     }
@@ -362,10 +385,11 @@ BarWidgetSwitcherArea {
                 percentage: ResourceUsage.swapUsedPercentage
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
             }
-            BarNetSpeed {
-                vertical: true
-                visible: Config.options.bar.resources.alwaysShowNetwork
+            Loader {
+                active: Config.options.bar.resources.alwaysShowNetwork
+                visible: active
                 Layout.alignment: Qt.AlignHCenter
+                sourceComponent: BarNetSpeed { vertical: true }
             }
         }
     }

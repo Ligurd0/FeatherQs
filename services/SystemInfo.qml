@@ -33,76 +33,84 @@ Singleton {
     property string kernelVersion: ""
 
     function refresh() {
-        getCpu.running = false;       getCpu.running = true
+        fileCpuinfo.path = "/proc/cpuinfo"
+        fileCpuinfo.reload()
         getGpu.running = false;       getGpu.running = true
         getMemory.running = false;    getMemory.running = true
         getDisk.running = false;      getDisk.running = true
-        getShell.running = false;     getShell.running = true
         getPackages.running = false;  getPackages.running = true
         getInstallAge.running = false; getInstallAge.running = true
-        getKernel.running = false; getKernel.running = true
+        fileKernel.path = "/proc/sys/kernel/osrelease"
+        fileKernel.reload()
     }
 
     function refreshHostname() {
-        getHostname.running = false
-        getHostname.running = true
+        fileHostname.reload()
     }
 
-    Timer {
-        triggeredOnStart: true
-        interval: 1
-        running: true
-        repeat: false
-        onTriggered: {
-            getUsername.running = true
-            getHostname.running = true
-            fileOsRelease.reload()
-            const textOsRelease = fileOsRelease.text()
+    function _parseOsRelease(textOsRelease) {
+        const prettyNameMatch = textOsRelease.match(/^PRETTY_NAME="(.+?)"/m)
+        const nameMatch = textOsRelease.match(/^NAME="(.+?)"/m)
+        distroName = prettyNameMatch ? prettyNameMatch[1] : (nameMatch ? nameMatch[1].replace(/Linux/i, "").trim() : "Unknown")
 
-            const prettyNameMatch = textOsRelease.match(/^PRETTY_NAME="(.+?)"/m)
-            const nameMatch = textOsRelease.match(/^NAME="(.+?)"/m)
-            distroName = prettyNameMatch ? prettyNameMatch[1] : (nameMatch ? nameMatch[1].replace(/Linux/i, "").trim() : "Unknown")
+        const idMatch = textOsRelease.match(/^ID="?(.+?)"?$/m)
+        distroId = idMatch ? idMatch[1] : "unknown"
 
-            const idMatch = textOsRelease.match(/^ID="?(.+?)"?$/m)
-            distroId = idMatch ? idMatch[1] : "unknown"
+        const homeUrlMatch = textOsRelease.match(/^HOME_URL="(.+?)"/m)
+        homeUrl = homeUrlMatch ? homeUrlMatch[1] : ""
+        const documentationUrlMatch = textOsRelease.match(/^DOCUMENTATION_URL="(.+?)"/m)
+        documentationUrl = documentationUrlMatch ? documentationUrlMatch[1] : ""
+        const supportUrlMatch = textOsRelease.match(/^SUPPORT_URL="(.+?)"/m)
+        supportUrl = supportUrlMatch ? supportUrlMatch[1] : ""
+        const bugReportUrlMatch = textOsRelease.match(/^BUG_REPORT_URL="(.+?)"/m)
+        bugReportUrl = bugReportUrlMatch ? bugReportUrlMatch[1] : ""
+        const privacyPolicyUrlMatch = textOsRelease.match(/^PRIVACY_POLICY_URL="(.+?)"/m)
+        privacyPolicyUrl = privacyPolicyUrlMatch ? privacyPolicyUrlMatch[1] : ""
+        const logoFieldMatch = textOsRelease.match(/^LOGO="?(.+?)"?$/m)
+        logo = logoFieldMatch ? logoFieldMatch[1] : ""
 
-            const homeUrlMatch = textOsRelease.match(/^HOME_URL="(.+?)"/m)
-            homeUrl = homeUrlMatch ? homeUrlMatch[1] : ""
-            const documentationUrlMatch = textOsRelease.match(/^DOCUMENTATION_URL="(.+?)"/m)
-            documentationUrl = documentationUrlMatch ? documentationUrlMatch[1] : ""
-            const supportUrlMatch = textOsRelease.match(/^SUPPORT_URL="(.+?)"/m)
-            supportUrl = supportUrlMatch ? supportUrlMatch[1] : ""
-            const bugReportUrlMatch = textOsRelease.match(/^BUG_REPORT_URL="(.+?)"/m)
-            bugReportUrl = bugReportUrlMatch ? bugReportUrlMatch[1] : ""
-            const privacyPolicyUrlMatch = textOsRelease.match(/^PRIVACY_POLICY_URL="(.+?)"/m)
-            privacyPolicyUrl = privacyPolicyUrlMatch ? privacyPolicyUrlMatch[1] : ""
-            const logoFieldMatch = textOsRelease.match(/^LOGO="?(.+?)"?$/m)
-            logo = logoFieldMatch ? logoFieldMatch[1] : ""
-
-            switch (distroId) {
-                case "artix":
-                case "arch":        distroIcon = "arch-symbolic"; break
-                case "endeavouros": distroIcon = "endeavouros-symbolic"; break
-                case "cachyos":     distroIcon = "cachyos-symbolic"; break
-                case "nixos":       distroIcon = "nixos-symbolic"; break
-                case "fedora":      distroIcon = "fedora-symbolic"; break
-                case "linuxmint":
-                case "ubuntu":
-                case "zorin":
-                case "popos":       distroIcon = "ubuntu-symbolic"; break
-                case "debian":
-                case "raspbian":
-                case "kali":        distroIcon = "debian-symbolic"; break
-                case "funtoo":
-                case "gentoo":      distroIcon = "gentoo-symbolic"; break
-                default:            distroIcon = "arch-symbolic"; break
-            }
-            if (textOsRelease.toLowerCase().includes("nyarch"))
-                distroIcon = "nyarch-symbolic"
-
-            if (logo.trim().length === 0)
-                logo = distroIcon
+        switch (distroId) {
+            case "artix":
+            case "arch":        distroIcon = "arch-symbolic"; break
+            case "endeavouros": distroIcon = "endeavouros-symbolic"; break
+            case "cachyos":     distroIcon = "cachyos-symbolic"; break
+            case "nixos":       distroIcon = "nixos-symbolic"; break
+            case "fedora":      distroIcon = "fedora-symbolic"; break
+            case "linuxmint":
+            case "ubuntu":
+            case "zorin":
+            case "popos":       distroIcon = "ubuntu-symbolic"; break
+            case "debian":
+            case "raspbian":
+            case "kali":        distroIcon = "debian-symbolic"; break
+            case "funtoo":
+            case "gentoo":      distroIcon = "gentoo-symbolic"; break
+            default:            distroIcon = "arch-symbolic"; break
         }
+        if (textOsRelease.toLowerCase().includes("nyarch"))
+            distroIcon = "nyarch-symbolic"
+
+        if (logo.trim().length === 0)
+            logo = distroIcon
+    }
+
+    Component.onCompleted: {
+        const envUser = (Quickshell.env("USER") ?? "").trim()
+        if (envUser.length > 0) {
+            root.username = envUser
+            root.usernameLoaded = true
+        } else {
+            getUsername.running = true
+        }
+        root.desktopEnvironment = (Quickshell.env("XDG_CURRENT_DESKTOP") ?? "").trim()
+        root.windowingSystem = (Quickshell.env("WAYLAND_DISPLAY") ?? "").trim().length > 0 ? "Wayland" : "X11"
+        const envShell = (Quickshell.env("SHELL") ?? "").trim()
+        if (envShell.length > 0) {
+            const slashIdx = envShell.lastIndexOf("/")
+            root.shell = slashIdx >= 0 ? envShell.slice(slashIdx + 1) : envShell
+        }
+        fileHostname.reload()
+        fileOsRelease.reload()
     }
 
     Process {
@@ -117,49 +125,47 @@ Singleton {
         onExited: root.usernameLoaded = true
     }
 
-    Process {
-        id: getHostname
-        command: ["cat", "/etc/hostname"]
-        stdout: SplitParser {
-            onRead: data => {
-                root.hostname = data.trim()
-                root.hostnameLoaded = true
-            }
+    FileView {
+        id: fileHostname
+        path: "/etc/hostname"
+        printErrors: false
+        onLoaded: {
+            root.hostname = text().trim()
+            root.hostnameLoaded = true
         }
-        onExited: root.hostnameLoaded = true
-    }
-
-    Process {
-        id: getDesktopEnvironment
-        running: true
-        command: ["bash", "-c", "echo $XDG_CURRENT_DESKTOP,$WAYLAND_DISPLAY"]
-        stdout: StdioCollector {
-            id: deCollector
-            onStreamFinished: {
-                const [desktop, wayland] = deCollector.text.split(",")
-                root.desktopEnvironment = desktop.trim()
-                root.windowingSystem = wayland.trim().length > 0 ? "Wayland" : "X11"
-            }
-        }
+        onLoadFailed: root.hostnameLoaded = true
     }
 
     FileView {
         id: fileOsRelease
         path: "/etc/os-release"
+        printErrors: false
+        onLoaded: root._parseOsRelease(text())
     }
 
-    Process {
-        id: getKernel
-        running: false
-        command: ["uname", "-r"]
-        stdout: SplitParser { onRead: data => root.kernelVersion = data.trim() }
+    FileView {
+        id: fileKernel
+        path: ""
+        printErrors: false
+        onLoaded: root.kernelVersion = text().trim()
     }
 
-    Process {
-        id: getCpu
-        running: false
-        command: ["bash", "-c", "grep -m1 'model name' /proc/cpuinfo | cut -d':' -f2- | sed 's/^ //' | sed 's/Intel(R)/Intel®/' | sed 's/Core(TM)/Core™/' | sed 's/CPU //' | sed 's/  */ /g' | sed 's/ @ */ @/'"]
-        stdout: SplitParser { onRead: data => root.cpu = data.trim() }
+    FileView {
+        id: fileCpuinfo
+        path: ""
+        printErrors: false
+        onLoaded: {
+            const m = text().match(/^model name\s*:\s*(.+)$/m)
+            if (m) {
+                root.cpu = m[1]
+                    .trim()
+                    .replace(/Intel\(R\)/g, "Intel®")
+                    .replace(/Core\(TM\)/g, "Core™")
+                    .replace(/CPU /g, "")
+                    .replace(/  +/g, " ")
+                    .replace(/ @ */g, " @")
+            }
+        }
     }
 
     Process {
@@ -200,13 +206,6 @@ Singleton {
         running: false
         command: ["bash", "-c", "df -h / | awk 'NR==2 {print $3 \" / \" $2}'"]
         stdout: SplitParser { onRead: data => root.disk = data.trim() }
-    }
-
-    Process {
-        id: getShell
-        running: false
-        command: ["bash", "-c", "echo $SHELL | awk -F'/' '{print $NF}'"]
-        stdout: SplitParser { onRead: data => root.shell = data.trim() }
     }
 
     Process {

@@ -23,7 +23,7 @@ Scope {
             title: w.title,
             appId: w.class,
             workspaceId: w.workspace?.id ?? -1,
-            focused: w.address === HyprlandData.activeWorkspace?.lastwindow
+            focused: w.address === (HyprlandData.focusedWindowAddress || HyprlandData.activeWorkspace?.lastwindow)
         };
     }
 
@@ -76,8 +76,18 @@ Scope {
 
     Connections {
         target: HyprlandData
-        function onWindowListChanged() { root.refresh() }
-        function onWorkspacesChanged() { root.refresh() }
-        function onMonitorsChanged() { root.refresh() }
+        function onWindowListChanged() {
+            root.windowList = HyprlandData.windowList.map(root.normalizeWindow);
+        }
+        function onWorkspacesChanged() {
+            root.workspaces = HyprlandData.workspaces;
+            root.workspaceById = HyprlandData.workspaceById;
+        }
+        function onActiveWorkspaceChanged() {
+            root.activeWorkspace = HyprlandData.activeWorkspace;
+        }
+        function onMonitorsChanged() {
+            root.monitors = HyprlandData.monitors;
+        }
     }
 }

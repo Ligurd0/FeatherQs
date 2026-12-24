@@ -50,6 +50,15 @@ Item {
         slot?.item?.forceActiveFocus()
     }
 
+    function unloadInactivePages() {
+        for (let i = 0; i < pageStack.children.length; i++) {
+            const slot = pageStack.children[i]
+            if (slot && slot.pageKey !== undefined && !slot.isHome && !slot.current) {
+                slot.visited = false
+            }
+        }
+    }
+
     Component.onCompleted: {
         const saved = Config.options.sidebar.leftLastPage
         if (Config.options.sidebar.leftRememberPage && root.pageKeys.indexOf(saved) >= 0) root.currentKey = saved

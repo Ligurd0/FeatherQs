@@ -26,11 +26,20 @@ Singleton {
         ]
     })
 
+    property bool _loaded: false
+
+    function ensureLoaded() {
+        if (root._loaded) return;
+        root._loaded = true;
+        getDefaultKeybinds.running = true;
+        getUserKeybinds.running = true;
+    }
+
     Connections {
         target: Hyprland
 
         function onRawEvent(event) {
-            if (event.name == "configreloaded") {
+            if (event.name == "configreloaded" && root._loaded) {
                 getDefaultKeybinds.running = true
                 getUserKeybinds.running = true
             }
@@ -39,7 +48,7 @@ Singleton {
 
     Process {
         id: getDefaultKeybinds
-        running: true
+        running: false
         command: [root.keybindParserPath, "--path", root.defaultKeybindConfigPath]
         
         stdout: SplitParser {
@@ -55,7 +64,7 @@ Singleton {
 
     Process {
         id: getUserKeybinds
-        running: true
+        running: false
         command: [root.keybindParserPath, "--path", root.userKeybindConfigPath]
         
         stdout: SplitParser {

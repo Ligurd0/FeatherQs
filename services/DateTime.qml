@@ -53,6 +53,7 @@ Singleton {
     readonly property string digitH1: hourStr.charAt(1)
     readonly property string digitM0: minuteStr.charAt(0)
     readonly property string digitM1: minuteStr.charAt(1)
+    property int uptimeSeconds: 0
     property string uptime: "0h, 0m"
     property bool uptimeLoaded: false
 
@@ -113,6 +114,7 @@ Singleton {
         onLoaded: {
             const textUptime = fileUptime.text();
             const uptimeSeconds = Number(textUptime.split(" ")[0] ?? 0);
+            root.uptimeSeconds = Math.floor(uptimeSeconds);
 
             const days = Math.floor(uptimeSeconds / 86400);
             const hours = Math.floor((uptimeSeconds % 86400) / 3600);

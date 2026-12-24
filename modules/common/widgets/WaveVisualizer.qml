@@ -13,7 +13,27 @@ Canvas { // Visualizer
     property color color: Appearance.m3colors.m3primary
 
     property bool paintPending: false
+    property bool _cleared: false
+    onLiveChanged: {
+        if (root.live) {
+            root._cleared = false;
+            if (root.visible) root.requestPaint();
+        } else if (root.visible && !root._cleared) {
+            root.requestPaint();
+        }
+    }
+    onVisibleChanged: {
+        if (!visible) {
+            paintThrottle.stop();
+            root.paintPending = false;
+        } else if (root.live) {
+            root._cleared = false;
+            root.requestPaint();
+        }
+    }
     onPointsChanged: {
+        if (!root.visible) return;
+        if (!root.live && root._cleared) return;
         // Cava can emit frames much faster than we need to redraw + re-blur this canvas.
         // Coalesce bursts to the throttle's rate instead of repainting (and re-rendering
         // the blur layer) on every single frame, which is what was driving unbounded
@@ -50,6 +70,12 @@ Canvas { // Visualizer
         var n = points.length;
         if (n < 2) return;
 
+        if (!root.live) {
+            root._cleared = true;
+            return;
+        }
+        root._cleared = false;
+
         // Smoothing: simple moving average (optional)
         // Local array (not a QML property) so we're not marshalling through the
         // property system and firing change notifications on every repaint.
@@ -64,7 +90,6 @@ Canvas { // Visualizer
             }
             smoothPoints.push(sum / count);
         }
-        if (!root.live) smoothPoints.fill(0); // If not playing, show no points
 
         ctx.beginPath();
         ctx.moveTo(0, h);

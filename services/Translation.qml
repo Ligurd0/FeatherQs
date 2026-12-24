@@ -16,7 +16,7 @@ Singleton {
         const combined = new Set([...root.availableLanguages, ...root.availableGeneratedLanguages]);
         return Array.from(combined).sort();
     }
-    property bool isScanning: scanLanguagesProcess.running
+    property bool isScanning: scanAllLanguagesProcess.running
     property bool isLoading: false
     property string translationKeepSuffix: "/*keep*/"
     property string translationsDir: Quickshell.shellPath("translations")
@@ -38,19 +38,34 @@ Singleton {
         return root.resolveLanguage(configLang !== "auto" ? configLang : Qt.locale().name);
     }
 
-    TranslationScanner {
-        id: scanLanguagesProcess
-        translationsDir: root.translationsDir
-        onLanguagesScanned: (languages) => {
-            root.availableLanguages = [...languages];
-        }
-    }
+    Process {
+        id: scanAllLanguagesProcess
+        command: ["sh", "-c",
+            "find \"$1\" -maxdepth 1 -name '*.json' -printf '%f\\n' 2>/dev/null; echo '---'; [ -d \"$2\" ] && find \"$2\" -maxdepth 1 -name '*.json' -printf '%f\\n' 2>/dev/null || true",
+            "_",
+            root.translationsDir,
+            root.generatedTranslationsDir
+        ]
+        running: true
 
-    TranslationScanner {
-        id: scanGeneratedLanguagesProcess
-        translationsDir: root.generatedTranslationsDir
-        onLanguagesScanned: (languages) => {
-            root.availableGeneratedLanguages = [...languages];
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const parts = text.split("---");
+                const parseList = (chunk) => chunk.split("\n")
+                    .map(f => f.trim())
+                    .filter(f => f.endsWith(".json"))
+                    .map(f => f.slice(0, -5));
+                const main = parseList(parts[0] ?? "");
+                const gen = parseList(parts[1] ?? "");
+                root.availableLanguages = main.length > 0 ? main : ["en_US"];
+                root.availableGeneratedLanguages = gen;
+            }
+        }
+
+        onExited: (exitCode) => {
+            if (exitCode !== 0 && root.availableLanguages.length === 0) {
+                root.availableLanguages = ["en_US"];
+            }
         }
     }
 
@@ -82,43 +97,11 @@ Singleton {
     }
 
     function tr(text) {
-        // Special cases
         if (!text) return "";
-        var key = text.toString();
-        if (root.isLoading || (!root?.translations?.hasOwnProperty(key) && !root?.generatedTranslations?.hasOwnProperty(key)))
-            return key;
-        
-        // Normal cases
-        var translation = root.translations[key] || root.generatedTranslations[key] || key;
-        // print(key, "-> [", root.translations[key], root.generatedTranslations[key], key, "] ->", translation);
-        if (translation.endsWith(root.translationKeepSuffix)) {
-            translation = translation.substring(0, translation.length - root.translationKeepSuffix.length).trim();
-        }
-        return translation;
-    }
-
-    component TranslationScanner: Process {
-        id: translationScanner
-        required property string translationsDir
-        signal languagesScanned(var languages)
-
-        command: ["find", translationScanner.translationsDir, "-name", "*.json", "-exec", "basename", "{}", ".json", ";"]
-        running: true
-
-        stdout: StdioCollector {
-            id: languagesCollector
-            onStreamFinished: {
-                const output = languagesCollector.text;
-                const files = output.trim().split('\n').map(f => f.trim());
-                translationScanner.languagesScanned(files);
-            }
-        }
-
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0) {
-                translationScanner.languagesScanned(["en_US"]);
-            }
-        }
+        const key = String(text);
+        if (root.isLoading) return key;
+        const val = root.translations[key] || root.generatedTranslations[key];
+        return (typeof val === "string" && val.length > 0) ? val : key;
     }
 
     component TranslationReader: FileView {
@@ -136,18 +119,28 @@ Singleton {
         path: ""
 
         onLoaded: {
-            var textContent = "";
             try {
-                textContent = text();
-                var jsonData = JSON.parse(textContent);
-                translationReader.contentLoaded(jsonData);
+                const raw = JSON.parse(text());
+                const cleaned = Object.create(null);
+                const suffix = root.translationKeepSuffix;
+                const suffixLen = suffix.length;
+                for (const k in raw) {
+                    if (!Object.prototype.hasOwnProperty.call(raw, k)) continue;
+                    const v = raw[k];
+                    if (typeof v === "string" && v.endsWith(suffix)) {
+                        cleaned[k] = v.slice(0, v.length - suffixLen).trim();
+                    } else {
+                        cleaned[k] = v;
+                    }
+                }
+                translationReader.contentLoaded(cleaned);
             } catch (e) {
                 console.log("[Translation] Failed to load translations:", e);
-                translationReader.contentLoaded({});
+                translationReader.contentLoaded(Object.create(null));
             }
         }
         onLoadFailed: error => {
-            translationReader.contentLoaded({});
+            translationReader.contentLoaded(Object.create(null));
         }
     }
 }

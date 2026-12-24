@@ -18,7 +18,7 @@ Item {
         anchors.bottomMargin: 5
 
         clip: true
-        layer.enabled: true
+        layer.enabled: Notifications.list.length > 0 && listview.visible
         layer.effect: OpacityMask {
             maskSource: Rectangle {
                 width: listview.width

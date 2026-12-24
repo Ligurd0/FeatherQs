@@ -11,8 +11,14 @@ import qs.modules.common.widgets
 import qs.modules.ii.overlay
 
 StyledOverlayWidget {
-    Component.onCompleted: ResourceUsage.consumers++
-    Component.onDestruction: ResourceUsage.consumers--
+    Component.onCompleted: {
+        ResourceUsage.consumers++
+        ResourceUsage.historyConsumers++
+    }
+    Component.onDestruction: {
+        ResourceUsage.consumers = Math.max(0, ResourceUsage.consumers - 1)
+        ResourceUsage.historyConsumers = Math.max(0, ResourceUsage.historyConsumers - 1)
+    }
     id: root
     minimumWidth: 300
     minimumHeight: 200
@@ -87,7 +93,7 @@ StyledOverlayWidget {
         ColumnLayout {
             spacing: 2
             StyledText {
-                text: (resourceSummary.history[resourceSummary.history.length - 1] * 100).toFixed(1) + "%"
+                text: ((resourceSummary.history[resourceSummary.history.length - 1] ?? 0) * 100).toFixed(1) + "%"
                 font {
                     family: Appearance.font.family.numbers
                     variableAxes: Appearance.font.variableAxes.numbers

@@ -6,6 +6,7 @@ pragma ComponentBehavior: Bound
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import qs.services
 import qs.services.network
 
 /**
@@ -43,11 +44,11 @@ Singleton {
         ? "lan"
         : (root.wifiEnabled && root.wifiStatus === "connected")
             ? (
-                (root.active?.strength ?? 0) > 83 ? "signal_wifi_4_bar" :
-                (root.active?.strength ?? 0) > 67 ? "network_wifi" :
-                (root.active?.strength ?? 0) > 50 ? "network_wifi_3_bar" :
-                (root.active?.strength ?? 0) > 33 ? "network_wifi_2_bar" :
-                (root.active?.strength ?? 0) > 17 ? "network_wifi_1_bar" :
+                (root.active?.strength || root.networkStrength || 0) > 83 ? "signal_wifi_4_bar" :
+                (root.active?.strength || root.networkStrength || 0) > 67 ? "network_wifi" :
+                (root.active?.strength || root.networkStrength || 0) > 50 ? "network_wifi_3_bar" :
+                (root.active?.strength || root.networkStrength || 0) > 33 ? "network_wifi_2_bar" :
+                (root.active?.strength || root.networkStrength || 0) > 17 ? "network_wifi_1_bar" :
                 "signal_wifi_0_bar"
             )
             : (root.wifiStatus === "connecting")
@@ -71,6 +72,10 @@ Singleton {
     function rescanWifi(): void {
         wifiScanning = true;
         rescanProcess.running = true;
+    }
+
+    function refreshNetworks(): void {
+        if (!getNetworks.running) getNetworks.running = true;
     }
 
     function connectToWifiNetwork(accessPoint: WifiAccessPoint): void {
@@ -175,12 +180,19 @@ Singleton {
     }
 
     function _doUpdate() {
-        if (!updateConnectionType.running) updateConnectionType.startCheck();
-        if (!wifiStatusProcess.running) wifiStatusProcess.running = true;
-        if (!updateNetworkName.running) updateNetworkName.running = true;
-        if (!updateNetworkStrength.running) updateNetworkStrength.running = true;
-        if (!updateNetworkDetails.running) updateNetworkDetails.running = true;
-        root.fetchPublicIp();
+        if (!statusProc.running) statusProc.running = true;
+    }
+
+    function _splitEscapedColons(line) {
+        const PLACEHOLDER = "\x01";
+        return line.replace(/\\:/g, PLACEHOLDER).split(":").map(part => part.replace(/\x01/g, ":"));
+    }
+
+    Connections {
+        target: SleepTransition
+        function onIsDimmedChanged() {
+            if (!(SleepTransition.isDimmed ?? false)) root.update();
+        }
     }
 
     function fetchPublicIp() {
@@ -218,123 +230,124 @@ Singleton {
         running: true
         command: ["nmcli", "monitor"]
         stdout: SplitParser {
-            onRead: root.update()
-        }
-    }
-
-    Process {
-        id: updateConnectionType
-        property string buffer
-        command: ["sh", "-c", "nmcli -t -f TYPE,STATE d status && nmcli -t -f CONNECTIVITY g"]
-        running: true
-        function startCheck() {
-            buffer = "";
-            updateConnectionType.running = true;
-        }
-        stdout: SplitParser {
-            onRead: data => {
-                updateConnectionType.buffer += data + "\n";
-            }
-        }
-        onExited: (exitCode, exitStatus) => {
-            const lines = updateConnectionType.buffer.trim().split('\n');
-            const connectivity = lines.pop() // none, limited, full
-            let hasEthernet = false;
-            let hasWifi = false;
-            let wifiStatus = "disconnected";
-            lines.forEach(line => {
-                if (line.includes("ethernet") && line.includes("connected"))
-                    hasEthernet = true;
-                else if (line.includes("wifi:")) {
-                    if (line.includes("disconnected")) {
-                        wifiStatus = "disconnected"
-                    }
-                    else if (line.includes("connected")) {
-                        hasWifi = true;
-                        wifiStatus = "connected"
-
-                        if (connectivity === "limited") {
-                            hasWifi = false;
-                            wifiStatus = "limited"
-                        }
-                    }
-                    else if (line.includes("connecting")) {
-                        wifiStatus = "connecting"
-                    }
-                    else if (line.includes("unavailable")) {
-                        wifiStatus = "disabled"
-                    }
-                }
-            });
-            root.wifiStatus = wifiStatus;
-            root.ethernet = hasEthernet;
-            root.wifi = hasWifi;
-            const connected = hasEthernet || hasWifi;
-            if (connected !== root._hadConnectivity) {
-                root._hadConnectivity = connected;
-                root._publicIpRetries = 0;
-                if (connected) root.fetchPublicIp();
-                else {
-                    root.publicIpAddress = "";
-                    publicIpRetryTimer.stop();
-                }
+            onRead: {
+                if (!(SleepTransition.isDimmed ?? false)) root.update();
             }
         }
     }
 
     Process {
-        id: updateNetworkName
-        command: ["sh", "-c", "nmcli -t -f NAME c show --active | head -1"]
+        id: statusProc
         running: true
-        stdout: SplitParser {
-            onRead: data => {
-                root.networkName = data;
-            }
-        }
-    }
-
-    Process {
-        id: updateNetworkStrength
-        running: true
-        command: ["sh", "-c", "nmcli -f IN-USE,SIGNAL,SSID device wifi | awk '/^\\*/{if (NR!=1) {print $2}}'"]
-        stdout: SplitParser {
-            onRead: data => {
-                root.networkStrength = parseInt(data);
-            }
-        }
-    }
-
-    Process {
-        id: updateNetworkDetails
-        running: true
-        command: ["sh", "-c", "device=$(nmcli -t -f DEVICE,TYPE,STATE device status | awk -F: '$3 == \"connected\" && $2 ~ /^(wifi|ethernet)$/ { print $1; exit }'); if [ -n \"$device\" ]; then nmcli -t -f GENERAL.DEVICE,GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY device show \"$device\"; fi"]
+        environment: ({ LANG: "C", LC_ALL: "C" })
+        command: ["sh", "-c",
+            "printf '===STATUS===\\n';" +
+            "status=$(nmcli -t -f DEVICE,TYPE,STATE,CONNECTION d status 2>/dev/null);" +
+            "printf '%s\\n' \"$status\";" +
+            "printf '===CONN===\\n';" +
+            "nmcli -t -f CONNECTIVITY g 2>/dev/null;" +
+            "printf '===RADIO===\\n';" +
+            "nmcli radio wifi 2>/dev/null;" +
+            "dev=$(printf '%s\\n' \"$status\" | awk -F: '$3 == \"connected\" && $2 ~ /^(wifi|ethernet)$/ { print $1; exit }');" +
+            "wdev=$(printf '%s\\n' \"$status\" | awk -F: '$3 == \"connected\" && $2 == \"wifi\" { print $1; exit }');" +
+            "printf '===DEV===\\n';" +
+            "[ -n \"$dev\" ] && nmcli -t -f GENERAL.DEVICE,GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY device show \"$dev\" 2>/dev/null;" +
+            "printf '===SIGNAL===\\n';" +
+            "[ -n \"$wdev\" ] && nmcli -t -f IN-USE,SIGNAL d w 2>/dev/null | awk -F: '$1 == \"*\" { print $2; exit }'"
+        ]
         stdout: StdioCollector {
             onStreamFinished: {
+                const sections = { STATUS: [], CONN: [], RADIO: [], DEV: [], SIGNAL: [] };
+                let current = "";
+                for (const raw of text.split("\n")) {
+                    const m = raw.match(/^===([A-Z]+)===$/);
+                    if (m) {
+                        current = m[1];
+                        continue;
+                    }
+                    if (current && current in sections && raw.length > 0) {
+                        sections[current].push(raw);
+                    }
+                }
+
+                const connectivity = (sections.CONN[0] ?? "").trim();
+                let hasEthernet = false;
+                let hasWifi = false;
+                let wifiStatus = "disconnected";
+                let activeName = "";
+                for (const line of sections.STATUS) {
+                    const parts = root._splitEscapedColons(line);
+                    const type = parts[1] ?? "";
+                    const state = parts[2] ?? "";
+                    const conn = parts[3] ?? "";
+                    if (type === "ethernet" && state === "connected") {
+                        hasEthernet = true;
+                        if (!activeName && conn) activeName = conn;
+                    } else if (type === "wifi") {
+                        if (state === "disconnected") {
+                            wifiStatus = "disconnected";
+                        } else if (state === "connected") {
+                            hasWifi = true;
+                            wifiStatus = "connected";
+                            if (conn) activeName = conn;
+                            if (connectivity === "limited") {
+                                hasWifi = false;
+                                wifiStatus = "limited";
+                            }
+                        } else if (state === "connecting") {
+                            wifiStatus = "connecting";
+                        } else if (state === "unavailable") {
+                            wifiStatus = "disabled";
+                        }
+                    }
+                }
+
                 let networkInterface = "";
                 let ipAddress = "";
                 let gateway = "";
                 let macAddress = "";
-
-                for (const line of text.trim().split("\n")) {
+                for (const line of sections.DEV) {
                     const separator = line.indexOf(":");
                     if (separator < 0) continue;
-
                     const key = line.slice(0, separator);
                     const value = line.slice(separator + 1);
-                    if (key === "GENERAL.DEVICE")
-                        networkInterface = value;
-                    else if (key === "GENERAL.HWADDR")
-                        macAddress = value;
-                    else if (key.startsWith("IP4.ADDRESS") && ipAddress === "")
-                        ipAddress = value.split("/")[0];
-                    else if (key === "IP4.GATEWAY")
-                        gateway = value;
+                    if (key === "GENERAL.DEVICE") networkInterface = value;
+                    else if (key === "GENERAL.HWADDR") macAddress = value;
+                    else if (key.startsWith("IP4.ADDRESS") && ipAddress === "") ipAddress = value.split("/")[0];
+                    else if (key === "IP4.GATEWAY") gateway = value;
                 }
 
+                const prevConnected = root._hadConnectivity;
+                const prevIp = root.ipAddress;
+                const prevGw = root.gateway;
+                const prevIface = root.networkInterface;
+
+                root.wifiEnabled = (sections.RADIO[0] ?? "").trim() === "enabled";
+                root.wifiStatus = wifiStatus;
+                root.ethernet = hasEthernet;
+                root.wifi = hasWifi;
+                root.networkName = activeName;
+                if (sections.SIGNAL.length > 0) {
+                    const sig = parseInt(sections.SIGNAL[0], 10);
+                    if (!isNaN(sig)) root.networkStrength = sig;
+                } else if (!hasWifi) {
+                    root.networkStrength = 0;
+                }
                 root.networkInterface = networkInterface;
                 root.ipAddress = ipAddress;
                 root.gateway = gateway;
                 root.macAddress = macAddress;
+
+                const connected = hasEthernet || hasWifi;
+                root._hadConnectivity = connected;
+                if (!connected) {
+                    root.publicIpAddress = "";
+                    root._publicIpRetries = 0;
+                    publicIpRetryTimer.stop();
+                } else if (!prevConnected || prevIp !== ipAddress || prevGw !== gateway || prevIface !== networkInterface || root.publicIpAddress === "") {
+                    root._publicIpRetries = 0;
+                    root.fetchPublicIp();
+                }
             }
         }
     }
@@ -347,23 +360,8 @@ Singleton {
     }
 
     Process {
-        id: wifiStatusProcess
-        command: ["nmcli", "radio", "wifi"]
-        Component.onCompleted: running = true
-        environment: ({
-            LANG: "C",
-            LC_ALL: "C"
-        })
-        stdout: StdioCollector {
-            onStreamFinished: {
-                root.wifiEnabled = text.trim() === "enabled";
-            }
-        }
-    }
-
-    Process {
         id: getNetworks
-        running: true
+        running: false
         command: ["nmcli", "-g", "ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY", "d", "w"]
         environment: ({
             LANG: "C",

@@ -16,6 +16,8 @@ Singleton {
     property var windowList: []
     property var addresses: []
     property var windowByAddress: ({})
+    property var biggestWindowByWorkspace: ({})
+    property string focusedWindowAddress: ""
     property var workspaces: []
     property var workspaceIds: []
     property var workspaceById: ({})
@@ -113,12 +115,7 @@ Singleton {
     }
 
     function biggestWindowForWorkspace(workspaceId) {
-        const windowsInThisWorkspace = HyprlandData.windowList.filter(w => w.workspace.id == workspaceId);
-        return windowsInThisWorkspace.reduce((maxWin, win) => {
-            const maxArea = (maxWin?.size?.[0] ?? 0) * (maxWin?.size?.[1] ?? 0);
-            const winArea = (win?.size?.[0] ?? 0) * (win?.size?.[1] ?? 0);
-            return winArea > maxArea ? win : maxWin;
-        }, null);
+        return root.biggestWindowByWorkspace[workspaceId] ?? null;
     }
 
     Component.onCompleted: {
@@ -141,17 +138,30 @@ Singleton {
         }
     }
 
+    readonly property var _ignoredEvents: ({
+        openlayer: true, closelayer: true, screencast: true, submap: true,
+        activelayout: true, bell: true, ignoregrouplock: true, lockgroups: true,
+        togglegroup: true, configreloaded: true, custom: true, windowtitle: true,
+        activewindow: true
+    })
+
     Connections {
         target: Hyprland
         enabled: WM.compositor === "hyprland"
 
         function onRawEvent(event) {
             const name = event.name;
-            if ([
-                "openlayer", "closelayer", "screencast", "submap", "activelayout",
-                "bell", "ignoregrouplock", "lockgroups", "togglegroup",
-                "configreloaded", "custom", "windowtitle", "activewindow"
-            ].includes(name)) return;
+            if (root._ignoredEvents[name]) return;
+
+            if (name === "activewindowv2") {
+                const rawAddr = (event.data ?? "").trim();
+                const addr = rawAddr ? (rawAddr.startsWith("0x") ? rawAddr : `0x${rawAddr}`) : "";
+                root.focusedWindowAddress = addr;
+                if (root.activeWorkspace && root.activeWorkspace.lastwindow !== addr) {
+                    root.activeWorkspace.lastwindow = addr;
+                }
+                return;
+            }
 
             if (name === "windowtitlev2") {
                 const data = event.data ?? "";
@@ -177,7 +187,7 @@ Singleton {
                 root.queueUpdate(false, true, true, false);
             } else if (name.startsWith("openwindow") || name.startsWith("closewindow") || name.startsWith("movewindow")) {
                 root.queueUpdate(true, true, false, false);
-            } else if (name === "activewindowv2" || name === "fullscreen" || name === "changefloatingmode" || name === "pin" || name === "urgent" || name === "minimize") {
+            } else if (name === "fullscreen" || name === "changefloatingmode" || name === "pin" || name === "urgent" || name === "minimize") {
                 root.queueUpdate(true, false, false, false);
             } else if (name.startsWith("monitor") || name === "focusedmon") {
                 root.queueUpdate(false, true, true, false);
@@ -192,14 +202,28 @@ Singleton {
             id: clientsCollector
             onStreamFinished: {
                 try {
-                    root.windowList = JSON.parse(clientsCollector.text);
-                    let tempWinByAddress = {};
-                    for (var i = 0; i < root.windowList.length; ++i) {
-                        var win = root.windowList[i];
+                    const list = JSON.parse(clientsCollector.text);
+                    const tempWinByAddress = {};
+                    const tempAddresses = new Array(list.length);
+                    const tempBiggestByWs = {};
+                    const tempBiggestArea = {};
+                    for (let i = 0; i < list.length; ++i) {
+                        const win = list[i];
                         tempWinByAddress[win.address] = win;
+                        tempAddresses[i] = win.address;
+                        const wsId = win.workspace?.id;
+                        if (wsId !== undefined) {
+                            const area = (win.size?.[0] ?? 0) * (win.size?.[1] ?? 0);
+                            if (tempBiggestByWs[wsId] === undefined || area > tempBiggestArea[wsId]) {
+                                tempBiggestByWs[wsId] = win;
+                                tempBiggestArea[wsId] = area;
+                            }
+                        }
                     }
+                    root.windowList = list;
                     root.windowByAddress = tempWinByAddress;
-                    root.addresses = root.windowList.map(win => win.address);
+                    root.addresses = tempAddresses;
+                    root.biggestWindowByWorkspace = tempBiggestByWs;
                 } catch (e) {
                     console.error("[HyprlandData] Failed to parse clients:", e);
                 }

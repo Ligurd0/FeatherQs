@@ -147,15 +147,10 @@ manifest_matches() {
     local name="$1" resolved="$2"
     local file="$ICONS_DIR/$name/.icon-theme-meta.json"
     [ -f "$file" ] || return 1
-    local adapter version base basePath mode accent
-    adapter=$(jq -r '.adapter // empty' <<<"$resolved")
-    version=$(jq -r '.adapterVersion // 0' <<<"$resolved")
-    base=$(jq -r '.base // empty' <<<"$resolved")
-    basePath=$(jq -r '.basePath // empty' <<<"$resolved")
-    mode=$(jq -r '.mode // empty' <<<"$resolved")
-    accent=$(jq -r '.accent // empty' <<<"$resolved")
-    jq -e --arg adapter "$adapter" --arg base "$base" --arg basePath "$basePath" \
-        --arg mode "$mode" --arg accent "$accent" --argjson version "${version:-0}" '
+    local -a rf
+    mapfile -t rf < <(jq -r '(.adapter // ""), (.adapterVersion // 0), (.base // ""), (.basePath // ""), (.mode // ""), (.accent // "")' <<<"$resolved")
+    jq -e --arg adapter "${rf[0]:-}" --arg base "${rf[2]:-}" --arg basePath "${rf[3]:-}" \
+        --arg mode "${rf[4]:-}" --arg accent "${rf[5]:-}" --argjson version "${rf[1]:-0}" '
         .format == 1 and .generated == true
         and .adapter == $adapter and .adapterVersion == $version
         and .base == $base and .basePath == $basePath
@@ -164,17 +159,16 @@ manifest_matches() {
 }
 
 name_for_mode() {
-    local mode="$1" resolved out base dynamic
+    local mode="$1" resolved
+    local -a rf
     resolved=$(resolve_json "$THEME" "$mode" "$ACCENT" "$DYNAMIC")
     [ -n "$resolved" ] || return 0
-    [ "$(jq -r '.ok // false' <<<"$resolved")" = "true" ] || return 0
-    out=$(jq -r '.out' <<<"$resolved")
-    base=$(jq -r '.base' <<<"$resolved")
-    dynamic=$(jq -r '.dynamic' <<<"$resolved")
-    if [ "$dynamic" = "true" ] && manifest_matches "$out" "$resolved"; then
-        printf '%s\n' "$out"
+    mapfile -t rf < <(jq -r '(.ok // false), (.out // ""), (.base // ""), (.dynamic // false)' <<<"$resolved")
+    [ "${rf[0]:-false}" = "true" ] || return 0
+    if [ "${rf[3]:-false}" = "true" ] && manifest_matches "${rf[1]:-}" "$resolved"; then
+        printf '%s\n' "${rf[1]:-}"
     else
-        printf '%s\n' "$base"
+        printf '%s\n' "${rf[2]:-}"
     fi
 }
 
@@ -199,20 +193,11 @@ write_selection() {
 write_request() {
     local id="$1" sel="$2" resolved="$3" keep="$4" tmp
     tmp=$(mktemp "$STATE_DIR/request.json.tmp.XXXXXX") || return 1
-    if jq -n --arg id "$id" --arg sel "$sel" --arg theme "$THEME" \
-        --arg adapter "$(jq -r '.adapter' <<<"$resolved")" \
-        --argjson version "$(jq -r '.adapterVersion' <<<"$resolved")" \
-        --arg base "$(jq -r '.base' <<<"$resolved")" \
-        --arg basePath "$(jq -r '.basePath' <<<"$resolved")" \
-        --arg mode "$(jq -r '.mode' <<<"$resolved")" \
-        --arg accent "$(jq -r '.accent' <<<"$resolved")" \
-        --arg out "$(jq -r '.out' <<<"$resolved")" \
-        --arg capability "$(jq -r '.capability' <<<"$resolved")" \
-        --argjson keep "$keep" '
+    if jq --arg id "$id" --arg sel "$sel" --arg theme "$THEME" --argjson keep "$keep" '
         {format:1, id:$id, selectionId:$sel, cancelled:false, theme:$theme,
-         adapter:$adapter, adapterVersion:$version, base:$base, basePath:$basePath,
-         mode:$mode, accent:$accent, out:$out, capability:$capability,
-         keepGenerated:$keep, createdAt:(now|todateiso8601)}' >"$tmp"; then
+         adapter:.adapter, adapterVersion:.adapterVersion, base:.base, basePath:.basePath,
+         mode:.mode, accent:.accent, out:.out, capability:.capability,
+         keepGenerated:$keep, createdAt:(now|todateiso8601)}' <<<"$resolved" >"$tmp"; then
         mv -f "$tmp" "$STATE_DIR/request.json"
     else
         rm -f "$tmp"
@@ -436,26 +421,38 @@ cmd_apply() {
     sel=$(new_id)
     resolved=$(resolve_json "$THEME" "$mode" "$ACCENT" "$DYNAMIC")
 
-    if [ -z "$resolved" ] || [ "$(jq -r '.ok // false' <<<"$resolved")" != "true" ]; then
+    local -a rf
+    local ok="false"
+    if [ -n "$resolved" ]; then
+        mapfile -t rf < <(jq -r '(.ok // false), (.error // "theme resolution failed"), (.base // ""), (.out // ""), (.dynamic // false), (.capability // "none")' <<<"$resolved" 2>/dev/null || true)
+        ok="${rf[0]:-false}"
+    fi
+
+    if [ "$ok" != "true" ]; then
         # The configured theme may have been uninstalled. Keep icons usable by
         # falling back to the current theme (minus generated suffix), then to a
         # few common themes, without rewriting the user's config.
         local alternative attempt
+        local -a af
         for alternative in "$(current_icon_theme)" "Papirus" "Tela" "Adwaita"; do
             [ -n "$alternative" ] || continue
             [ "$alternative" = "$THEME" ] && continue
             attempt=$(resolve_json "$alternative" "$mode" "$ACCENT" "$DYNAMIC")
-            if [ -n "$attempt" ] && [ "$(jq -r '.ok // false' <<<"$attempt")" = "true" ]; then
-                THEME="$alternative"
-                resolved="$attempt"
-                break
+            if [ -n "$attempt" ]; then
+                mapfile -t af < <(jq -r '(.ok // false), (.error // "theme resolution failed"), (.base // ""), (.out // ""), (.dynamic // false), (.capability // "none")' <<<"$attempt" 2>/dev/null || true)
+                if [ "${af[0]:-false}" = "true" ]; then
+                    THEME="$alternative"
+                    resolved="$attempt"
+                    rf=("${af[@]}")
+                    ok="true"
+                    break
+                fi
             fi
         done
     fi
 
-    if [ -z "$resolved" ] || [ "$(jq -r '.ok // false' <<<"$resolved")" != "true" ]; then
-        local error
-        error=$(jq -r '.error // "theme resolution failed"' <<<"$resolved" 2>/dev/null)
+    if [ "$ok" != "true" ]; then
+        local error="${rf[1]:-theme resolution failed}"
         write_selection "$sel" "$source" "$mode" "$ACCENT"
         set_status error "" "" "$mode" "$ACCENT" none "" "" "$error" "$sel"
         manager_unlock
@@ -464,11 +461,7 @@ cmd_apply() {
 
     write_selection "$sel" "$source" "$mode" "$ACCENT"
 
-    local base out dynamic capability spawn=0
-    base=$(jq -r '.base' <<<"$resolved")
-    out=$(jq -r '.out' <<<"$resolved")
-    dynamic=$(jq -r '.dynamic' <<<"$resolved")
-    capability=$(jq -r '.capability' <<<"$resolved")
+    local base="${rf[2]:-}" out="${rf[3]:-}" dynamic="${rf[4]:-false}" capability="${rf[5]:-none}" spawn=0
 
     if [ "$dynamic" = "true" ] && manifest_matches "$out" "$resolved"; then
         if apply_theme "$out"; then
@@ -523,35 +516,35 @@ cmd_activate() {
     manager_lock || exit 3
 
     local selection
+    local -a sf qf rf
     selection=$(cat "$STATE_DIR/selection.json" 2>/dev/null || printf '{}')
-    if [ "$(jq -r '.selectionId // empty' <<<"$selection")" != "$selection_id" ]; then
+    mapfile -t sf < <(jq -r '(.selectionId // ""), (.theme // ""), (if .followScheme == null then "true" else .followScheme end), (if .dynamicColor == null then "true" else .dynamicColor end), (.accent // ""), (.mode // "")' <<<"$selection")
+    if [ "${sf[0]:-}" != "$selection_id" ]; then
         manager_unlock
         exit 2
     fi
 
     local request
     request=$(cat "$STATE_DIR/request.json" 2>/dev/null || printf '{}')
-    if [ "$(jq -r '.id // empty' <<<"$request")" != "$request_id" ]; then
-        manager_unlock
-        exit 2
-    fi
-    if [ "$(jq -r '.cancelled // false' <<<"$request")" = "true" ]; then
+    mapfile -t qf < <(jq -r '(.id // ""), (.cancelled // false)' <<<"$request")
+    if [ "${qf[0]:-}" != "$request_id" ] || [ "${qf[1]:-false}" = "true" ]; then
         manager_unlock
         exit 2
     fi
 
-    THEME=$(jq -r '.theme // empty' <<<"$selection")
-    FOLLOW=$(jq -r '.followScheme // true' <<<"$selection")
-    DYNAMIC=$(jq -r '.dynamicColor // true' <<<"$selection")
-    ACCENT=$(jq -r '.accent // empty' <<<"$selection")
-    local mode
-    mode=$(jq -r '.mode // empty' <<<"$selection")
+    THEME="${sf[1]:-}"
+    FOLLOW="${sf[2]:-true}"
+    DYNAMIC="${sf[3]:-true}"
+    ACCENT="${sf[4]:-}"
+    local mode="${sf[5]:-}"
 
-    local resolved expected dynamic capability
+    local resolved expected dynamic capability base
     resolved=$(resolve_json "$THEME" "$mode" "$ACCENT" "$DYNAMIC")
-    expected=$(jq -r '.out // empty' <<<"$resolved")
-    dynamic=$(jq -r '.dynamic // false' <<<"$resolved")
-    capability=$(jq -r '.capability // "none"' <<<"$resolved")
+    mapfile -t rf < <(jq -r '(.out // ""), (.dynamic // false), (.capability // "none"), (.base // "")' <<<"$resolved")
+    expected="${rf[0]:-}"
+    dynamic="${rf[1]:-false}"
+    capability="${rf[2]:-none}"
+    base="${rf[3]:-}"
     if [ "$dynamic" != "true" ] || [ "$out" != "$expected" ]; then
         manager_unlock
         exit 2
@@ -562,13 +555,13 @@ cmd_activate() {
     fi
 
     if ! apply_theme "$out"; then
-        set_status error "" "$(jq -r '.base // empty' <<<"$resolved")" "$mode" "$ACCENT" \
+        set_status error "" "$base" "$mode" "$ACCENT" \
             "$capability" "" "" "failed to apply $out" "$selection_id"
         manager_unlock
         exit 4
     fi
 
-    set_status idle "$out" "$(jq -r '.base // empty' <<<"$resolved")" "$mode" "$ACCENT" \
+    set_status idle "$out" "$base" "$mode" "$ACCENT" \
         "$capability" "" "" "" "$selection_id"
     sync_policy_for "$mode"
     manager_unlock

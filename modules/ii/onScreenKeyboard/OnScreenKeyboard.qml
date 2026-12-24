@@ -13,6 +13,25 @@ import Quickshell.Hyprland
 Scope {
     id: root
     property bool pinned: Config.options?.osk.pinnedOnStartup ?? false
+    property bool panelLoaded: GlobalStates.oskOpen
+
+    Timer {
+        id: prewarmTimer
+        interval: 1450
+        repeat: false
+        running: Config.ready && !root.panelLoaded
+        onTriggered: root.panelLoaded = true
+    }
+
+    Connections {
+        target: GlobalStates
+        function onOskOpenChanged() {
+            if (GlobalStates.oskOpen) {
+                prewarmTimer.stop();
+                root.panelLoaded = true;
+            }
+        }
+    }
 
     component OskControlButton: GroupButton {
         baseWidth: 46
@@ -24,16 +43,13 @@ Scope {
 
     Loader {
         id: oskLoader
-        active: GlobalStates.oskOpen
-        onActiveChanged: {
-            if (!oskLoader.active) {
-                Ydotool.releaseAllKeys();
-            }
-        }
+        active: root.panelLoaded
 
         sourceComponent: PanelWindow {
             id: oskRoot
-            visible: oskLoader.active && !GlobalStates.screenLocked
+            property bool isShown: false
+            readonly property real closedOffset: Math.max(200, oskBackground.height + Appearance.sizes.elevationMargin + 16)
+            visible: !GlobalStates.screenLocked
 
             readonly property bool isPortrait: (oskRoot.screen?.height ?? 0) > (oskRoot.screen?.width ?? 0)
             readonly property real topDragExtend: 16
@@ -54,15 +70,37 @@ Scope {
                 GlobalStates.oskOpen = false;
             }
 
-            exclusiveZone: root.pinned ? (oskBackground.height + Appearance.sizes.elevationMargin * 2 - Appearance.sizes.hyprlandGapsOut) : 0
+            function playOpen() {
+                oskExitAnim.stop();
+                slideBackAnim.stop();
+                const wasHidden = !oskRoot.isShown;
+                oskRoot.isShown = true;
+                GlobalFocusGrab.addPersistent(oskRoot);
+                if (wasHidden) {
+                    oskBackground.slideOffset = oskRoot.closedOffset;
+                    oskBackground.opacity = 0;
+                }
+                oskEnterAnim.restart();
+            }
+
+            function playClose() {
+                oskEnterAnim.stop();
+                slideBackAnim.stop();
+                GlobalFocusGrab.removePersistent(oskRoot);
+                if (oskRoot.isShown) oskExitAnim.restart();
+                Qt.callLater(() => Ydotool.releaseAllKeys());
+            }
+
+            exclusiveZone: (root.pinned && GlobalStates.oskOpen) ? (oskBackground.height + Appearance.sizes.elevationMargin * 2 - Appearance.sizes.hyprlandGapsOut) : 0
             implicitWidth: oskBackground.width + Appearance.sizes.elevationMargin * 2
             implicitHeight: oskBackground.height + Appearance.sizes.elevationMargin + Math.max(Appearance.sizes.elevationMargin, oskRoot.topDragExtend)
             WlrLayershell.namespace: "quickshell:osk"
             WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             color: "transparent"
 
             mask: Region {
-                item: oskInputArea
+                item: GlobalStates.oskOpen ? oskInputArea : null
             }
 
             Item {
@@ -77,20 +115,42 @@ Scope {
             }
 
             Component.onCompleted: {
-                GlobalFocusGrab.addPersistent(oskRoot);
-                oskEnterAnim.restart();
+                if (GlobalStates.oskOpen) {
+                    oskRoot.playOpen();
+                } else {
+                    oskBackground.slideOffset = oskRoot.closedOffset;
+                    oskBackground.opacity = 0;
+                }
             }
             Component.onDestruction: {
                 GlobalFocusGrab.removePersistent(oskRoot);
             }
 
+            Connections {
+                target: GlobalStates
+                function onOskOpenChanged() {
+                    if (GlobalStates.oskOpen) oskRoot.playOpen();
+                    else oskRoot.playClose();
+                }
+                function onScreenLockedChanged() {
+                    if (GlobalStates.screenLocked && GlobalStates.oskOpen) {
+                        GlobalStates.oskOpen = false;
+                    }
+                }
+            }
+
             StyledRectangularShadow {
+                visible: oskBackground.visible && opacity > 0.005
                 target: oskBackground
+                opacity: oskBackground.opacity * oskBackground.opacity
+                transform: Translate { y: oskBackground.slideOffset }
             }
 
             Rectangle {
                 id: oskBackground
+                visible: oskRoot.isShown || oskEnterAnim.running || oskExitAnim.running
                 WindowGlass {
+                    visible: oskBackground.visible
                     anchors.fill: parent
                     glassEnabled: (parent?.color.a ?? 0) > 0
                     cardRadius: parent?.radius ?? 0
@@ -105,7 +165,13 @@ Scope {
                 width: Math.min((oskRoot.screen?.width ?? 1600) - 8, oskRoot.targetOskWidth)
                 implicitHeight: oskMainColumn.implicitHeight + padding * 2
 
-                property real slideOffset: 24
+                onHeightChanged: {
+                    if (!oskRoot.isShown && !oskEnterAnim.running && !oskExitAnim.running) {
+                        oskBackground.slideOffset = oskRoot.closedOffset;
+                    }
+                }
+
+                property real slideOffset: 0
                 opacity: 0
                 transform: Translate { y: oskBackground.slideOffset }
 
@@ -114,19 +180,40 @@ Scope {
                     NumberAnimation {
                         target: oskBackground
                         property: "slideOffset"
-                        from: 24
                         to: 0
-                        duration: 220
+                        duration: Math.round(280 / Appearance.animation.speedScale)
                         easing.type: Easing.BezierSpline
                         easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
                     }
                     NumberAnimation {
                         target: oskBackground
                         property: "opacity"
-                        from: 0
                         to: 1
-                        duration: 160
+                        duration: Math.round(180 / Appearance.animation.speedScale)
                         easing.type: Easing.OutCubic
+                    }
+                }
+
+                ParallelAnimation {
+                    id: oskExitAnim
+                    NumberAnimation {
+                        target: oskBackground
+                        property: "slideOffset"
+                        to: oskRoot.closedOffset
+                        duration: Math.round(280 / Appearance.animation.speedScale)
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.animationCurves.expressiveSmoothExit
+                    }
+                    NumberAnimation {
+                        target: oskBackground
+                        property: "opacity"
+                        to: 0
+                        duration: Math.round(230 / Appearance.animation.speedScale)
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.animationCurves.expressiveSmoothExit
+                    }
+                    onFinished: {
+                        if (!GlobalStates.oskOpen) oskRoot.isShown = false;
                     }
                 }
 

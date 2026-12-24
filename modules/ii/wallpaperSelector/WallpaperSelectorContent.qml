@@ -223,39 +223,36 @@ MouseArea {
                 visible: !Config.options.wallpaperSelector.showBlurBackground && !Config.options.background.widgets.glass.enable
             }
 
-            StyledImage {
-                id: wallpaperBgImage
-                anchors.fill: parent
-                visible: Config.options.wallpaperSelector.showBlurBackground
-                fillMode: Image.PreserveAspectCrop
-                source: Config.options.wallpaperSelector.showBlurBackground
-                    ? Images.displayPathForWallpaper(Config.options.background.wallpaperPath, LiveWallpaper.effectiveBackdropPath)
-                    : ""
-                // Only shown under a radius 48 blur, so a small decode looks the same
-                // and stays small enough for the pixmap cache to keep it between openings
-                sourceSize: Qt.size(480, 480)
-                layer.enabled: true
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle {
-                        width: wallpaperGridBackground.width - 16
-                        height: wallpaperGridBackground.height - 16
-                        radius: wallpaperGridBackground.radius - 4
-                    }
-                }
-            }
-
-            FastBlur {
+            Loader {
                 anchors.fill: parent
                 z: 0
-                visible: Config.options.wallpaperSelector.showBlurBackground
-                source: wallpaperBgImage
-                radius: 48
-                layer.enabled: visible
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle {
-                        width: wallpaperGridBackground.width - 16
-                        height: wallpaperGridBackground.height - 16
-                        radius: wallpaperGridBackground.radius - 4
+                active: Config.options.wallpaperSelector.showBlurBackground
+                sourceComponent: Item {
+                    anchors.fill: parent
+
+                    StyledImage {
+                        id: wallpaperBgImage
+                        anchors.fill: parent
+                        visible: false
+                        fillMode: Image.PreserveAspectCrop
+                        source: Images.displayPathForWallpaper(Config.options.background.wallpaperPath, LiveWallpaper.effectiveBackdropPath)
+                        // Only shown under a radius 48 blur, so a small decode looks the same
+                        // and stays small enough for the pixmap cache to keep it between openings
+                        sourceSize: Qt.size(480, 480)
+                    }
+
+                    FastBlur {
+                        anchors.fill: parent
+                        source: wallpaperBgImage
+                        radius: 48
+                        layer.enabled: true
+                        layer.effect: OpacityMask {
+                            maskSource: Rectangle {
+                                width: wallpaperGridBackground.width - 16
+                                height: wallpaperGridBackground.height - 16
+                                radius: wallpaperGridBackground.radius - 4
+                            }
+                        }
                     }
                 }
             }
