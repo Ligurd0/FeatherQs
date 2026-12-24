@@ -54,12 +54,16 @@ Item {
         implicitWidth: toolbarLayout.implicitWidth + root.padding * 2
         radius: height / 2
 
-        WindowGlass {
+        Loader {
+            active: root.glassOn
             anchors.fill: parent
-            glassEnabled: root.glass
-            fullscreenSurface: root.glassFullscreen
-            cardRadius: background.radius
-            tint: root.colBackground
+            sourceComponent: WindowGlass {
+                anchors.fill: parent
+                glassEnabled: true
+                fullscreenSurface: root.glassFullscreen
+                cardRadius: background.radius
+                tint: root.colBackground
+            }
         }
 
         // Plain Items don't consume mouse events in QML, so clicks on the

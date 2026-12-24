@@ -30,7 +30,7 @@ Scope {
             component: PanelWindow { // Bar window
                 id: barRoot
                 screen: barLoader.modelData
-                visible: !GlobalStates.screenLocked
+                visible: true
 
                 Timer {
                     id: showBarTimer
@@ -88,7 +88,7 @@ Scope {
                 WlrLayershell.namespace: "quickshell:bar"
                 // Overlay layer only while special workspace sits on top of a fullscreen window on this monitor,
                 // else Top layer so fullscreen apps cover the bar as normal (Hyprland buries Top layer under fullscreen+special).
-                WlrLayershell.layer: (monitorHasFullscreen && monitorHasSpecialOpen) ? WlrLayer.Overlay : WlrLayer.Top
+                WlrLayershell.layer: (!GlobalStates.screenLocked && monitorHasFullscreen && monitorHasSpecialOpen) ? WlrLayer.Overlay : WlrLayer.Top
                 implicitHeight: Appearance.sizes.barHeight + Appearance.rounding.screenRounding
                 // When Overlay-layer, bar shares a layer with the screen-corner click zones (ScreenCorners.qml)
                 // and same-layer overlap is resolved by stacking, not layer priority - bar was winning and
@@ -98,7 +98,7 @@ Scope {
                 property int cornerOpenCutWidth: cutOutCornerOpenZones ? Config.options.sidebar.cornerOpen.cornerRegionWidth : 0
                 property int cornerOpenCutHeight: cutOutCornerOpenZones ? Config.options.sidebar.cornerOpen.cornerRegionHeight : 0
                 mask: Region {
-                    item: hoverMaskRegion
+                    item: !GlobalStates.screenLocked ? hoverMaskRegion : null
                     Region {
                         intersection: Intersection.Subtract
                         x: 0
@@ -133,26 +133,87 @@ Scope {
                 // Include in focus grab
                 Component.onCompleted: {
                     GlobalFocusGrab.addPersistent(barRoot);
+                    barVisualWrap.opacity = GlobalStates.screenLocked ? 0 : 1;
+                    barVisualWrap.lockSlideY = GlobalStates.screenLocked ? barVisualWrap.hiddenSlideY : 0;
                 }
                 Component.onDestruction: {
                     GlobalFocusGrab.removePersistent(barRoot);
                 }
 
+                Binding {
+                    target: GlassLayers
+                    property: "barZone"
+                    value: barRoot.visible ? Math.max(0, barRoot.exclusiveZone) : 0
+                    restoreMode: Binding.RestoreBinding
+                }
+                Binding {
+                    target: GlassLayers
+                    property: "barEdge"
+                    value: Config.options.bar.bottom ? "bottom" : "top"
+                    restoreMode: Binding.RestoreBinding
+                }
+
+                ParallelAnimation {
+                    id: lockHideAnim
+                    NumberAnimation {
+                        target: barVisualWrap
+                        property: "opacity"
+                        to: 0
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
+                    NumberAnimation {
+                        target: barVisualWrap
+                        property: "lockSlideY"
+                        to: barVisualWrap.hiddenSlideY
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
+                }
+
+                ParallelAnimation {
+                    id: lockShowAnim
+                    NumberAnimation {
+                        target: barVisualWrap
+                        property: "opacity"
+                        to: 1
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
+                    NumberAnimation {
+                        target: barVisualWrap
+                        property: "lockSlideY"
+                        to: 0
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
+                }
+
+                Connections {
+                    target: GlobalStates
+                    function onScreenLockedChanged() {
+                        lockHideAnim.stop();
+                        lockShowAnim.stop();
+                        if (GlobalStates.screenLocked) {
+                            if (barVisualWrap.visible) {
+                                lockHideAnim.restart();
+                            } else {
+                                barVisualWrap.opacity = 0;
+                                barVisualWrap.lockSlideY = barVisualWrap.hiddenSlideY;
+                            }
+                        } else {
+                            lockShowAnim.restart();
+                        }
+                    }
+                }
+
                 MouseArea  {
                     id: hoverRegion
-                    Binding {
-                        target: GlassLayers
-                        property: "barZone"
-                        value: barRoot.visible ? Math.max(0, barRoot.exclusiveZone) : 0
-                        restoreMode: Binding.RestoreBinding
-                    }
-                    Binding {
-                        target: GlassLayers
-                        property: "barEdge"
-                        value: Config.options.bar.bottom ? "bottom" : "top"
-                        restoreMode: Binding.RestoreBinding
-                    }
-
+                    enabled: !GlobalStates.screenLocked
                     hoverEnabled: true
                     anchors {
                         fill: parent
@@ -160,14 +221,24 @@ Scope {
                         bottomMargin: (Config.options.interactions.deadPixelWorkaround.enable && barRoot.anchors.bottom) * 1
                     }
 
+                    // Stationary, always-visible mask region derived from barContent's local
+                    // (untransformed) geometry so unlock never locks the mask off-screen.
                     Item {
                         id: hoverMaskRegion
-                        anchors {
-                            fill: barContent
-                            topMargin: -Config.options.bar.autoHide.hoverRegionWidth
-                            bottomMargin: -Config.options.bar.autoHide.hoverRegionWidth
-                        }
+                        x: barContent.x
+                        y: barContent.y - Config.options.bar.autoHide.hoverRegionWidth
+                        width: barContent.width
+                        height: barContent.height + Config.options.bar.autoHide.hoverRegionWidth * 2
                     }
+
+                    Item {
+                        id: barVisualWrap
+                        anchors.fill: parent
+                        readonly property real hiddenSlideY: Config.options.bar.bottom ? Appearance.sizes.barHeight : -Appearance.sizes.barHeight
+                        property real lockSlideY: 0
+                        opacity: 1
+                        visible: opacity > 0.005
+                        transform: Translate { y: barVisualWrap.lockSlideY }
 
                     BarContent {
                         id: barContent
@@ -289,6 +360,7 @@ Scope {
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

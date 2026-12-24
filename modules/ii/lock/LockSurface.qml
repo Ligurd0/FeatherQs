@@ -12,6 +12,7 @@ import qs.modules.common.panels.lock
 import qs.modules.ii.bar as Bar
 import qs.modules.ii.onScreenKeyboard
 import Quickshell
+import Quickshell.Widgets
 import Quickshell.Services.SystemTray
 
 MouseArea {
@@ -110,10 +111,30 @@ MouseArea {
         }
     }
 
-    // Init
+    // Init & pooled reuse lifecycle
+    function prepareForShow() {
+        root.lockOskOpen = false;
+        root.ctrlHeld = false;
+        root.revealed = false;
+        root.forceFieldFocus();
+        Qt.callLater(() => {
+            if (root && GlobalStates.screenLocked) {
+                root.revealed = true;
+                root.forceFieldFocus();
+            }
+        });
+    }
+
+    function prepareForHide() {
+        root.lockOskOpen = false;
+        root.ctrlHeld = false;
+        root.revealed = false;
+    }
+
     Component.onCompleted: {
-        forceFieldFocus();
-        root.revealed = true;
+        if (GlobalStates.screenLocked && root.visible) {
+            root.prepareForShow();
+        }
     }
 
     // Key presses
@@ -355,7 +376,7 @@ MouseArea {
                 root.context.resetClearTimer();
             }
             
-            layer.enabled: true
+            layer.enabled: root.context.currentText.length > 0
             layer.effect: OpacityMask {
                 maskSource: Rectangle {
                     width: passwordBox.width - 8
@@ -439,7 +460,6 @@ MouseArea {
         }
         scale: root.toolbarScale
         opacity: root.toolbarOpacity
-
         // User avatar & username
         RowLayout {
             Layout.leftMargin: 0
@@ -495,23 +515,13 @@ MouseArea {
                     spacing: 8
                     anchors.centerIn: parent
                     
-                    Rectangle {
+                    ClippingRectangle {
                         id: artRect
                         implicitWidth: 40
                         implicitHeight: 40
                         radius: Appearance.rounding.full
                         color: Appearance.colors.colPrimaryContainer
                         Layout.alignment: Qt.AlignVCenter
-                        clip: true 
-
-                        layer.enabled: true
-                        layer.effect: OpacityMask {
-                            maskSource: Rectangle {
-                                width: artRect.width
-                                height: artRect.height
-                                radius: artRect.radius
-                            }
-                        }
 
                         StyledImage {
                             anchors.centerIn: parent
@@ -523,7 +533,8 @@ MouseArea {
                                 return root.artUrl
                             }
                             fillMode: Image.PreserveAspectCrop
-                            cache: false
+                            cache: true
+                            asynchronous: true
                             antialiasing: true
                             sourceSize.width: artRect.width * 2
                             sourceSize.height: artRect.height * 2
@@ -600,13 +611,16 @@ MouseArea {
         }
 
         // Keyboard layout (Fcitx)
-        Bar.SysTray {
-            Layout.rightMargin: 10
+        Loader {
+            Layout.rightMargin: active ? 10 : 0
             Layout.alignment: Qt.AlignVCenter
-            showSeparator: false
-            showOverflowMenu: false
-            pinnedItems: SystemTray.items.values.filter(i => i.id == "Fcitx")
-            visible: pinnedItems.length > 0
+            active: SystemTray.items.values.some(i => i.id === "Fcitx")
+            visible: active
+            sourceComponent: Bar.SysTray {
+                showSeparator: false
+                showOverflowMenu: false
+                pinnedItems: SystemTray.items.values.filter(i => i.id == "Fcitx")
+            }
         }
     }
 

@@ -61,9 +61,19 @@ Scope {
 
             readonly property bool useFullMask: WM.compositor !== "hyprland"
             property bool isShown: false
-            visible: !GlobalStates.screenLocked
+            visible: true
+
+            function snapHideForLock() {
+                if (!panelWindow.isShown && !openSlideAnim.running && !closeSlideAnim.running && !GlobalStates.sidebarRightOpen) return;
+                openSlideAnim.stop();
+                closeSlideAnim.stop();
+                GlobalFocusGrab.removeDismissable(panelWindow);
+                panelWindow.isShown = false;
+                entranceWrapper.x = entranceWrapper.closedX;
+            }
 
             function playOpen() {
+                if (GlobalStates.screenLocked) return;
                 closeSlideAnim.stop();
                 const wasHidden = !panelWindow.isShown;
                 panelWindow.isShown = true;
@@ -74,6 +84,10 @@ Scope {
             }
 
             function playClose() {
+                if (GlobalStates.screenLocked) {
+                    panelWindow.snapHideForLock();
+                    return;
+                }
                 openSlideAnim.stop();
                 GlobalFocusGrab.removeDismissable(panelWindow);
                 if (panelWindow.isShown) closeSlideAnim.restart();
@@ -97,8 +111,11 @@ Scope {
                     else panelWindow.playClose();
                 }
                 function onScreenLockedChanged() {
-                    if (GlobalStates.screenLocked && GlobalStates.sidebarRightOpen) {
-                        GlobalStates.sidebarRightOpen = false;
+                    if (GlobalStates.screenLocked) {
+                        panelWindow.snapHideForLock();
+                        if (GlobalStates.sidebarRightOpen) {
+                            GlobalStates.sidebarRightOpen = false;
+                        }
                     }
                 }
             }
@@ -118,11 +135,11 @@ Scope {
             exclusiveZone: 0
             implicitWidth: effectiveSidebarWidth
             WlrLayershell.namespace: "quickshell:sidebarRight"
-            WlrLayershell.keyboardFocus: GlobalStates.sidebarRightOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: (GlobalStates.sidebarRightOpen && !GlobalStates.screenLocked) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
             color: "transparent"
 
             mask: Region {
-                item: GlobalStates.sidebarRightOpen ? (panelWindow.useFullMask ? outsideClickArea : entranceWrapper) : null
+                item: (GlobalStates.sidebarRightOpen && !GlobalStates.screenLocked) ? (panelWindow.useFullMask ? fullMaskArea : sidebarMaskArea) : null
             }
 
             anchors {
@@ -166,6 +183,19 @@ Scope {
             Item {
                 anchors.fill: parent
 
+                Item {
+                    id: fullMaskArea
+                    anchors.fill: parent
+                }
+
+                Item {
+                    id: sidebarMaskArea
+                    x: entranceWrapper.restX
+                    y: 0
+                    width: entranceWrapper.width
+                    height: parent.height
+                }
+
                 MouseArea {
                     id: outsideClickArea
                     anchors.fill: parent
@@ -180,7 +210,7 @@ Scope {
                     anchors.bottom: parent.bottom
                     width: panelWindow.effectiveSidebarWidth
                     clip: true
-                    visible: panelWindow.isShown || openSlideAnim.running || closeSlideAnim.running
+                    visible: !GlobalStates.screenLocked && (panelWindow.isShown || openSlideAnim.running || closeSlideAnim.running)
 
                     property real cachedParentWidth: sidebarWidth
                     readonly property real restX: panelWindow.useFullMask ? (cachedParentWidth - width) : 0

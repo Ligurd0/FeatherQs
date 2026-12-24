@@ -69,20 +69,20 @@ Scope {
                 && !Config.options.bar.bottom
                 && !Config.options.bar.autoHide.enable
             property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)
-            visible: !GlobalStates.screenLocked
+            visible: true
 
             WlrLayershell.namespace: "quickshell:overview"
             WlrLayershell.layer: WlrLayer.Top
-            WlrLayershell.keyboardFocus: GlobalStates.overviewOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: (GlobalStates.overviewOpen && !GlobalStates.screenLocked) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
             color: "transparent"
 
             // While a window preview is being dragged, take input over the whole screen.
             // Otherwise the pointer leaves the mask, Hyprland ends the focus grab and the overview closes.
             readonly property bool windowDragging: (overviewLoader.item?.draggingFromWorkspace ?? -1) !== -1
             mask: Region {
-                item: GlobalStates.overviewOpen ? (panelWindow.windowDragging ? fullscreenMask : columnMask) : null
+                item: (GlobalStates.overviewOpen && !GlobalStates.screenLocked) ? (panelWindow.windowDragging ? fullscreenMask : columnMask) : null
                 Region {
-                    item: GlobalStates.overviewOpen && searchWidget.clipboardPopover.visible ? searchWidget.clipboardPopover : null
+                    item: (GlobalStates.overviewOpen && !GlobalStates.screenLocked) && searchWidget.clipboardPopover.visible ? searchWidget.clipboardPopover : null
                 }
             }
 
@@ -154,7 +154,24 @@ Scope {
                 }
             }
 
+            function snapHideForLock() {
+                if (!panelWindow.isShown && !panelWindow.isClosing && !openAnim.running && !closeAnim.running && !GlobalStates.overviewOpen) return;
+                openAnim.stop();
+                closeAnim.stop();
+                overviewShowAnim.stop();
+                overviewHideAnim.stop();
+                clipboardWarmTimer.stop();
+                GlobalFocusGrab.removeDismissable(panelWindow);
+                overviewScope.dontAutoCancelSearch = false;
+                panelWindow.isClosing = false;
+                panelWindow.isShown = false;
+                columnLayout.opacity = 0;
+                columnLayout.scale = 0.95;
+                slideTranslate.y = -18;
+            }
+
             function playOpen() {
+                if (GlobalStates.screenLocked) return;
                 const wasHidden = !panelWindow.isShown || columnLayout.opacity <= 0.005;
                 clipboardWarmTimer.stop();
                 idleUnloadTimer.stop();
@@ -196,6 +213,10 @@ Scope {
             }
 
             function playClose() {
+                if (GlobalStates.screenLocked) {
+                    panelWindow.snapHideForLock();
+                    return;
+                }
                 openAnim.stop();
                 overviewShowAnim.stop();
                 overviewHideAnim.stop();
@@ -222,6 +243,14 @@ Scope {
                         panelWindow.playOpen();
                     } else {
                         panelWindow.playClose();
+                    }
+                }
+                function onScreenLockedChanged() {
+                    if (GlobalStates.screenLocked) {
+                        panelWindow.snapHideForLock();
+                        if (GlobalStates.overviewOpen) {
+                            GlobalStates.overviewOpen = false;
+                        }
                     }
                 }
             }
@@ -391,7 +420,7 @@ Scope {
 
             Item {
                 id: columnLayout
-                visible: panelWindow.isShown || opacity > 0.005
+                visible: !GlobalStates.screenLocked && (panelWindow.isShown || opacity > 0.005)
                 opacity: 0
                 scale: 0.95
                 transformOrigin: Item.Top

@@ -853,7 +853,7 @@ Variants {
                 sourceSize: bgRoot.wallpaperSourceSize
                 source: LiveWallpaper.freezeFramePath
                 asynchronous: false
-                cache: false
+                cache: true
                 mipmap: false
                 smooth: true
                 visible: opacity > 0 && status === Image.Ready

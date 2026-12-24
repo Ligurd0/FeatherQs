@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import qs
 import qs.services
 
 /**
@@ -60,12 +61,21 @@ Singleton {
         );
     }
 
+    Connections {
+        target: GlobalStates
+        function onScreenLockedChanged() {
+            if (GlobalStates.screenLocked && root.dismissable.length > 0) {
+                root.dismiss();
+            }
+        }
+    }
+
     HyprlandFocusGrab {
         id: grab
         windows: root.dismissable.every(w => !w?.focusable) || root.dismissable.some(w => root.hasActive(w?.contentItem))
             ? [...root.dismissable, ...root.persistent]
             : [...root.dismissable, ...root.persistent.filter(w => !w?.focusable)]
-        active: WM.compositor === "hyprland" && root.dismissable.length > 0
+        active: WM.compositor === "hyprland" && root.dismissable.length > 0 && !GlobalStates.screenLocked
         onCleared: () => {
             root.dismiss();
         }

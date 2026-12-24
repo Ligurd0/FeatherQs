@@ -27,6 +27,8 @@ AbstractBackgroundWidget {
     }
     property bool wallpaperSafetyTriggered: false
     needsColText: true
+    sampleAnchorX: root.dragging ? root.x : (root.forceCenter ? ((root.screenWidth - root.width) / 2) : root.targetX)
+    sampleAnchorY: root.dragging ? root.y : (root.forceCenter ? ((root.screenHeight - root.height) / 2) : root.targetY)
     x: forceCenter ? ((root.screenWidth - root.width) / 2) : targetX
     y: forceCenter ? ((root.screenHeight - root.height) / 2) : targetY
     visibleWhenLocked: true
@@ -39,9 +41,10 @@ AbstractBackgroundWidget {
     property var textHorizontalAlignment: {
         if (!Config.options.background.widgets.clock.digital.adaptiveAlignment || root.forceCenter || Config.options.background.widgets.clock.digital.vertical) 
             return Text.AlignHCenter;
-        if (root.x < root.scaledScreenWidth / 3)
+        const refX = root.dragging ? root.x : root.targetX;
+        if (refX < root.scaledScreenWidth / 3)
             return Text.AlignLeft;
-        if (root.x > root.scaledScreenWidth * 2 / 3)
+        if (refX > root.scaledScreenWidth * 2 / 3)
             return Text.AlignRight;
         return Text.AlignHCenter;
     }

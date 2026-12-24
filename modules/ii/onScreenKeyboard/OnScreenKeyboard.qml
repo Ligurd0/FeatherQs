@@ -49,7 +49,7 @@ Scope {
             id: oskRoot
             property bool isShown: false
             readonly property real closedOffset: Math.max(200, oskBackground.height + Appearance.sizes.elevationMargin + 16)
-            visible: !GlobalStates.screenLocked
+            visible: true
 
             readonly property bool isPortrait: (oskRoot.screen?.height ?? 0) > (oskRoot.screen?.width ?? 0)
             readonly property real topDragExtend: 16
@@ -70,7 +70,19 @@ Scope {
                 GlobalStates.oskOpen = false;
             }
 
+            function snapHideForLock() {
+                if (!oskRoot.isShown && !oskEnterAnim.running && !oskExitAnim.running && !GlobalStates.oskOpen) return;
+                oskEnterAnim.stop();
+                oskExitAnim.stop();
+                slideBackAnim.stop();
+                GlobalFocusGrab.removePersistent(oskRoot);
+                oskRoot.isShown = false;
+                oskBackground.opacity = 0;
+                oskBackground.slideOffset = oskRoot.closedOffset;
+            }
+
             function playOpen() {
+                if (GlobalStates.screenLocked) return;
                 oskExitAnim.stop();
                 slideBackAnim.stop();
                 const wasHidden = !oskRoot.isShown;
@@ -84,6 +96,11 @@ Scope {
             }
 
             function playClose() {
+                if (GlobalStates.screenLocked) {
+                    oskRoot.snapHideForLock();
+                    Qt.callLater(() => Ydotool.releaseAllKeys());
+                    return;
+                }
                 oskEnterAnim.stop();
                 slideBackAnim.stop();
                 GlobalFocusGrab.removePersistent(oskRoot);
@@ -91,7 +108,7 @@ Scope {
                 Qt.callLater(() => Ydotool.releaseAllKeys());
             }
 
-            exclusiveZone: (root.pinned && GlobalStates.oskOpen) ? (oskBackground.height + Appearance.sizes.elevationMargin * 2 - Appearance.sizes.hyprlandGapsOut) : 0
+            exclusiveZone: (root.pinned && GlobalStates.oskOpen && !GlobalStates.screenLocked) ? (oskBackground.height + Appearance.sizes.elevationMargin * 2 - Appearance.sizes.hyprlandGapsOut) : 0
             implicitWidth: oskBackground.width + Appearance.sizes.elevationMargin * 2
             implicitHeight: oskBackground.height + Appearance.sizes.elevationMargin + Math.max(Appearance.sizes.elevationMargin, oskRoot.topDragExtend)
             WlrLayershell.namespace: "quickshell:osk"
@@ -100,7 +117,7 @@ Scope {
             color: "transparent"
 
             mask: Region {
-                item: GlobalStates.oskOpen ? oskInputArea : null
+                item: (GlobalStates.oskOpen && !GlobalStates.screenLocked) ? oskInputArea : null
             }
 
             Item {
@@ -133,8 +150,11 @@ Scope {
                     else oskRoot.playClose();
                 }
                 function onScreenLockedChanged() {
-                    if (GlobalStates.screenLocked && GlobalStates.oskOpen) {
-                        GlobalStates.oskOpen = false;
+                    if (GlobalStates.screenLocked) {
+                        oskRoot.snapHideForLock();
+                        if (GlobalStates.oskOpen) {
+                            GlobalStates.oskOpen = false;
+                        }
                     }
                 }
             }
@@ -148,7 +168,7 @@ Scope {
 
             Rectangle {
                 id: oskBackground
-                visible: oskRoot.isShown || oskEnterAnim.running || oskExitAnim.running
+                visible: !GlobalStates.screenLocked && (oskRoot.isShown || oskEnterAnim.running || oskExitAnim.running)
                 WindowGlass {
                     visible: oskBackground.visible
                     anchors.fill: parent

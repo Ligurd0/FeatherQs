@@ -489,8 +489,6 @@ ButtonMouseArea {
         property bool showingNumbers: {
             if (root.superPressAndHeld)
                 return true;
-            if (GlobalStates.screenLocked)
-                return false;
             if (Config.options?.bar.workspaces.alwaysShowNumbers && (!Config.options?.bar.workspaces.showAppIcons || !wsNum.hasBiggestWindow))
                 return true;
             return false;

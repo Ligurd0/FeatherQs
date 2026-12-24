@@ -98,8 +98,11 @@ AbstractWidget {
         );
     }
 
+    property real sampleAnchorX: root.dragging ? root.x : root.targetX
+    property real sampleAnchorY: root.dragging ? root.y : root.targetY
+
     readonly property color localWallpaperColor: root.needsColText
-        ? root.sampleBackgroundColor(root.x, root.y, root.width, root.height)
+        ? root.sampleBackgroundColor(root.sampleAnchorX, root.sampleAnchorY, root.width, root.height)
         : Appearance.colors.colLayer0
 
     readonly property color effectiveBackdropColor: {

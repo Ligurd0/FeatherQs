@@ -170,7 +170,29 @@ Item {
     // animations fight and the transition cannot blink.
     property bool centeredAnimationReady: false
     property bool centeredAnimating: false
+    property bool _prewarmDone: false
+    readonly property bool _prewarming: !root._prewarmDone
+        && Config.ready
+        && root.centeredWallpaperEnabled
+        && root._useInvertedMatte
+        && !root.centeredShapeActive
+        && !GlobalStates.startupLockPending
     property real centeredProgress: 0
+
+    Timer {
+        id: prewarmSafetyTimer
+        interval: 1500
+        running: root._prewarming
+        repeat: false
+        onTriggered: root._prewarmDone = true
+    }
+
+    Timer {
+        id: prewarmSettleTimer
+        interval: 50
+        repeat: false
+        onTriggered: root._prewarmDone = true
+    }
 
     function targetProgress() {
         if (!root.centeredWallpaperConfigEnabled) return 1
@@ -230,18 +252,19 @@ Item {
         && root.centeredFullWallpaperOpacity() <= 0
 
     property real centeredFade: 0.05
+    readonly property real _shapeSize: root.centeredWallpaperEnabled
+        ? (root.centeredWallpaperSize + root.centeredProgress * (root.centeredShapeMax - root.centeredWallpaperSize))
+        : 1
 
     // Size of the centered shape: grows from centeredWallpaperSize to
     // centeredShapeMax as the progress goes 0 (locked) -> 1 (unlocked).
     function centeredShapeSize() {
-        if (!root.centeredWallpaperEnabled) return 1
-        return root.centeredWallpaperSize
-            + root.centeredProgress * (root.centeredShapeMax - root.centeredWallpaperSize)
+        return root._shapeSize
     }
     function centeredImageScale() {
         if (!root.centeredWallpaperEnabled) return 1
         const minDim = Math.min(root.screen.width, root.screen.height)
-        const size = root.centeredShapeSize()
+        const size = root._shapeSize
         const overscan = size >= minDim ? 1
             : 1.08 - 0.08 * (size - root.centeredWallpaperSize) / Math.max(1, minDim - root.centeredWallpaperSize)
         return overscan * root.centeredShapeRenderSize
@@ -250,7 +273,7 @@ Item {
     function centeredDirectImageScale() {
         if (!root.centeredWallpaperEnabled) return 1
         const minDim = Math.min(root.screen.width, root.screen.height)
-        const size = root.centeredShapeSize()
+        const size = root._shapeSize
         if (size >= minDim) return 1
         const overscan = 1.08 - 0.08 * (size - root.centeredWallpaperSize) / Math.max(1, minDim - root.centeredWallpaperSize)
         return overscan * (size / Math.max(1, minDim))
@@ -305,11 +328,27 @@ Item {
             anchors.fill: parent
             readonly property int imageStatus: directWallpaperImage.status
 
+            Component.onCompleted: finishPrewarmIfReady()
+            Connections {
+                target: root
+                function on_PrewarmingChanged() {
+                    finishPrewarmIfReady()
+                }
+            }
+
+            function finishPrewarmIfReady() {
+                if (!root._prewarming) return
+                if (!holeCutout._maskPainted) return
+                if (directWallpaperImage.status === Image.Ready || directWallpaperImage.status === Image.Error) {
+                    if (!prewarmSettleTimer.running) prewarmSettleTimer.start()
+                }
+            }
+
             Item {
                 id: directWallpaperLayer
                 anchors.fill: parent
                 clip: true
-                visible: root.centeredShapeActive && root._useInvertedMatte
+                visible: (root._prewarming || root.centeredShapeActive) && root._useInvertedMatte
                     && (root._liveRevealOpacity > 0 || (root._outgoingImagePath !== "" && root._crossfadeOpacity > 0))
                     && (!root.wallpaperIsVideo || directWallpaperImage.status === Image.Ready || root._outgoingImagePath !== "")
 
@@ -317,14 +356,14 @@ Item {
                     id: directWallpaperImage
                     anchors.fill: parent
                     source: root._useInvertedMatte ? root._currentImagePath : ""
-                    opacity: root._liveRevealOpacity
+                    opacity: root._prewarming && !root.centeredShapeActive ? 0.001 : root._liveRevealOpacity
                     visible: opacity > 0
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: !root.wallpaperIsVideo
                     retainWhileLoading: true
                     cache: true
                     smooth: true
-                    mipmap: true
+                    mipmap: false
                     antialiasing: true
                     sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
                         Math.ceil(root.screen.height * root._dpr))
@@ -334,6 +373,7 @@ Item {
                             root._pendingCrossfade = false
                             imageCrossfadeAnim.restart()
                         }
+                        finishPrewarmIfReady()
                     }
                 }
 
@@ -347,7 +387,7 @@ Item {
                     asynchronous: true
                     cache: true
                     smooth: true
-                    mipmap: true
+                    mipmap: false
                     antialiasing: true
                     sourceSize: Qt.size(Math.ceil(root.screen.width * root._dpr),
                         Math.ceil(root.screen.height * root._dpr))
@@ -358,8 +398,8 @@ Item {
             Item {
                 id: matteContainer
                 anchors.fill: parent
-                visible: root.centeredShapeActive && root._useInvertedMatte && opacity > 0 && holeCutout._maskPainted
-                opacity: root.centeredBgOpacity()
+                visible: (root._prewarming || (root.centeredShapeActive && opacity > 0 && holeCutout._maskPainted)) && root._useInvertedMatte
+                opacity: root._prewarming && !root.centeredShapeActive ? 0.001 : root.centeredBgOpacity()
                 layer.enabled: root.matteColor.a < 0.999
 
                 readonly property real halfBox: Math.max(0, (root.centeredShapeSize() * root._holePad * root._shapeZoom) / 2 - 2)
@@ -412,7 +452,10 @@ Item {
                                 height: width
                                 shape: root.centeredWallpaperShape
                                 renderStrategy: Canvas.Immediate
-                                onPainted: holeCutout._maskPainted = true
+                                onPainted: {
+                                    holeCutout._maskPainted = true
+                                    finishPrewarmIfReady()
+                                }
                             }
                         }
                     }

@@ -155,9 +155,19 @@ Scope { // Scope
             property bool isShown: false
             readonly property real openX: Appearance.sizes.hyprlandGapsOut
             readonly property real closedX: -sidebarLeftBackground.width - Appearance.sizes.elevationMargin - 8
-            visible: !GlobalStates.screenLocked
+            visible: true
+
+            function snapHideForLock() {
+                if (!panelWindow.isShown && !openSlideAnim.running && !closeSlideAnim.running && !GlobalStates.sidebarLeftOpen) return;
+                openSlideAnim.stop();
+                closeSlideAnim.stop();
+                GlobalFocusGrab.removeDismissable(panelWindow);
+                panelWindow.isShown = false;
+                sidebarLeftBackground.x = panelWindow.closedX;
+            }
 
             function playOpen() {
+                if (GlobalStates.screenLocked) return;
                 closeSlideAnim.stop();
                 const wasHidden = !panelWindow.isShown;
                 panelWindow.isShown = true;
@@ -168,6 +178,10 @@ Scope { // Scope
             }
 
             function playClose() {
+                if (GlobalStates.screenLocked) {
+                    panelWindow.snapHideForLock();
+                    return;
+                }
                 openSlideAnim.stop();
                 GlobalFocusGrab.removeDismissable(panelWindow);
                 if (panelWindow.isShown) closeSlideAnim.restart();
@@ -191,8 +205,11 @@ Scope { // Scope
                     else panelWindow.playClose();
                 }
                 function onScreenLockedChanged() {
-                    if (GlobalStates.screenLocked && GlobalStates.sidebarLeftOpen) {
-                        GlobalStates.sidebarLeftOpen = false;
+                    if (GlobalStates.screenLocked) {
+                        panelWindow.snapHideForLock();
+                        if (GlobalStates.sidebarLeftOpen) {
+                            GlobalStates.sidebarLeftOpen = false;
+                        }
                     }
                 }
             }
@@ -209,11 +226,11 @@ Scope { // Scope
             }
 
             exclusionMode: ExclusionMode.Normal
-            exclusiveZone: (root.pin && GlobalStates.sidebarLeftOpen) ? sidebarWidth : 0
+            exclusiveZone: (root.pin && GlobalStates.sidebarLeftOpen && !GlobalStates.screenLocked) ? sidebarWidth : 0
             implicitWidth: Math.min(Appearance.sizes.sidebarWidthExtended, Math.max(320, (panelWindow.screen?.width ?? 750) - 16)) + Appearance.sizes.elevationMargin
             WlrLayershell.namespace: "quickshell:sidebarLeft"
             // Hyprland 0.49: OnDemand is Exclusive, Exclusive just breaks click-outside-to-close
-            WlrLayershell.keyboardFocus: GlobalStates.sidebarLeftOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: (GlobalStates.sidebarLeftOpen && !GlobalStates.screenLocked) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
             color: "transparent"
 
             anchors {
@@ -254,7 +271,15 @@ Scope { // Scope
             }
 
             mask: Region {
-                item: GlobalStates.sidebarLeftOpen ? (panelWindow.useFullMask ? fullMaskArea : sidebarLeftBackground) : null
+                item: (GlobalStates.sidebarLeftOpen && !GlobalStates.screenLocked) ? (panelWindow.useFullMask ? fullMaskArea : sidebarMaskArea) : null
+            }
+
+            Item {
+                id: sidebarMaskArea
+                x: panelWindow.openX
+                y: sidebarLeftBackground.y
+                width: sidebarLeftBackground.width
+                height: sidebarLeftBackground.height
             }
 
             Connections {
@@ -315,7 +340,7 @@ Scope { // Scope
 
             Rectangle {
                 id: sidebarLeftBackground
-                visible: panelWindow.isShown || openSlideAnim.running || closeSlideAnim.running
+                visible: !GlobalStates.screenLocked && (panelWindow.isShown || openSlideAnim.running || closeSlideAnim.running)
                 anchors.top: parent.top
                 anchors.topMargin: Appearance.sizes.hyprlandGapsOut
                 width: panelWindow.sidebarWidth - Appearance.sizes.hyprlandGapsOut - Appearance.sizes.elevationMargin

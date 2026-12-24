@@ -57,7 +57,11 @@ Scope {
             id: dockRoot
             required property var modelData
             screen: modelData.screen
-            visible: !GlobalStates.screenLocked
+            visible: true
+
+            Component.onCompleted: {
+                dockHoverRegion.opacity = GlobalStates.screenLocked ? 0 : 1;
+            }
 
             readonly property bool macos: DockStyle.magnifying
             readonly property bool hug: Config.options.dock.style === "hug"
@@ -119,8 +123,42 @@ Scope {
             color: "transparent"
 
             mask: Region {
-                item: dockMouseArea
-                Region { item: riseArea }
+                item: !GlobalStates.screenLocked ? dockMouseArea : null
+                Region { item: !GlobalStates.screenLocked ? riseArea : null }
+            }
+
+            NumberAnimation {
+                id: dockLockHideAnim
+                target: dockHoverRegion
+                property: "opacity"
+                to: 0
+                duration: Appearance.animation.elementMoveFast.duration
+                easing.type: Appearance.animation.elementMoveFast.type
+                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            }
+
+            NumberAnimation {
+                id: dockLockShowAnim
+                target: dockHoverRegion
+                property: "opacity"
+                to: 1
+                duration: Appearance.animation.elementMoveFast.duration
+                easing.type: Appearance.animation.elementMoveFast.type
+                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            }
+
+            Connections {
+                target: GlobalStates
+                function onScreenLockedChanged() {
+                    dockLockHideAnim.stop();
+                    dockLockShowAnim.stop();
+                    if (GlobalStates.screenLocked) {
+                        if (dockHoverRegion.visible) dockLockHideAnim.restart();
+                        else dockHoverRegion.opacity = 0;
+                    } else {
+                        dockLockShowAnim.restart();
+                    }
+                }
             }
 
             readonly property bool magnifyHover: DockStyle.magnifying && (dockMouseArea.containsMouse || riseArea.containsMouse)
@@ -143,7 +181,7 @@ Scope {
 
             MouseArea {
                 id: riseArea
-                enabled: DockStyle.magnifying
+                enabled: DockStyle.magnifying && !GlobalStates.screenLocked
                 hoverEnabled: true
                 acceptedButtons: Qt.NoButton
                 x: dockMouseArea.x
@@ -156,6 +194,7 @@ Scope {
 
             MouseArea {
                 id: dockMouseArea
+                enabled: !GlobalStates.screenLocked
                 hoverEnabled: true
                 onPositionChanged: mouse => dockRoot.updatePointer(dockMouseArea, mouse.x)
                 onEntered: dockRoot.updatePointer(dockMouseArea, mouseX)
@@ -189,6 +228,8 @@ Scope {
                 Item {
                     id: dockHoverRegion
                     anchors.fill: parent
+                    opacity: 1
+                    visible: opacity > 0.005
                     implicitWidth: dockBackground.implicitWidth
                     implicitHeight: dockBackground.implicitHeight
 

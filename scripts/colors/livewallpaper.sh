@@ -404,20 +404,6 @@ try:
 except OSError:
     pass
 
-def send_cmd(s, f, cmd, rid, timeout=1.5):
-    s.settimeout(timeout)
-    f.write((json.dumps({"command": cmd, "request_id": rid}) + "\n").encode())
-    while True:
-        line = f.readline()
-        if not line:
-            return None
-        try:
-            msg = json.loads(line)
-        except Exception:
-            continue
-        if msg.get("request_id") == rid:
-            return msg
-
 conns = []
 time_pos = "0"
 shot_ok = False
@@ -438,33 +424,53 @@ try:
         sys.exit(1)
 
     # Lock exact frame on every output when freezing for lock/Power Saver; skip pausing for seamless wallpaper switches.
+    # Pipeline pause + time-pos + screenshot-to-file on the primary socket in one write to avoid sequential IPC round-trips.
+    _, primary_s, primary_f = conns[0]
     if pause_first:
         for idx, (sp, s, f) in enumerate(conns):
+            if idx == 0:
+                continue
             try:
-                if idx == 0:
-                    send_cmd(s, f, ["set_property", "pause", True], 1, timeout=0.5)
-                else:
-                    f.write(b'{"command":["set_property","pause",true],"request_id":1}\n')
+                f.write(b'{"command":["set_property","pause",true],"request_id":1}\n')
             except Exception:
                 pass
 
-    _, primary_s, primary_f = conns[0]
+    pending = set()
+    batch = []
     if pause_first:
-        try:
-            r_pos = send_cmd(primary_s, primary_f, ["get_property", "time-pos"], 2, timeout=0.5)
-            if r_pos and r_pos.get("error") == "success" and r_pos.get("data") is not None:
-                val = float(r_pos["data"])
-                if val >= 0:
-                    time_pos = f"{val:.6f}".rstrip("0").rstrip(".") or "0"
-        except Exception:
-            pass
+        batch.append({"command": ["set_property", "pause", True], "request_id": 1})
+        batch.append({"command": ["get_property", "time-pos"], "request_id": 2})
+        pending.add(1)
+        pending.add(2)
+    batch.append({"command": ["screenshot-to-file", tmp_path, "video"], "request_id": 3})
+    pending.add(3)
 
     try:
-        r_shot = send_cmd(primary_s, primary_f, ["screenshot-to-file", tmp_path, "video"], 3, timeout=2.5)
-        if r_shot and r_shot.get("error") == "success" and os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 0:
-            shot_ok = True
+        primary_s.settimeout(2.5)
+        primary_f.write(("".join(json.dumps(c) + "\n" for c in batch)).encode())
+        while pending:
+            line = primary_f.readline()
+            if not line:
+                break
+            try:
+                msg = json.loads(line)
+            except Exception:
+                continue
+            rid = msg.get("request_id")
+            if rid not in pending:
+                continue
+            pending.discard(rid)
+            if rid == 2 and msg.get("error") == "success" and msg.get("data") is not None:
+                try:
+                    val = float(msg["data"])
+                    if val >= 0:
+                        time_pos = f"{val:.6f}".rstrip("0").rstrip(".") or "0"
+                except (TypeError, ValueError):
+                    pass
+            elif rid == 3 and msg.get("error") == "success" and os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 0:
+                shot_ok = True
     except Exception:
-        shot_ok = False
+        shot_ok = os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 0
 
     if shot_ok:
         os.replace(tmp_path, out_jpg)

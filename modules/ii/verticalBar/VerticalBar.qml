@@ -30,7 +30,7 @@ Scope {
             component: PanelWindow {
                 id: barRoot
                 screen: barLoader.modelData
-                visible: !GlobalStates.screenLocked
+                visible: true
 
                 property var brightnessMonitor: Brightness.getMonitorForScreen(barLoader.modelData)
                 
@@ -63,7 +63,7 @@ Scope {
                     : normalExclusiveZone
                 WlrLayershell.namespace: "quickshell:verticalBar"
                 implicitWidth: Appearance.sizes.verticalBarWidth + Appearance.rounding.screenRounding
-                mask: Region { item: hoverMaskRegion }
+                mask: Region { item: !GlobalStates.screenLocked ? hoverMaskRegion : null }
                 color: "transparent"
 
                 anchors {
@@ -73,35 +73,108 @@ Scope {
                     bottom: true
                 }
 
-                Component.onCompleted: { GlobalFocusGrab.addPersistent(barRoot); }
+                Component.onCompleted: {
+                    GlobalFocusGrab.addPersistent(barRoot);
+                    barVisualWrap.opacity = GlobalStates.screenLocked ? 0 : 1;
+                    barVisualWrap.lockSlideX = GlobalStates.screenLocked ? barVisualWrap.hiddenSlideX : 0;
+                }
                 Component.onDestruction: { GlobalFocusGrab.removePersistent(barRoot); }
+
+                Binding {
+                    target: GlassLayers
+                    property: "barZone"
+                    value: barRoot.visible ? Math.max(0, barRoot.exclusiveZone) : 0
+                    restoreMode: Binding.RestoreBinding
+                }
+                Binding {
+                    target: GlassLayers
+                    property: "barEdge"
+                    value: Config.options.bar.bottom ? "right" : "left"
+                    restoreMode: Binding.RestoreBinding
+                }
+
+                ParallelAnimation {
+                    id: lockHideAnim
+                    NumberAnimation {
+                        target: barVisualWrap
+                        property: "opacity"
+                        to: 0
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
+                    NumberAnimation {
+                        target: barVisualWrap
+                        property: "lockSlideX"
+                        to: barVisualWrap.hiddenSlideX
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
+                }
+
+                ParallelAnimation {
+                    id: lockShowAnim
+                    NumberAnimation {
+                        target: barVisualWrap
+                        property: "opacity"
+                        to: 1
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
+                    NumberAnimation {
+                        target: barVisualWrap
+                        property: "lockSlideX"
+                        to: 0
+                        duration: Appearance.animation.elementMoveFast.duration
+                        easing.type: Appearance.animation.elementMoveFast.type
+                        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    }
+                }
+
+                Connections {
+                    target: GlobalStates
+                    function onScreenLockedChanged() {
+                        lockHideAnim.stop();
+                        lockShowAnim.stop();
+                        if (GlobalStates.screenLocked) {
+                            if (barVisualWrap.visible) {
+                                lockHideAnim.restart();
+                            } else {
+                                barVisualWrap.opacity = 0;
+                                barVisualWrap.lockSlideX = barVisualWrap.hiddenSlideX;
+                            }
+                        } else {
+                            lockShowAnim.restart();
+                        }
+                    }
+                }
 
                 MouseArea {
                     id: hoverRegion
+                    enabled: !GlobalStates.screenLocked
                     hoverEnabled: true
                     anchors.fill: parent
 
-                    Binding {
-                        target: GlassLayers
-                        property: "barZone"
-                        value: barRoot.visible ? Math.max(0, barRoot.exclusiveZone) : 0
-                        restoreMode: Binding.RestoreBinding
-                    }
-                    Binding {
-                        target: GlassLayers
-                        property: "barEdge"
-                        value: Config.options.bar.bottom ? "right" : "left"
-                        restoreMode: Binding.RestoreBinding
+                    // Stationary, always-visible mask region derived from barContent's local
+                    // (untransformed) geometry so unlock never locks the mask off-screen.
+                    Item {
+                        id: hoverMaskRegion
+                        x: barContent.x - Config.options.bar.autoHide.hoverRegionWidth
+                        y: barContent.y
+                        width: barContent.width + Config.options.bar.autoHide.hoverRegionWidth * 2
+                        height: barContent.height
                     }
 
                     Item {
-                        id: hoverMaskRegion
-                        anchors {
-                            fill: barContent
-                            leftMargin: -Config.options.bar.autoHide.hoverRegionWidth
-                            rightMargin: -Config.options.bar.autoHide.hoverRegionWidth
-                        }
-                    }
+                        id: barVisualWrap
+                        anchors.fill: parent
+                        readonly property real hiddenSlideX: Config.options.bar.bottom ? Appearance.sizes.verticalBarWidth : -Appearance.sizes.verticalBarWidth
+                        property real lockSlideX: 0
+                        opacity: 1
+                        visible: opacity > 0.005
+                        transform: Translate { x: barVisualWrap.lockSlideX }
 
                     RoundCorner {
                         id: topPillCorner
@@ -280,6 +353,7 @@ Scope {
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

@@ -115,20 +115,20 @@ Scope {
 
             property bool animOpen: false
             property bool contentShown: false
-            visible: !GlobalStates.screenLocked
+            visible: true
 
             function hide() {
                 GlobalStates.settingsOpen = false;
             }
 
             function syncOpenState(fromCompleted) {
-                if (root.panelRequested) {
+                if (root.panelRequested && !GlobalStates.screenLocked) {
                     panelWindow.contentShown = true;
                     GlobalFocusGrab.addDismissable(panelWindow);
                     settingsWindow.userMoved = false;
                     if (fromCompleted) {
                         Qt.callLater(() => {
-                            if (panelWindow && root.panelRequested) {
+                            if (panelWindow && root.panelRequested && !GlobalStates.screenLocked) {
                                 panelWindow.animOpen = true;
                             }
                         });
@@ -154,8 +154,15 @@ Scope {
             Connections {
                 target: GlobalStates
                 function onScreenLockedChanged() {
-                    if (GlobalStates.screenLocked && root.panelRequested) {
-                        panelWindow.hide();
+                    if (GlobalStates.screenLocked) {
+                        if (!panelWindow.contentShown && !panelWindow.animOpen && !closeAnimTimer.running && !root.panelRequested) return;
+                        closeAnimTimer.stop();
+                        GlobalFocusGrab.removeDismissable(panelWindow);
+                        panelWindow.animOpen = false;
+                        panelWindow.contentShown = false;
+                        if (root.panelRequested) {
+                            panelWindow.hide();
+                        }
                     }
                 }
             }
@@ -163,7 +170,7 @@ Scope {
             exclusiveZone: 0
             WlrLayershell.namespace: "quickshell:settings"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: root.panelRequested ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: (root.panelRequested && !GlobalStates.screenLocked) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
             color: "transparent"
 
             anchors {
@@ -174,7 +181,12 @@ Scope {
             }
 
             mask: Region {
-                item: root.panelRequested ? backdropRect : null
+                item: (root.panelRequested && !GlobalStates.screenLocked) ? fullMaskArea : null
+            }
+
+            Item {
+                id: fullMaskArea
+                anchors.fill: parent
             }
 
             Connections {
@@ -188,7 +200,7 @@ Scope {
                 id: backdropRect
                 anchors.fill: parent
                 color: "transparent"
-                visible: panelWindow.contentShown || opacity > 0.005
+                visible: !GlobalStates.screenLocked && (panelWindow.contentShown || opacity > 0.005)
                 opacity: panelWindow.animOpen ? 1 : 0
                 z: 0
                 Behavior on opacity {
@@ -204,8 +216,8 @@ Scope {
 
             Rectangle {
                 id: settingsWindow
-                focus: root.panelRequested
-                visible: panelWindow.contentShown || opacity > 0.005
+                focus: root.panelRequested && !GlobalStates.screenLocked
+                visible: !GlobalStates.screenLocked && (panelWindow.contentShown || opacity > 0.005)
 
                 WindowGlass {
                     anchors.fill: parent
