@@ -176,6 +176,11 @@ def test_search_index_parity():
             missing = [e for e in bentries if e not in centries]
             assert not missing, f"Missing entries in {page}: {missing}"
             assert extra_allowed == [{"kind": "option", "section": "Clock", "subsection": "Cookie clock settings", "label": "Dial Style"}], f"Unexpected extra entries in {page}: {extra_allowed}"
+        elif page == "InterfaceConfig":
+            extra_allowed = [e for e in centries if e not in bentries]
+            missing = [e for e in bentries if e not in centries]
+            assert missing == [{"kind": "option", "section": "Settings Panel", "subsection": "", "label": "Dashboard animation speed"}], f"Unexpected missing entries in {page}: {missing}"
+            assert extra_allowed == [{"kind": "option", "section": "Settings Panel", "subsection": "", "label": "Animation speed"}], f"Unexpected extra entries in {page}: {extra_allowed}"
         else:
             assert bentries == centries, f"Search index mismatch in {page}: base={len(bentries)} curr={len(centries)}"
     total = sum(len(v) for v in curr.values())

@@ -17,19 +17,28 @@ Singleton {
     property bool sloppySearch: Config.options?.search.sloppy ?? false
     property real scoreThreshold: 0.2
     property list<string> entries: []
-    property var _preparedEntries: []
-    property var _preparedEntriesSource: null
+    readonly property var _prepCache: ({ source: null, entries: [] })
+    readonly property var _decodedImageCache: ({})
     property bool _pendingRefresh: false
 
+    function getDecodedImage(entryNumber) {
+        return root._decodedImageCache[entryNumber] ?? "";
+    }
+
+    function markImageDecoded(entryNumber, path) {
+        if (entryNumber > 0 && path)
+            root._decodedImageCache[entryNumber] = path;
+    }
+
     function _getPreparedEntries() {
-        if (root._preparedEntriesSource !== root.entries) {
-            root._preparedEntries = root.entries.map(a => ({
+        if (root._prepCache.source !== root.entries) {
+            root._prepCache.entries = root.entries.map(a => ({
                 name: Fuzzy.prepare(`${a.replace(/^\s*\S+\s+/, "")}`),
                 entry: a
             }))
-            root._preparedEntriesSource = root.entries
+            root._prepCache.source = root.entries
         }
-        return root._preparedEntries
+        return root._prepCache.entries
     }
 
     function fuzzyQuery(search: string, limit = 0): var {
@@ -90,8 +99,8 @@ Singleton {
     }
 
     function missingPins(search) {
-        if (root.entries.length === 0) return [];
         const pins = Config.options.search.clipboardPins ?? [];
+        if (pins.length === 0 || root.entries.length === 0) return [];
         const ids = new Set(root.entries.map(entry => root.entryId(entry)));
         const texts = new Set(root.entries.map(entry => root.entryText(entry)));
         const query = (search ?? "").trim().toLowerCase();
@@ -206,12 +215,18 @@ Singleton {
     }
 
     function deleteEntry(entry) {
+        const id = parseInt(root.entryId(entry));
+        if (id > 0 && root._decodedImageCache[id]) {
+            const p = root._decodedImageCache[id];
+            delete root._decodedImageCache[id];
+            Quickshell.execDetached(["rm", "-f", p]);
+        }
         deleteProc.deleteEntry(entry);
     }
 
     Process {
         id: wipeProc
-        command: ["bash", "-c", `${root.cliphistBinary} wipe; rm -rf ~/.cache/cliphist/db`]
+        command: ["bash", "-c", `${root.cliphistBinary} wipe; rm -rf ~/.cache/cliphist/db '${Directories.cliphistDecode}'/*`]
         onExited: (exitCode, exitStatus) => {
             root.entries = [];
             root.refresh();
@@ -219,6 +234,8 @@ Singleton {
     }
 
     function wipe() {
+        for (const k in root._decodedImageCache)
+            delete root._decodedImageCache[k];
         root.entries = [];
         wipeProc.running = true;
     }

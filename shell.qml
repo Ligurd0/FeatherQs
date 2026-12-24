@@ -50,6 +50,7 @@ ShellRoot {
 
     Component.onCompleted: {
         MaterialThemeLoader.reapplyTheme()
+        HyprlandLayerRules.load()
         Hyprsunset.load()
         SleepTransition.init()
         TouchOsk.init()

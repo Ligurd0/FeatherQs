@@ -48,14 +48,20 @@ Rectangle {
     implicitWidth: imageWidth * scale
 
     Component.onCompleted: {
-        decodeImageProcess.running = true;
+        const cached = Cliphist.getDecodedImage(root.entryNumber);
+        if (cached !== "") {
+            root.source = cached;
+        } else {
+            decodeImageProcess.running = true;
+        }
     }
 
     Process {
         id: decodeImageProcess
-        command: ["bash", "-c", `[ -f ${imageDecodeFilePath} ] || echo '${StringUtils.shellSingleQuoteEscape(root.entry)}' | ${Cliphist.cliphistBinary} decode > '${imageDecodeFilePath}'`]
+        command: ["bash", "-c", `[ -s '${imageDecodeFilePath}' ] || echo '${StringUtils.shellSingleQuoteEscape(root.entry)}' | ${Cliphist.cliphistBinary} decode > '${imageDecodeFilePath}'`]
         onExited: (exitCode, exitStatus) => {
             if (exitCode === 0) {
+                Cliphist.markImageDecoded(root.entryNumber, imageDecodeFilePath);
                 root.source = imageDecodeFilePath;
             } else {
                 console.error("[CliphistImage] Failed to decode image for entry:", root.entry);
@@ -64,11 +70,7 @@ Rectangle {
         }
     }
 
-    Component.onDestruction: {
-        Quickshell.execDetached(["bash", "-c", `[ -f '${imageDecodeFilePath}' ] && rm -f '${imageDecodeFilePath}'`]);
-    }
-
-    layer.enabled: true
+    layer.enabled: image.status === Image.Ready
     layer.effect: OpacityMask {
         maskSource: Rectangle {
             width: image.width
@@ -81,7 +83,7 @@ Rectangle {
         id: image
         anchors.fill: parent
 
-        source: Qt.resolvedUrl(root.source)
+        source: root.source !== "" ? Qt.resolvedUrl(root.source) : ""
         fillMode: Image.PreserveAspectFit
         antialiasing: true
         asynchronous: true

@@ -127,7 +127,8 @@ Item { // Wrapper
 
     function setSearchingText(text) {
         searchBar.searchInput.text = text;
-        LauncherSearch.query = text;
+        if (LauncherSearch.query !== text)
+            LauncherSearch.query = text;
     }
 
     Keys.onPressed: event => {
@@ -208,7 +209,7 @@ Item { // Wrapper
         }
         clip: true
         implicitWidth: columnLayout.implicitWidth
-        implicitHeight: columnLayout.implicitHeight
+        implicitHeight: root.showResults ? columnLayout.implicitHeight : (searchBar.implicitHeight + searchBar.verticalPadding * 2)
         radius: searchBar.height / 2 + searchBar.verticalPadding
         color: Appearance.colors.colUiSurfaceContainer
 
@@ -216,9 +217,9 @@ Item { // Wrapper
             id: searchHeightBehavior
             enabled: GlobalStates.overviewOpen && root.animateHeight
             NumberAnimation {
-                duration: 240
+                duration: Math.round((root.showResults ? 260 : 190) / Appearance.animation.speedScale)
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+                easing.bezierCurve: root.showResults ? Appearance.animationCurves.expressiveDropExpand : Appearance.animationCurves.expressiveSmoothExit
             }
         }
 
@@ -231,7 +232,7 @@ Item { // Wrapper
             spacing: 0
 
             // clip: true
-            layer.enabled: root.showResults && searchWidgetContent.height > searchBar.height + searchBar.verticalPadding * 2 + 4
+            layer.enabled: appResults.visible && searchWidgetContent.height > searchBar.height + searchBar.verticalPadding * 2 + 4
             layer.effect: OpacityMask {
                 maskSource: Rectangle {
                     width: searchWidgetContent.width
@@ -262,7 +263,7 @@ Item { // Wrapper
                 color: Appearance.colors.colOutlineVariant
 
                 Behavior on opacity {
-                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Math.round(110 / Appearance.animation.speedScale); easing.type: Easing.OutCubic }
                 }
             }
 
@@ -273,7 +274,7 @@ Item { // Wrapper
                 Layout.fillWidth: true
                 implicitHeight: Math.min(600, appResults.contentHeight + topMargin + bottomMargin)
                 clip: true
-                cacheBuffer: 160
+                cacheBuffer: 40
                 topMargin: 10
                 bottomMargin: 10
                 spacing: 2
@@ -281,7 +282,7 @@ Item { // Wrapper
                 highlightMoveDuration: 100
 
                 Behavior on opacity {
-                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Math.round(110 / Appearance.animation.speedScale); easing.type: Easing.OutCubic }
                 }
 
                 onFocusChanged: {

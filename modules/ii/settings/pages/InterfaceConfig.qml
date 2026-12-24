@@ -207,18 +207,19 @@ ContentPage {
                             { displayName: Translation.tr("Dashboard"), icon: "dashboard", value: "dashboard" }
                         ]
                     }
-                    ConfigSelectionArray {
-                        enabled: Config.options.settings.style === "dashboard"
-                        text: Translation.tr("Dashboard animation speed")
-                        icon: "speed"
-                        currentValue: Config.options.settings.animationSpeed
-                        onSelected: newValue => { Config.options.settings.animationSpeed = newValue }
-                        options: [
-                            { displayName: "1x", icon: "slow_motion_video", value: 1 },
-                            { displayName: "1.5x", icon: "play_arrow", value: 1.5 },
-                            { displayName: "2x", icon: "fast_forward", value: 2 },
-                            { displayName: "3x", icon: "bolt", value: 3 }
-                        ]
+                    ConfigSlider {
+                        buttonIcon: "speed"
+                        text: Translation.tr("Animation speed")
+                        from: 0.5
+                        to: 2.5
+                        stepSize: 0.1
+                        stopIndicatorValues: [1.0]
+                        usePercentTooltip: false
+                        tooltipContent: `${value.toFixed(1)}x`
+                        value: Config.options.settings.animationSpeed
+                        onMoved: {
+                            Config.options.settings.animationSpeed = Math.round(value * 10) / 10
+                        }
                     }
                     ConfigSpinBox {
                         icon: "border_style"

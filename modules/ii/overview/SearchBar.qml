@@ -87,9 +87,9 @@ RowLayout {
             id: searchWidthBehavior
             enabled: root.animateWidth
             NumberAnimation {
-                duration: 240
+                duration: Math.round((root.searchingText !== "" ? 260 : 190) / Appearance.animation.speedScale)
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+                easing.bezierCurve: root.searchingText !== "" ? Appearance.animationCurves.expressiveSmoothSpatial : Appearance.animationCurves.expressiveSmoothExit
             }
         }
 

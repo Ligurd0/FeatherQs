@@ -277,6 +277,9 @@ Singleton {
         readonly property list<real> expressiveDefaultSpatial: [0.38, 1.21, 0.22, 1.00, 1, 1] // Default, 500ms
         readonly property list<real> expressiveSlowSpatial: [0.39, 1.29, 0.35, 0.98, 1, 1] // Default, 650ms
         readonly property list<real> expressiveEffects: [0.34, 0.80, 0.34, 1.00, 1, 1] // Default, 200ms
+        readonly property list<real> expressiveSmoothSpatial: [0.20, 0.35, 0.12, 1.06, 1, 1]
+        readonly property list<real> expressiveSmoothExit: [0.25, 0.00, 0.10, 1.00, 1, 1]
+        readonly property list<real> expressiveDropExpand: [0.18, 0.40, 0.12, 1.00, 1, 1]
         readonly property list<real> emphasized: [0.05, 0, 2 / 15, 0.06, 1 / 6, 0.4, 5 / 24, 0.82, 0.25, 1, 1, 1]
         readonly property list<real> emphasizedFirstHalf: [0.05, 0, 2 / 15, 0.06, 1 / 6, 0.4, 5 / 24, 0.82]
         readonly property list<real> emphasizedLastHalf: [5 / 24, 0.82, 0.25, 1, 1, 1]
@@ -292,6 +295,58 @@ Singleton {
     }
 
     animation: QtObject {
+        readonly property real speedScale: Math.max(0.5, Config.options?.settings?.animationSpeed ?? 1)
+
+        property QtObject overlayEnter: QtObject {
+            property int duration: Math.round(280 / root.animation.speedScale)
+            property int type: Easing.BezierSpline
+            property list<real> bezierCurve: animationCurves.expressiveSmoothSpatial
+            property Component numberAnimation: Component {
+                NumberAnimation {
+                    duration: root.animation.overlayEnter.duration
+                    easing.type: root.animation.overlayEnter.type
+                    easing.bezierCurve: root.animation.overlayEnter.bezierCurve
+                }
+            }
+        }
+
+        property QtObject overlayExit: QtObject {
+            property int duration: Math.round(190 / root.animation.speedScale)
+            property int type: Easing.BezierSpline
+            property list<real> bezierCurve: animationCurves.expressiveSmoothExit
+            property Component numberAnimation: Component {
+                NumberAnimation {
+                    duration: root.animation.overlayExit.duration
+                    easing.type: root.animation.overlayExit.type
+                    easing.bezierCurve: root.animation.overlayExit.bezierCurve
+                }
+            }
+        }
+
+        property QtObject overlayFadeEnter: QtObject {
+            property int duration: Math.round(140 / root.animation.speedScale)
+            property int type: Easing.OutCubic
+            property Component numberAnimation: Component {
+                NumberAnimation {
+                    duration: root.animation.overlayFadeEnter.duration
+                    easing.type: root.animation.overlayFadeEnter.type
+                }
+            }
+        }
+
+        property QtObject overlayFadeExit: QtObject {
+            property int duration: Math.round(150 / root.animation.speedScale)
+            property int type: Easing.BezierSpline
+            property list<real> bezierCurve: animationCurves.expressiveSmoothExit
+            property Component numberAnimation: Component {
+                NumberAnimation {
+                    duration: root.animation.overlayFadeExit.duration
+                    easing.type: root.animation.overlayFadeExit.type
+                    easing.bezierCurve: root.animation.overlayFadeExit.bezierCurve
+                }
+            }
+        }
+
         property QtObject elementMove: QtObject {
             property int duration: animationCurves.expressiveDefaultSpatialDuration
             property int type: Easing.BezierSpline

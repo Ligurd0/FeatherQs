@@ -47,8 +47,14 @@ Scope {
             id: panelWindow
             property string searchingText: ""
             property bool isClosing: false
+            property bool isShown: false
+            property bool overviewMounted: false
+            property bool _didPrewarm: false
             onSearchingTextChanged: {
                 if (GlobalStates.overviewOpen && !panelWindow.isClosing) {
+                    if (panelWindow.searchingText === "" && (Config?.options.overview.enable ?? true)) {
+                        panelWindow.overviewMounted = true;
+                    }
                     panelWindow.syncOverviewVisibility(true);
                 }
             }
@@ -62,7 +68,7 @@ Scope {
                 && !Config.options.bar.bottom
                 && !Config.options.bar.autoHide.enable
             property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)
-            visible: GlobalStates.overviewOpen || panelWindow.isClosing || columnLayout.opacity > 0.005
+            visible: !GlobalStates.screenLocked
 
             WlrLayershell.namespace: "quickshell:overview"
             WlrLayershell.layer: WlrLayer.Top
@@ -99,7 +105,7 @@ Scope {
                 if (shouldShow) {
                     if (overviewLoader.opacity <= 0.005) {
                         overviewLoader.opacity = 0;
-                        overviewLoader.scale = 0.93;
+                        overviewLoader.scale = 0.94;
                         overviewSlide.y = -12;
                     }
                     overviewShowAnim.start();
@@ -108,8 +114,31 @@ Scope {
                 }
             }
 
+            Timer {
+                id: overviewPrewarmTimer
+                interval: 350
+                repeat: false
+                running: !panelWindow._didPrewarm && (Config?.options.overview.enable ?? true) && !panelWindow.overviewMounted
+                onTriggered: {
+                    panelWindow._didPrewarm = true;
+                    panelWindow.overviewMounted = true;
+                }
+            }
+
+            Timer {
+                id: idleUnloadTimer
+                interval: 300000
+                repeat: false
+                onTriggered: {
+                    if (!GlobalStates.overviewOpen && !panelWindow.isShown) {
+                        panelWindow.overviewMounted = false;
+                    }
+                }
+            }
+
             function playOpen() {
-                const wasHidden = !panelWindow.visible || columnLayout.opacity <= 0.005;
+                const wasHidden = !panelWindow.isShown || columnLayout.opacity <= 0.005;
+                idleUnloadTimer.stop();
                 closeAnim.stop();
                 panelWindow.isClosing = false;
                 if (overviewScope.pendingSearchText !== "") {
@@ -122,31 +151,39 @@ Scope {
                     searchWidget.disableExpandAnimation();
                     searchWidget.cancelSearch();
                     Qt.callLater(() => searchWidget.enableExpandAnimation());
+                } else {
+                    Qt.callLater(() => searchWidget.enableExpandAnimation());
                 }
+                if ((Config?.options.overview.enable ?? true) && panelWindow.searchingText === "") {
+                    panelWindow.overviewMounted = true;
+                }
+                panelWindow.isShown = true;
                 panelWindow.syncOverviewVisibility(false);
                 GlobalFocusGrab.addDismissable(panelWindow);
                 searchWidget.focusSearchInput();
                 if (wasHidden) {
-                    columnLayout.opacity = 0;
-                    columnLayout.scale = 0.94;
+                    columnLayout.opacity = 0.01;
+                    columnLayout.scale = 0.95;
                     slideTranslate.y = -18;
+                    openAnim.restart();
                     Qt.callLater(() => {
                         if (GlobalStates.overviewOpen) {
                             searchWidget.focusSearchInput();
-                            openAnim.start();
                         }
                     });
                 } else {
-                    openAnim.start();
+                    openAnim.restart();
                 }
             }
 
             function playClose() {
                 openAnim.stop();
+                overviewShowAnim.stop();
+                overviewHideAnim.stop();
                 overviewScope.dontAutoCancelSearch = false;
                 GlobalFocusGrab.removeDismissable(panelWindow);
                 panelWindow.isClosing = true;
-                closeAnim.start();
+                closeAnim.restart();
             }
 
             Component.onCompleted: {
@@ -184,6 +221,11 @@ Scope {
                 searchWidget.focusFirstItem();
             }
 
+            function prepareWithSearch(text) {
+                searchWidget.disableExpandAnimation();
+                panelWindow.setSearchingText(text);
+            }
+
             Item {
                 id: fullscreenMask
                 anchors.fill: parent
@@ -205,24 +247,24 @@ Scope {
                     target: columnLayout
                     property: "opacity"
                     to: 1
-                    duration: 220
-                    easing.type: Easing.OutCubic
+                    duration: Appearance.animation.overlayFadeEnter.duration
+                    easing.type: Appearance.animation.overlayFadeEnter.type
                 }
                 NumberAnimation {
                     target: columnLayout
                     property: "scale"
                     to: 1.0
-                    duration: 280
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+                    duration: Appearance.animation.overlayEnter.duration
+                    easing.type: Appearance.animation.overlayEnter.type
+                    easing.bezierCurve: Appearance.animation.overlayEnter.bezierCurve
                 }
                 NumberAnimation {
                     target: slideTranslate
                     property: "y"
                     to: 0
-                    duration: 280
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Appearance.animationCurves.emphasizedDecel
+                    duration: Appearance.animation.overlayEnter.duration
+                    easing.type: Appearance.animation.overlayEnter.type
+                    easing.bezierCurve: Appearance.animation.overlayEnter.bezierCurve
                 }
             }
 
@@ -232,58 +274,66 @@ Scope {
                     target: columnLayout
                     property: "opacity"
                     to: 0
-                    duration: 175
-                    easing.type: Easing.OutCubic
+                    duration: Appearance.animation.overlayFadeExit.duration
+                    easing.type: Appearance.animation.overlayFadeExit.type
+                    easing.bezierCurve: Appearance.animation.overlayFadeExit.bezierCurve
                 }
                 NumberAnimation {
                     target: columnLayout
                     property: "scale"
                     to: 0.95
-                    duration: 190
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Appearance.animationCurves.standard
+                    duration: Appearance.animation.overlayExit.duration
+                    easing.type: Appearance.animation.overlayExit.type
+                    easing.bezierCurve: Appearance.animation.overlayExit.bezierCurve
                 }
                 NumberAnimation {
                     target: slideTranslate
                     property: "y"
                     to: -14
-                    duration: 190
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Appearance.animationCurves.standard
+                    duration: Appearance.animation.overlayExit.duration
+                    easing.type: Appearance.animation.overlayExit.type
+                    easing.bezierCurve: Appearance.animation.overlayExit.bezierCurve
                 }
                 onFinished: {
                     if (!GlobalStates.overviewOpen) {
                         panelWindow.isClosing = false;
+                        panelWindow.isShown = false;
+                        idleUnloadTimer.restart();
                         searchWidget.disableExpandAnimation();
                         searchWidget.cancelSearch();
                     }
                 }
             }
 
-            ParallelAnimation {
+            SequentialAnimation {
                 id: overviewShowAnim
-                NumberAnimation {
-                    target: overviewLoader
-                    property: "opacity"
-                    to: 1
-                    duration: 220
-                    easing.type: Easing.OutCubic
+                PauseAnimation {
+                    duration: Math.round(25 / Appearance.animation.speedScale)
                 }
-                NumberAnimation {
-                    target: overviewLoader
-                    property: "scale"
-                    to: 1.0
-                    duration: 380
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial
-                }
-                NumberAnimation {
-                    target: overviewSlide
-                    property: "y"
-                    to: 0
-                    duration: 380
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: overviewLoader
+                        property: "opacity"
+                        to: 1
+                        duration: Math.round(140 / Appearance.animation.speedScale)
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: overviewLoader
+                        property: "scale"
+                        to: 1.0
+                        duration: Math.round(260 / Appearance.animation.speedScale)
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.animationCurves.expressiveSmoothSpatial
+                    }
+                    NumberAnimation {
+                        target: overviewSlide
+                        property: "y"
+                        to: 0
+                        duration: Math.round(260 / Appearance.animation.speedScale)
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.animationCurves.expressiveSmoothSpatial
+                    }
                 }
             }
 
@@ -293,32 +343,33 @@ Scope {
                     target: overviewLoader
                     property: "opacity"
                     to: 0
-                    duration: 160
-                    easing.type: Easing.OutCubic
+                    duration: Math.round(130 / Appearance.animation.speedScale)
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.expressiveSmoothExit
                 }
                 NumberAnimation {
                     target: overviewLoader
                     property: "scale"
-                    to: 0.94
-                    duration: 180
+                    to: 0.95
+                    duration: Math.round(170 / Appearance.animation.speedScale)
                     easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Appearance.animationCurves.standard
+                    easing.bezierCurve: Appearance.animationCurves.expressiveSmoothExit
                 }
                 NumberAnimation {
                     target: overviewSlide
                     property: "y"
                     to: -10
-                    duration: 180
+                    duration: Math.round(170 / Appearance.animation.speedScale)
                     easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Appearance.animationCurves.standard
+                    easing.bezierCurve: Appearance.animationCurves.expressiveSmoothExit
                 }
             }
 
             Item {
                 id: columnLayout
-                visible: opacity > 0.005
+                visible: panelWindow.isShown || opacity > 0.005
                 opacity: 0
-                scale: 0.94
+                scale: 0.95
                 transformOrigin: Item.Top
                 transform: Translate {
                     id: slideTranslate
@@ -363,7 +414,8 @@ Scope {
                     z: 1
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: searchWidget.collapsedHeight - 8
-                    active: (GlobalStates.overviewOpen || panelWindow.isClosing) && (Config?.options.overview.enable ?? true)
+                    asynchronous: !panelWindow.isShown
+                    active: panelWindow.overviewMounted && (Config?.options.overview.enable ?? true)
                     opacity: 1
                     scale: 1
                     visible: opacity > 0.005
@@ -378,7 +430,7 @@ Scope {
                         id: defaultComponent
                         OverviewWidget {
                             screen: panelWindow.screen
-                            captureLive: GlobalStates.overviewOpen && panelWindow.searchingText === ""
+                            captureLive: GlobalStates.overviewOpen && !openAnim.running && panelWindow.searchingText === "" && !panelWindow.isClosing
                         }
                     }
 
@@ -387,7 +439,7 @@ Scope {
                         NiriOverview {
                             screen: panelWindow.screen
                             panelWindow: panelWindow
-                            captureLive: GlobalStates.overviewOpen && panelWindow.searchingText === ""
+                            captureLive: GlobalStates.overviewOpen && !openAnim.running && panelWindow.searchingText === "" && !panelWindow.isClosing
                         }
                     }
                 }
@@ -398,7 +450,7 @@ Scope {
     function openWithSearch(prefix) {
         overviewScope.dontAutoCancelSearch = true;
         if (panelLoader.item) {
-            panelLoader.item.setSearchingText(prefix);
+            panelLoader.item.prepareWithSearch(prefix);
         } else {
             overviewScope.pendingSearchText = prefix;
         }

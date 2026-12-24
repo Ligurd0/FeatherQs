@@ -257,18 +257,6 @@ Singleton {
         const isSpotify = Config.options.search.omni.enableSpotify && /^[pqPQ](\s+.*)?$/.test(q);
         const isAiShortcut = Config.options.search.omni.enableAiShortcuts && /^(?:gpt|chatgpt|claude|ai)\b/i.test(q.trim());
 
-        if (isFileSearch) {
-            fileSearchTimer.restart();
-        } else if (isSpotify) {
-            spotifyHistoryTimer.restart();
-            const songQ = q.replace(/^[pqPQ]\s*/, "").trim();
-            if (songQ.length > 0) {
-                spotifySearchTimer.restart();
-            }
-        } else if (Config.options.search.omni.enableBrowserHistory && q.trim().length > 0) {
-            suggestionTimer.restart();
-        }
-
         const prefixes = Config.options.search.prefix;
         const isNonMathSpecial =
             q.startsWith(prefixes.clipboard) ||
@@ -281,6 +269,18 @@ Singleton {
             q.startsWith(prefixes.action) ||
             isAiShortcut ||
             isSpotify;
+
+        if (isFileSearch) {
+            fileSearchTimer.restart();
+        } else if (isSpotify) {
+            spotifyHistoryTimer.restart();
+            const songQ = q.replace(/^[pqPQ]\s*/, "").trim();
+            if (songQ.length > 0) {
+                spotifySearchTimer.restart();
+            }
+        } else if (!isNonMathSpecial && Config.options.search.omni.enableBrowserHistory && q.trim().length > 0) {
+            suggestionTimer.restart();
+        }
 
         if (isNonMathSpecial) {
             nonAppResultsTimer.stop();
@@ -506,7 +506,10 @@ Singleton {
                 if (pin.id) pinnedIds.add(pin.id);
                 if (pin.text && pin.text !== "") pinnedTexts.add(pin.text);
             }
-            const clipboardResults = Cliphist.fuzzyQuery(searchString, 80).map((entry, index, array) => {
+            const pinLabel = Translation.tr("Pin");
+            const unpinLabel = Translation.tr("Unpin");
+            const deleteLabel = Translation.tr("Delete");
+            const clipboardResults = Cliphist.fuzzyQuery(searchString, searchString.trim() === "" ? 25 : 60).map((entry, index, array) => {
                 const isImage = Cliphist.entryIsImage(entry);
                 const mightBlurImage = isImage && root.clipboardWorkSafetyActive;
                 let shouldBlurImage = mightBlurImage;
@@ -530,7 +533,7 @@ Singleton {
                     },
                     actions: [root.makeResult({
                             key: `clipact:pin:${id}`,
-                            name: pinned ? Translation.tr("Unpin") : Translation.tr("Pin"),
+                            name: pinned ? unpinLabel : pinLabel,
                             iconName: pinned ? "keep_off" : "keep",
                             iconType: LauncherSearchResult.IconType.Material,
                             execute: () => {
@@ -538,7 +541,7 @@ Singleton {
                             }
                         }), root.makeResult({
                             key: `clipact:del:${id}`,
-                            name: Translation.tr("Delete"),
+                            name: deleteLabel,
                             iconName: "delete",
                             iconType: LauncherSearchResult.IconType.Material,
                             execute: () => {
@@ -548,6 +551,8 @@ Singleton {
                     blurImage: shouldBlurImage
                 });
             }).filter(Boolean);
+            if (pins.length === 0)
+                return clipboardResults;
             const lostPins = Cliphist.missingPins(searchString).map(pin => root.makeResult({
                 key: `pin:${pin.id}`,
                 rawValue: `${pin.id}\t${pin.text}`,
@@ -561,7 +566,7 @@ Singleton {
                 },
                 actions: [root.makeResult({
                     key: `pinact:unpin:${pin.id}`,
-                    name: Translation.tr("Unpin"),
+                    name: unpinLabel,
                     iconName: "keep_off",
                     iconType: LauncherSearchResult.IconType.Material,
                     execute: () => {
@@ -797,15 +802,17 @@ Singleton {
         const shouldSearchAppsAndSettings = !(startsWithMathPrefix || startsWithShellCommandPrefix || startsWithWebSearchPrefix);
         const appQuery = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.app);
         const appLimit = (startsWithAppPrefix && appQuery === "") ? 60 : 40;
+        const appTypeLabel = Translation.tr("App");
+        const openVerbLabel = Translation.tr("Open");
         const appResultObjects = shouldSearchAppsAndSettings ? AppSearch.fuzzyQuery(appQuery, appLimit).map(entry => {
             return root.makeResult({
                 key: `app:${entry.id}`,
-                type: Translation.tr("App"),
+                type: appTypeLabel,
                 id: entry.id,
                 name: entry.name,
                 iconName: entry.icon,
                 iconType: LauncherSearchResult.IconType.System,
-                verb: Translation.tr("Open"),
+                verb: openVerbLabel,
                 execute: () => {
                     if (!entry.runInTerminal)
                         entry.execute();

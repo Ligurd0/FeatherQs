@@ -14,6 +14,7 @@ RowLayout {
     property string text: ""
     property string buttonIcon: ""
     property alias value: slider.value
+    property alias tooltipContent: slider.tooltipContent
     property alias stopIndicatorValues: slider.stopIndicatorValues
     property alias stepSize: slider.stepSize
     readonly property alias pressed: slider.pressed

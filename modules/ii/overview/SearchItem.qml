@@ -156,8 +156,8 @@ RippleButton {
             id: iconImageComponent
             IconImage {
                 source: SystemAppearance.iconPath(root.iconName, "image-missing")
-                width: 35
-                height: 35
+                implicitSize: 35
+                asynchronous: true
             }
         }
 
@@ -356,43 +356,55 @@ RippleButton {
             spacing: 4
             Repeater {
                 model: (root.entry?.actions ?? []).slice(0, 4)
-                delegate: RippleButton {
+                delegate: Rectangle {
                     id: actionButton
                     required property var modelData
                     property var iconType: modelData.iconType
                     property string iconName: modelData.iconName ?? ""
+                    readonly property bool hovered: actionArea.containsMouse
                     implicitHeight: 34
                     implicitWidth: 34
+                    radius: Appearance.rounding.small
+                    color: actionArea.pressed
+                        ? Appearance.colors.colSecondaryContainerActive
+                        : (actionButton.hovered ? Appearance.colors.colSecondaryContainerHover : "transparent")
 
-                    colBackgroundHover: Appearance.colors.colSecondaryContainerHover
-                    colRipple: Appearance.colors.colSecondaryContainerActive
+                    Behavior on color {
+                        ColorAnimation { duration: 100 }
+                    }
 
-                    contentItem: Item {
-                        id: actionContentItem
+                    MaterialSymbol {
                         anchors.centerIn: parent
-                        Loader {
-                            anchors.centerIn: parent
-                            active: actionButton.iconType === LauncherSearchResult.IconType.Material || actionButton.iconName === ""
-                            sourceComponent: MaterialSymbol {
-                                text: actionButton.iconName || "video_settings"
-                                font.pixelSize: Appearance.font.pixelSize.hugeass
-                                color: root.colForeground
-                            }
-                        }
-                        Loader {
-                            anchors.centerIn: parent
-                            active: actionButton.iconType === LauncherSearchResult.IconType.System && actionButton.iconName !== ""
-                            sourceComponent: IconImage {
-                                source: SystemAppearance.iconPath(actionButton.iconName)
-                                implicitSize: 20
-                            }
+                        visible: actionButton.iconType === LauncherSearchResult.IconType.Material || actionButton.iconName === ""
+                        text: visible ? (actionButton.iconName || "video_settings") : ""
+                        font.pixelSize: Appearance.font.pixelSize.hugeass
+                        color: root.colForeground
+                    }
+
+                    Loader {
+                        anchors.centerIn: parent
+                        active: actionButton.iconType === LauncherSearchResult.IconType.System && actionButton.iconName !== ""
+                        sourceComponent: IconImage {
+                            source: SystemAppearance.iconPath(actionButton.iconName)
+                            implicitSize: 20
+                            asynchronous: true
                         }
                     }
 
-                    onClicked: modelData.execute()
+                    MouseArea {
+                        id: actionArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: actionButton.modelData.execute()
+                    }
 
-                    StyledToolTip {
-                        text: modelData.name
+                    Loader {
+                        active: actionButton.hovered
+                        sourceComponent: StyledToolTip {
+                            parent: actionButton
+                            text: actionButton.modelData.name
+                        }
                     }
                 }
             }

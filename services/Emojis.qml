@@ -17,18 +17,17 @@ Singleton {
     property bool sloppySearch: Config.options?.search.sloppy ?? false
     property real scoreThreshold: 0.2
     property list<var> list
-    property var _preparedEntries: []
-    property var _preparedSource: null
+    readonly property var _prepCache: ({ source: null, entries: [] })
 
     function _getPreparedEntries() {
-        if (root._preparedSource !== root.list) {
-            root._preparedEntries = root.list.map(a => ({
+        if (root._prepCache.source !== root.list) {
+            root._prepCache.entries = root.list.map(a => ({
                 name: Fuzzy.prepare(`${a}`),
                 entry: a
             }));
-            root._preparedSource = root.list;
+            root._prepCache.source = root.list;
         }
-        return root._preparedEntries;
+        return root._prepCache.entries;
     }
 
     function fuzzyQuery(search: string, limit = 80): var {
