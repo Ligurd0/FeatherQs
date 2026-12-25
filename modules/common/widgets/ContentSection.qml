@@ -56,7 +56,6 @@ ColumnLayout {
             if (sectionLoader.item && sectionLoader.item.implicitHeight > 0) {
                 root._measuredHeight = sectionLoader.item.implicitHeight
             }
-            root._isMaterialized = false
             return
         }
         if (root.forceLoaded) {
@@ -69,6 +68,7 @@ ColumnLayout {
             return
         }
         if (!root._initialized) return
+        if (page.activeCollapseCount > 0) return
         // Guard against pre-layout y === 0 eager materialization when ColumnLayout
         // has not yet positioned this section below its previous visible sibling.
         const siblings = root.parent?.children
@@ -102,32 +102,93 @@ ColumnLayout {
     property bool _initialized: false
     property bool _alive: true
     property bool _collapseAnimating: false
-    Timer {
-        id: collapseAnimTimer
-        interval: 220
-        onTriggered: {
-            root._collapseAnimating = false
-            if (root.collapsed) root._updateMaterialized()
+    property bool _visualCollapsed: collapsed
+    property real _animHeight: 0
+    property bool _restartingAnim: false
+    property int _toggleSeq: 0
+
+    function _setCollapseAnimating(active) {
+        if (root._collapseAnimating === active) return
+        root._collapseAnimating = active
+        const page = root._resolvedPage
+        if (page && page.activeCollapseCount !== undefined) {
+            page.activeCollapseCount = Math.max(0, page.activeCollapseCount + (active ? 1 : -1))
         }
+    }
+
+    function _runHeightAnim(fromH, toH) {
+        if (Math.abs(toH - fromH) < 0.5) {
+            root._restartingAnim = true
+            collapseHeightAnim.stop()
+            root._restartingAnim = false
+            root._animHeight = toH
+            root._setCollapseAnimating(false)
+            return
+        }
+        const fullH = Math.max(1, bodyWrapper._contentTargetHeight)
+        const ratio = Math.min(1, Math.abs(toH - fromH) / fullH)
+        const expanding = toH > fromH
+        const baseDur = expanding
+            ? Math.min(360, Math.max(240, 210 + fullH * 0.16))
+            : Math.min(280, Math.max(200, 180 + fullH * 0.10))
+        root._restartingAnim = true
+        collapseHeightAnim.stop()
+        collapseHeightAnim.duration = Math.max(100, Math.round(baseDur * Math.sqrt(ratio)))
+        collapseHeightAnim.from = fromH
+        collapseHeightAnim.to = toH
+        root._restartingAnim = false
+        collapseHeightAnim.start()
+    }
+
+    NumberAnimation {
+        id: collapseHeightAnim
+        target: root
+        property: "_animHeight"
+        duration: 280
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Appearance.animationCurves.standard
+        onStopped: if (!root._restartingAnim) root._setCollapseAnimating(false)
     }
 
     onCollapsedChanged: {
-        if (root._initialized) {
-            root._collapseAnimating = true
-            collapseAnimTimer.restart()
-            if (!root.collapsed) {
-                root._updateMaterialized()
-            }
-        } else {
-            root._collapseAnimating = false
+        const seq = ++root._toggleSeq
+        if (!root._initialized) {
+            root._visualCollapsed = root.collapsed
             root._updateMaterialized()
+            return
+        }
+        if (root.collapsed) {
+            const fromH = root._collapseAnimating ? root._animHeight : bodyWrapper._contentTargetHeight
+            if (fromH > 0) root._measuredHeight = Math.max(0, fromH - 6)
+            root._animHeight = fromH
+            root._setCollapseAnimating(true)
+            root._visualCollapsed = true
+            root._runHeightAnim(fromH, 0)
+        } else {
+            const wasUnloaded = root._useLazy && !sectionLoader.item
+            const fromH = root._collapseAnimating ? root._animHeight : 0
+            root._animHeight = fromH
+            root._setCollapseAnimating(true)
+            root._visualCollapsed = false
+            if (wasUnloaded) {
+                root._isMaterialized = true
+                Qt.callLater(() => {
+                    if (!root || !root._alive || root.collapsed || seq !== root._toggleSeq) return
+                    root._runHeightAnim(root._animHeight, bodyWrapper._contentTargetHeight)
+                })
+            } else {
+                root._runHeightAnim(fromH, bodyWrapper._contentTargetHeight)
+            }
         }
     }
-    onYChanged: if (root._useLazy && root._initialized) root._updateMaterialized()
+    onYChanged: if (root._useLazy && root._initialized && (!root._resolvedPage || root._resolvedPage.activeCollapseCount === 0)) root._updateMaterialized()
     onWidthChanged: if (root._useLazy && root._initialized) root._updateMaterialized()
     onForceLoadedChanged: if (root.forceLoaded) root._isMaterialized = true
 
-    Component.onDestruction: root._alive = false
+    Component.onDestruction: {
+        root._alive = false
+        root._setCollapseAnimating(false)
+    }
 
     Component.onCompleted: {
         if (root._useLazy) {
@@ -146,6 +207,11 @@ ColumnLayout {
         ignoreUnknownSignals: true
         function onViewportTopChanged() { root._updateMaterialized() }
         function onViewportBottomChanged() { root._updateMaterialized() }
+        function onActiveCollapseCountChanged() {
+            if (root._resolvedPage && root._resolvedPage.activeCollapseCount === 0) {
+                root._updateMaterialized()
+            }
+        }
     }
 
     function flashTitle() {
@@ -184,24 +250,6 @@ ColumnLayout {
         if (idx === -1) list.push(root.sectionId)
         else list.splice(idx, 1)
         Config.options.settings.collapsedSections = list
-    }
-
-    function collapseAllSiblings() {
-        if (!root.parent) return
-
-        let siblingIds = []
-        for (let i = 0; i < root.parent.children.length; i++) {
-            let sibling = root.parent.children[i]
-            if (sibling.sectionId !== undefined && sibling.collapsible) {
-                siblingIds.push(sibling.sectionId)
-            }
-        }
-
-        let current = Config.options.settings.collapsedSections.slice()
-        let preserved = current.filter(id => !siblingIds.includes(id))
-        let result = preserved.concat(siblingIds)
-
-        Config.options.settings.collapsedSections = result
     }
 
     Layout.fillWidth: true
@@ -276,11 +324,15 @@ ColumnLayout {
             Item { Layout.fillWidth: true }
 
             MaterialSymbol {
-                visible: root.collapsible && root.collapsed
+                visible: root.collapsible && opacity > 0.01
                 text: "expand_more"
                 iconSize: Appearance.font.pixelSize.larger
                 color: Appearance.colors.colOnSecondaryContainer
-                opacity: 0.7
+                opacity: root._visualCollapsed ? 0.7 : 0
+                Behavior on opacity {
+                    enabled: root._initialized
+                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                }
             }
         }
 
@@ -288,36 +340,30 @@ ColumnLayout {
             anchors.fill: parent
             enabled: root.collapsible
             cursorShape: root.collapsible ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: clickTimer.restart()
-            onDoubleClicked: {
-                clickTimer.stop()
-                root.collapseAllSiblings()
-            }
-
-            Timer {
-                id: clickTimer
-                interval: 250
-                onTriggered: root.toggleCollapsed()
-            }
+            onClicked: root.toggleCollapsed()
         }
     }
 
     Item {
         id: bodyWrapper
         Layout.fillWidth: true
-        clip: root.collapsed || root._collapseAnimating
+        clip: root._visualCollapsed || root._collapseAnimating
         readonly property real _rawContentHeight: root._useLazy
             ? (sectionLoader.item
                 ? sectionLoader.item.implicitHeight
                 : (root._measuredHeight > 0 ? root._measuredHeight : root.estimatedHeight))
             : sectionContent.implicitHeight
         readonly property real _contentTargetHeight: _rawContentHeight > 0 ? _rawContentHeight + 6 : 0
-        implicitHeight: root.collapsed ? 0 : _contentTargetHeight
-        visible: !root.collapsed || root._collapseAnimating
+        implicitHeight: root._collapseAnimating ? root._animHeight : (root._visualCollapsed ? 0 : _contentTargetHeight)
+        visible: !root._visualCollapsed || root._collapseAnimating
+        opacity: root._visualCollapsed ? 0 : 1
 
-        Behavior on implicitHeight {
-            enabled: root.collapsible && root._collapseAnimating
-            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+        Behavior on opacity {
+            enabled: root._initialized
+            NumberAnimation {
+                duration: root._visualCollapsed ? 150 : 220
+                easing.type: Easing.OutCubic
+            }
         }
 
         ColumnLayout {
@@ -333,7 +379,7 @@ ColumnLayout {
             y: 6
             width: parent.width
             height: item ? item.implicitHeight : 0
-            active: root._useLazy && (!root.collapsed || root._collapseAnimating) && root._isMaterialized
+            active: root._useLazy && root._isMaterialized
             asynchronous: false
             sourceComponent: root.contentComponent
             onLoaded: {

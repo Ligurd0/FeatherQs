@@ -16,6 +16,7 @@ Item {
     readonly property alias contentHeight: flickable.contentHeight
     readonly property alias flickableItem: flickable
     property bool pageVisible: true
+    property int activeCollapseCount: 0
 
     // Quantized viewport window for lazy ContentSection virtualization.
     // Quantization to 120px avoids re-evaluating section visibility every scroll pixel.
@@ -37,6 +38,12 @@ Item {
         anchors.fill: parent
         contentHeight: contentColumn.implicitHeight + root.bottomContentPadding
         onTouchpadScrollingChanged: if (touchpadScrolling) _scrollAnim.stop()
+        onContentHeightChanged: {
+            if (root.activeCollapseCount > 0 && !moving && !dragging) {
+                const maxY = Math.max(0, contentHeight - height)
+                if (contentY > maxY) contentY = maxY
+            }
+        }
 
         ColumnLayout {
             id: contentColumn
