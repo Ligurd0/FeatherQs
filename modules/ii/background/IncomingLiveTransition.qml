@@ -10,6 +10,7 @@ Item {
     property string _readyPath: ""
     property string _currentSourceUrl: ""
     property bool _hasFirstFrame: false
+    property bool playbackPaused: false
     property int _lastPosMs: 0
     property double _lastPosWallMs: 0
 
@@ -32,11 +33,19 @@ Item {
     signal positionUpdated(int positionMs)
     signal failed()
 
+    function pausePlayback() {
+        if (!root.playbackPaused) {
+            root.playbackPaused = true
+            player.pause()
+        }
+    }
+
     function _syncSource() {
         const targetUrl = root.videoPath !== "" ? ("file://" + root.videoPath) : ""
         if (root._currentSourceUrl === targetUrl) return
         root._readyPath = ""
         root._hasFirstFrame = false
+        root.playbackPaused = false
         root._lastPosMs = 0
         root._lastPosWallMs = 0
         root._currentSourceUrl = targetUrl
@@ -104,6 +113,7 @@ Item {
     Component.onDestruction: {
         root._readyPath = ""
         root._hasFirstFrame = false
+        root.playbackPaused = false
         root._lastPosMs = 0
         root._lastPosWallMs = 0
         player.stop()

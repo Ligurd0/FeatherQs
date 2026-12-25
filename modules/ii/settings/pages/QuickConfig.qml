@@ -440,7 +440,7 @@ ContentPage {
                     sourceSize.width: 960
                     sourceSize.height: 600
                     fillMode: Image.PreserveAspectCrop
-                    source: (GlobalStates.settingsOpen || isVideoWallpaper) ? Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath) : ""
+                    source: GlobalStates.settingsOpen ? Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath) : ""
                     cache: !isVideoWallpaper
                     layer.enabled: true
                     layer.effect: OpacityMask {

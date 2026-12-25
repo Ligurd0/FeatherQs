@@ -355,11 +355,11 @@ Item {
                 Image {
                     id: directWallpaperImage
                     anchors.fill: parent
-                    source: (root._useInvertedMatte && (root.wallpaperIsVideo || root._prewarming || root.centeredShapeActive || GlobalStates.screenLocked || !root.centeredOnlyWhenLocked)) ? root._currentImagePath : ""
+                    source: (root._useInvertedMatte && (root._prewarming || root.centeredShapeActive || GlobalStates.screenLocked || !root.centeredOnlyWhenLocked)) ? root._currentImagePath : ""
                     opacity: root._prewarming && !root.centeredShapeActive ? 0.001 : root._liveRevealOpacity
                     visible: opacity > 0
                     fillMode: Image.PreserveAspectCrop
-                    asynchronous: !root.wallpaperIsVideo
+                    asynchronous: !(root.wallpaperIsVideo && (GlobalStates.screenLocked || root.centeredShapeActive || root._currentImagePath.includes("mpvpaper-freeze-")))
                     retainWhileLoading: true
                     cache: true
                     smooth: true
@@ -535,9 +535,9 @@ Item {
                     width: root.width
                     height: root.height
                     anchors.centerIn: parent
-                    source: root._currentImagePath
+                    source: (!root.wallpaperIsVideo || root.centeredShapeActive || GlobalStates.screenLocked || !root.centeredOnlyWhenLocked) ? root._currentImagePath : ""
                     fillMode: Image.PreserveAspectCrop
-                    asynchronous: !root.wallpaperIsVideo
+                    asynchronous: !(root.wallpaperIsVideo && (GlobalStates.screenLocked || root.centeredShapeActive || root._currentImagePath.includes("mpvpaper-freeze-")))
                     retainWhileLoading: true
                     cache: true
                     smooth: true

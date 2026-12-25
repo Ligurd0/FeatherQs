@@ -15,21 +15,24 @@ Singleton {
     property QtObject sizes
     property string syntaxHighlightingTheme
 
-    property string _quantDebouncedStaticPath: Config.options.background.wallpaperPath
+    property string _quantDebouncedPath: Config.options.background.wallpaperPath
+    property string _quantDebouncedThumb: Config.options.background.thumbnailPath
     Timer {
         id: wallQuantDebounce
         interval: 450
         repeat: false
-        onTriggered: root._quantDebouncedStaticPath = Config.options.background.wallpaperPath
+        onTriggered: {
+            root._quantDebouncedPath = Config.options.background.wallpaperPath;
+            root._quantDebouncedThumb = Config.options.background.thumbnailPath;
+        }
     }
     Connections {
         target: Config.options.background
         function onWallpaperPathChanged() {
-            const p = Config.options.background.wallpaperPath;
-            if (Images.isValidLiveByName(p)) {
-                wallQuantDebounce.stop();
-                root._quantDebouncedStaticPath = p;
-            } else {
+            wallQuantDebounce.restart();
+        }
+        function onThumbnailPathChanged() {
+            if (Images.isValidLiveByName(Config.options.background.wallpaperPath)) {
                 wallQuantDebounce.restart();
             }
         }
@@ -37,11 +40,9 @@ Singleton {
     // Transparency. The quadratic functions were derived from analysis of hand-picked transparency values.
     ColorQuantizer {
         id: wallColorQuant
-        property string wallpaperPath: Images.isValidLiveByName(Config.options.background.wallpaperPath)
-            ? Config.options.background.wallpaperPath
-            : root._quantDebouncedStaticPath
+        property string wallpaperPath: root._quantDebouncedPath
         property bool wallpaperIsVideo: Images.isValidLiveByName(wallpaperPath)
-        source: Qt.resolvedUrl(Images.displayPathForWallpaper(wallpaperPath, Config.options.background.thumbnailPath))
+        source: Qt.resolvedUrl(Images.displayPathForWallpaper(wallpaperPath, root._quantDebouncedThumb))
         depth: 0 // 2^0 = 1 color
         rescaleSize: 10
     }

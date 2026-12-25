@@ -44,6 +44,7 @@ Singleton {
     readonly property string confirmedPath: root.confirmedTarget.path  // Holds confirmed path until config catches up
     readonly property string confirmedThumbnailPath: root.confirmedTarget.thumb  // Holds cached frame-0 thumbnail for instant live transitions
     property bool staticTransitionActive: false
+    property bool liveTransitionActive: false
 
     function _setConfirmed(path, thumb) {
         const p = path || "";
@@ -189,7 +190,7 @@ Singleton {
             root._flushSwitchQueue();
         } else {
             switchCommitTimer.interval = Images.isValidLiveByName(cleanPath)
-                ? 250
+                ? (root.liveTransitionActive ? 520 : 250)
                 : (root.staticTransitionActive ? 420 : 220);
             switchCommitTimer.restart();
         }

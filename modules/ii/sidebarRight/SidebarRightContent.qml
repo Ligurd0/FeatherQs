@@ -271,7 +271,7 @@ Item {
                                 fillMode: Image.PreserveAspectCrop
                                 source: Config.options.sidebar.bannerImage !== ""
                                     ? Config.options.sidebar.bannerImage
-                                    : ((GlobalStates.sidebarRightOpen || isVideoFallback)
+                                    : (GlobalStates.sidebarRightOpen
                                         ? Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
                                         : "")
                                 cache: !isVideoFallback

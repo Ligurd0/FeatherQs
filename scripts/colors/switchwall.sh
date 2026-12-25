@@ -356,6 +356,22 @@ categorize_wallpaper() {
     echo "$img_cat" > "$STATE_DIR/user/generated/wallpaper/category.txt"
 }
 
+run_deferred_post_theme() {
+    local mode_flag="$1"
+    local imgpath="$2"
+    local colors_lock_flag="$3"
+    local tok_file="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/fqs-live-posttheme.token"
+    local tok="$$-$RANDOM"
+    printf '%s\n' "$tok" > "$tok_file"
+    (
+        sleep 1.35
+        [[ "$(cat "$tok_file" 2>/dev/null || true)" == "$tok" ]] || exit 0
+        nice -n 15 "$SCRIPT_DIR"/applycolor.sh
+        nice -n 15 update_icon_scheme "$mode_flag"
+        post_process "" "" "$imgpath" "$colors_lock_flag"
+    ) </dev/null >/dev/null 2>&1 &
+}
+
 switch() {
     imgpath="$1"
     mode_flag="$2"
@@ -525,7 +541,9 @@ switch() {
                 local changed="${rest##*$'\t'}"
                 [[ -n "$cached_scheme" ]] && type_flag="$cached_scheme"
                 if [[ "$changed" == "1" ]]; then
-                    if [[ -n "$skip_mpv_flag" ]]; then
+                    if [[ -n "$skip_mpv_flag" ]] && is_video "$imgpath"; then
+                        run_deferred_post_theme "$mode_flag" "$imgpath" "$colors_lock_flag"
+                    elif [[ -n "$skip_mpv_flag" ]]; then
                         (
                             sleep 1.1
                             nice -n 15 "$SCRIPT_DIR"/applycolor.sh
@@ -626,12 +644,16 @@ switch() {
     fi
 
     if [[ -z "$colors_lock_flag" && -n "$skip_mpv_flag" ]]; then
-        (
-            sleep 1.1
-            nice -n 15 "$SCRIPT_DIR"/applycolor.sh
-            nice -n 15 update_icon_scheme "$mode_flag"
-            post_process "" "" "$imgpath" "$colors_lock_flag"
-        ) </dev/null >/dev/null 2>&1 &
+        if is_video "$imgpath"; then
+            run_deferred_post_theme "$mode_flag" "$imgpath" "$colors_lock_flag"
+        else
+            (
+                sleep 1.1
+                nice -n 15 "$SCRIPT_DIR"/applycolor.sh
+                nice -n 15 update_icon_scheme "$mode_flag"
+                post_process "" "" "$imgpath" "$colors_lock_flag"
+            ) </dev/null >/dev/null 2>&1 &
+        fi
     else
         if [[ -z "$colors_lock_flag" ]]; then
             "$SCRIPT_DIR"/applycolor.sh

@@ -27,6 +27,8 @@ Item {
 
     readonly property bool useSimpleFadeFastPath: layerRoot.shaderName === "transition" && !layerRoot.wantsLiveVideo
     readonly property bool livePlayerActive: livePlayerLoader.active
+    readonly property bool livePaused: livePlayerLoader.item !== null && livePlayerLoader.item.playbackPaused
+    readonly property bool liveDecodingActive: layerRoot.livePlayerActive && !layerRoot.livePaused
     readonly property bool liveReady: livePlayerLoader.item !== null && livePlayerLoader.item.ready
     readonly property real livePositionSec: livePlayerLoader.item ? livePlayerLoader.item.positionSec : -1
     readonly property real liveDurationSec: livePlayerLoader.item ? livePlayerLoader.item.durationSec : -1
@@ -111,7 +113,20 @@ Item {
         handoffFadeAnim.restart()
     }
 
+    function pauseLivePlayer() {
+        if (livePlayerLoader.item && !livePlayerLoader.item.playbackPaused) {
+            if (!layerRoot.pinned && !layerRoot.isHandoffLayer) {
+                liveTexture.scheduleUpdate()
+            }
+            livePlayerLoader.item.pausePlayback()
+        }
+    }
+
     function stopLivePlayer() {
+        if (layerRoot.started && layerRoot._lockedLiveForShader) {
+            layerRoot.pauseLivePlayer()
+            return
+        }
         layerRoot.wantsLiveVideo = false
         if (!layerRoot.started && !layerRoot.completed && layerImage.status === Image.Ready) {
             layerRoot.startIfReady()
@@ -171,6 +186,7 @@ Item {
             && !layerRoot.isHandoffLayer
             && !layerRoot.completed
             && layerRoot._lockedLiveForShader
+            && !layerRoot.livePaused
         smooth: true
     }
 

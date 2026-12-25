@@ -210,6 +210,7 @@ Singleton {
         stopDelayTimer.stop();
         lockKillTimer.stop();
         prewarmIdleKillTimer.stop();
+        parallelWarmupTimer.stop();
         root._prewarmingForUnlock = false;
         if (root.available || root._maybeRunning || startProc.running) {
             root.available = false;
@@ -322,6 +323,7 @@ Singleton {
     function _cancelDualLiveState() {
         handoffFailsafeTimer.stop();
         dualLiveSyncTimer.stop();
+        parallelWarmupTimer.stop();
         root._startGen++;
         root._keepingOutgoingLiveForTransition = false;
         root._dualLiveTargetPath = "";
@@ -361,7 +363,7 @@ Singleton {
             root.waitingForTransition = false;
             transitionWaitTimer.stop();
         }
-        Wallpapers.applyPrepared(path, darkMode, startPaused, keepOutgoing, dualLive && keepOutgoing);
+        Wallpapers.applyPrepared(path, darkMode, startPaused, keepOutgoing, dualLive);
     }
 
     function prepareAndApply(targetPath, darkMode) {
@@ -385,6 +387,8 @@ Singleton {
 
         if (wasInHandoff) {
             handoffFailsafeTimer.stop();
+            dualLiveSyncTimer.stop();
+            parallelWarmupTimer.stop();
             root._dualLiveHandoffActive = false;
             root._dualLiveMpvReady = false;
             root._completingDualLiveHandoff = false;
@@ -414,7 +418,12 @@ Singleton {
         // Static->Live and Live->Live video switches animate on top of the stack using
         // the single shared IncomingLiveTransition without churning mpvpaper mid-burst.
         if (animEnabled && !root.freezeStopActive && isVideoCodec) {
-            root._parallelMpvWarmup = !canKeepOutgoingLive;
+            root._parallelMpvWarmup = !canKeepOutgoingLive && !wasInHandoff;
+            if (root._parallelMpvWarmup) {
+                parallelWarmupTimer.restart();
+            } else {
+                parallelWarmupTimer.stop();
+            }
             root._pendingTargetPath = clean;
             root._pendingTargetDarkMode = darkMode;
             root._pendingTargetStartPaused = false;
@@ -502,6 +511,7 @@ Singleton {
     }
 
     function beginDualLiveHandoff(targetPath, posSec, durSec, incomingReady) {
+        parallelWarmupTimer.stop();
         const mpvAlreadyRunning = root.available && root._maybeRunning;
         root._keepingOutgoingLiveForTransition = false;
         root._dualLiveCatchupDone = false;
@@ -573,6 +583,7 @@ Singleton {
 
     function _finishDualLiveHandoff() {
         dualLiveSyncTimer.stop();
+        parallelWarmupTimer.stop();
         root.paused = false;
         root._dualLiveTargetPath = "";
         root._dualLiveMpvReady = false;
@@ -748,6 +759,7 @@ Singleton {
         stopDelayTimer.stop();
         lockKillTimer.stop();
         prewarmIdleKillTimer.stop();
+        parallelWarmupTimer.stop();
         root._prewarmingForUnlock = false;
         probeRetryTimer.stop();
         root._probeRetriesLeft = 0;
@@ -1237,6 +1249,32 @@ Singleton {
     }
 
     Timer {
+        id: parallelWarmupTimer
+        interval: 240
+        repeat: false
+        onTriggered: {
+            if (!root._parallelMpvWarmup || root._dualLiveTargetPath === "" || root.freezeStopActive || root._pendingApplyStatic) {
+                return;
+            }
+            const target = root._dualLiveTargetPath;
+            const warmupPos = root._parallelWarmupTargetMs / 1000.0;
+            const wasAvail = root.available && root._maybeRunning;
+            root.stoppedForPowerSaver = false;
+            root.stoppedForLock = false;
+            root.available = false;
+            root.paused = true;
+            root._preUnpausedForTransition = false;
+            root._maybeRunning = true;
+            if (wasAvail) {
+                root._switchMpvpaperIpc(target, warmupPos, true);
+            } else {
+                root._startMpvpaper(target, warmupPos, true, false);
+            }
+            root.syncHyprBlur();
+        }
+    }
+
+    Timer {
         id: dualLiveSyncTimer
         repeat: false
         onTriggered: {
@@ -1472,12 +1510,17 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 if (startProc.runGen !== root._startGen) {
+                    const staleStatus = text.trim();
                     const stillLive = root._isLivePath(root.wallpaperPath)
                         || root._isLivePath(Wallpapers.confirmedPath)
                         || root._keepingOutgoingLiveForTransition
                         || root._dualLiveTargetPath !== "";
                     if (!stillLive) {
                         root._stopMpvpaper();
+                    } else if (staleStatus === "RESUMED" || staleStatus === "STARTED" || staleStatus === "STARTED_PAUSED") {
+                        root.available = true;
+                        root._maybeRunning = true;
+                        root.paused = (staleStatus === "STARTED_PAUSED") || root._pendingStartPaused;
                     }
                     return;
                 }

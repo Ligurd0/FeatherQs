@@ -165,12 +165,29 @@ Variants {
         property var _handoffLiveLayer: null
         property bool _preserveNativeBlurForHandoff: false
         property int activeLivePlayerCount: 0
-        readonly property int maxConcurrentLivePlayers: 3
+        readonly property int maxConcurrentLivePlayers: 2
         // Lightweight live-transition telemetry (zero idle cost)
         property int _statLiveLayersStarted: 0
         property int _statLiveLayersWithVideo: 0
         property int _statLastLiveReadyMs: -1
         property int _statMaxConcurrentLivePlayers: 0
+        property string _activeLiveTransitionThumb: ""
+        property var _pendingLiveLayer: null
+
+        Timer {
+            id: liveSpamCoalesceTimer
+            interval: 170
+            repeat: false
+            onTriggered: {
+                const pending = bgRoot._pendingLiveLayer
+                bgRoot._pendingLiveLayer = null
+                if (pending) {
+                    bgRoot.pushTransitionLayer(pending.effectivePath, pending.displayPath, true)
+                } else {
+                    bgRoot.syncLayerFlags()
+                }
+            }
+        }
 
         readonly property bool _inBlurTransitionWindow: bgRoot.hasActiveTransitions || bgRoot._handoffLiveLayer !== null
         readonly property bool _needTransitionBlurBackdrop: Config.options.background.widgets.blurWidgets
@@ -513,12 +530,12 @@ Variants {
             let liveCount = 0
             for (let i = 0; i < bgRoot._activeLayers.length; i++) {
                 const l = bgRoot._activeLayers[i]
-                if (l && !l.completed && l.livePlayerActive) liveCount++
+                if (l && !l.completed && l.liveDecodingActive) liveCount++
             }
-            if (bgRoot._pinnedLiveLayer && !bgRoot._pinnedLiveLayer.completed && bgRoot._pinnedLiveLayer.livePlayerActive) {
+            if (bgRoot._pinnedLiveLayer && !bgRoot._pinnedLiveLayer.completed && bgRoot._pinnedLiveLayer.liveDecodingActive) {
                 liveCount++
             }
-            if (bgRoot._handoffLiveLayer && !bgRoot._handoffLiveLayer.completed && bgRoot._handoffLiveLayer.livePlayerActive) {
+            if (bgRoot._handoffLiveLayer && !bgRoot._handoffLiveLayer.completed && bgRoot._handoffLiveLayer.liveDecodingActive) {
                 liveCount++
             }
             bgRoot.activeLivePlayerCount = liveCount
@@ -528,6 +545,7 @@ Variants {
             bgRoot.hasActiveTransitions = bgRoot._activeLayers.length > 0
             if (bgRoot.isPrimaryScreen) {
                 Wallpapers.staticTransitionActive = bgRoot.hasActiveTransitions && !bgRoot.wallpaperIsVideo
+                Wallpapers.liveTransitionActive = bgRoot.wallpaperIsVideo && (bgRoot.hasActiveTransitions || bgRoot._handoffLiveLayer !== null || bgRoot._pendingLiveLayer !== null)
             }
         }
 
@@ -553,6 +571,8 @@ Variants {
         function clearAllTransitions() {
             staticSpamCoalesceTimer.stop()
             bgRoot._pendingStaticLayer = null
+            liveSpamCoalesceTimer.stop()
+            bgRoot._pendingLiveLayer = null
             const list = bgRoot._activeLayers
             bgRoot._activeLayers = []
             for (let i = 0; i < list.length; i++) {
@@ -576,11 +596,10 @@ Variants {
             return bgRoot.wallpaperAnimation
         }
 
-        function promoteAndTrimTo(idx) {
+        function _promoteLayerToPinnedBase(idx) {
             const list = bgRoot._activeLayers
             if (idx < 0 || idx >= list.length) return
             const layer = list[idx]
-            const wasTopmost = (idx === list.length - 1)
             const promotedPath = layer ? layer.displayPath : ""
 
             // Destroy all older layers strictly below idx (they are 100% occluded).
@@ -600,24 +619,57 @@ Variants {
                 && !blurLoader.opaque
                 && !centeredWallpaper.centeredShapeActive
 
-            if (!wasTopmost) {
-                bgRoot.destroyPinnedLive()
-                bgRoot.destroyHandoffLive()
-                if (promotedPath !== "") {
-                    bgRoot.baseWallpaperPath = promotedPath
-                    baseWallpaper.source = promotedPath
+            bgRoot.destroyPinnedLive()
+            bgRoot.destroyHandoffLive()
+            if (promotedPath !== "") {
+                bgRoot.baseWallpaperPath = promotedPath
+                baseWallpaper.source = promotedPath
+            }
+            if (keepLayerLive) {
+                layer.pinAsBase()
+                bgRoot._pinnedLiveLayer = layer
+            } else if (layer) {
+                layer.cancel()
+                layer.destroy()
+            }
+            bgRoot._baseCoveredByPromotedLayer = true
+            bgRoot.syncLayerFlags()
+        }
+
+        function promoteAndTrimTo(idx) {
+            const list = bgRoot._activeLayers
+            if (idx < 0 || idx >= list.length) return
+            const layer = list[idx]
+            const wasTopmost = (idx === list.length - 1)
+            const promotedPath = layer ? layer.displayPath : ""
+
+            if (!wasTopmost || bgRoot._pendingLiveLayer !== null) {
+                bgRoot._promoteLayerToPinnedBase(idx)
+                if (wasTopmost && bgRoot._pendingLiveLayer !== null) {
+                    liveSpamCoalesceTimer.stop()
+                    const nextLive = bgRoot._pendingLiveLayer
+                    bgRoot._pendingLiveLayer = null
+                    bgRoot.pushTransitionLayer(nextLive.effectivePath, nextLive.displayPath, true)
                 }
-                if (keepLayerLive) {
-                    layer.pinAsBase()
-                    bgRoot._pinnedLiveLayer = layer
-                } else if (layer) {
-                    layer.cancel()
-                    layer.destroy()
-                }
-                bgRoot._baseCoveredByPromotedLayer = true
-                bgRoot.syncLayerFlags()
                 return
             }
+
+            // Destroy all older layers strictly below idx (they are 100% occluded).
+            for (let i = 0; i < idx; i++) {
+                const l = list[i]
+                if (l) {
+                    l.cancel()
+                    l.destroy()
+                }
+            }
+            bgRoot._activeLayers = list.slice(idx + 1)
+
+            const keepLayerLive = layer
+                && layer.usesLiveTexture
+                && !GlobalStates.screenLocked
+                && !LiveWallpaper.freezeStopActive
+                && !blurLoader.opaque
+                && !centeredWallpaper.centeredShapeActive
 
             // Topmost layer finished.
             bgRoot.destroyPinnedLive()
@@ -695,29 +747,84 @@ Variants {
                 && !LiveWallpaper.freezeStopActive
                 && bgRoot.wallpaperAnimation !== ""
 
+            if (isLive) {
+                bgRoot._activeLiveTransitionThumb = displayPath
+                if (bgRoot._activeLayers.length > 0) {
+                    const top = bgRoot._activeLayers[bgRoot._activeLayers.length - 1]
+                    if (top && !top.completed && top.effectivePath === effectivePath) {
+                        top.displayPath = displayPath
+                        return
+                    }
+                }
+                // 1) Cancel superseded unstarted live layers before MediaPlayer decodes a frame.
+                const keptLive = []
+                for (let i = 0; i < bgRoot._activeLayers.length; i++) {
+                    const existing = bgRoot._activeLayers[i]
+                    if (existing && existing.isLive && !existing.started) {
+                        existing.cancel()
+                        existing.destroy()
+                    } else if (existing) {
+                        keptLive.push(existing)
+                    }
+                }
+                if (keptLive.length !== bgRoot._activeLayers.length) {
+                    bgRoot._activeLayers = keptLive
+                    bgRoot.syncLayerFlags()
+                }
+
+                // 2) Promote any live layer already >= 88% through (>= 97% InOutQuad -> seamless base).
+                for (let i = bgRoot._activeLayers.length - 1; i >= 0; i--) {
+                    const existing = bgRoot._activeLayers[i]
+                    if (existing && existing.isLive && existing.started && existing.progress >= 0.88) {
+                        bgRoot._promoteLayerToPinnedBase(i)
+                        break
+                    }
+                }
+
+                // 3) If >= 2 live layers active, replace a barely-started live layer (progress <= 0.18).
+                if (bgRoot._activeLayers.length >= 2) {
+                    for (let i = bgRoot._activeLayers.length - 1; i >= 0; i--) {
+                        const existing = bgRoot._activeLayers[i]
+                        if (existing && existing.isLive && existing.progress <= 0.18) {
+                            existing.cancel()
+                            existing.destroy()
+                            bgRoot._activeLayers = bgRoot._activeLayers.slice(0, i).concat(bgRoot._activeLayers.slice(i + 1))
+                            bgRoot.syncLayerFlags()
+                            break
+                        }
+                    }
+                }
+
+                // 4) Hard cap active live layers at 3.
+                while (bgRoot._activeLayers.length >= 3 && bgRoot._activeLayers[0]?.isLive) {
+                    const oldest = bgRoot._activeLayers[0]
+                    if (oldest && oldest.started) {
+                        bgRoot._promoteLayerToPinnedBase(0)
+                    } else {
+                        if (oldest) {
+                            oldest.cancel()
+                            oldest.destroy()
+                        }
+                        bgRoot._activeLayers = bgRoot._activeLayers.slice(1)
+                        bgRoot.syncLayerFlags()
+                    }
+                }
+            }
+
             bgRoot.syncLayerFlags()
             if (wantsLive) {
                 let guard = 0
                 while (bgRoot.activeLivePlayerCount >= bgRoot.maxConcurrentLivePlayers && guard++ < 8) {
-                    if (bgRoot._pinnedLiveLayer !== null) {
-                        const pPath = bgRoot._pinnedLiveLayer.displayPath
-                        if (pPath !== "") {
-                            bgRoot.baseWallpaperPath = pPath
-                            baseWallpaper.source = pPath
-                        }
-                        bgRoot.destroyPinnedLive()
+                    if (bgRoot._pinnedLiveLayer !== null && bgRoot._pinnedLiveLayer.liveDecodingActive) {
+                        bgRoot._pinnedLiveLayer.pauseLivePlayer()
                         bgRoot.syncLayerFlags()
                         continue
                     }
                     let downgraded = false
                     for (let i = 0; i < bgRoot._activeLayers.length; i++) {
                         const existing = bgRoot._activeLayers[i]
-                        if (existing && !existing.completed && existing.livePlayerActive) {
-                            if (existing.started) {
-                                existing.stopLivePlayer()
-                            } else {
-                                existing.stopLivePlayer()
-                            }
+                        if (existing && !existing.completed && existing.liveDecodingActive) {
+                            existing.stopLivePlayer()
                             downgraded = true
                             break
                         }
@@ -891,6 +998,7 @@ Variants {
         Component.onDestruction: {
             if (bgRoot.isPrimaryScreen) {
                 Wallpapers.staticTransitionActive = false
+                Wallpapers.liveTransitionActive = false
             }
             LiveWallpaper.setScreenNativeBlurDemand(bgRoot.modelData?.name ?? "", false)
             bgRoot.clearAllTransitions()
@@ -1012,12 +1120,30 @@ Variants {
             freezeFadeAnim.stop()
             freezeImage.opacity = 0.0
             if (!curIsVideo && bgRoot._activeLayers.length > 0 && bgRoot._activeLayers[0] && !bgRoot._activeLayers[0].isLive) {
+                liveSpamCoalesceTimer.stop()
+                bgRoot._pendingLiveLayer = null
                 bgRoot._pendingStaticLayer = { effectivePath: curEff, displayPath: bgRoot.wallpaperPath }
                 staticSpamCoalesceTimer.restart()
                 return
             }
             staticSpamCoalesceTimer.stop()
             bgRoot._pendingStaticLayer = null
+            if (curIsVideo && bgRoot._activeLayers.some(l => l && l.isLive && !l.completed)) {
+                const top = bgRoot._activeLayers[bgRoot._activeLayers.length - 1]
+                if (top && !top.completed && top.effectivePath === curEff && top.started) {
+                    liveSpamCoalesceTimer.stop()
+                    bgRoot._pendingLiveLayer = null
+                    top.displayPath = bgRoot.wallpaperPath
+                    bgRoot.syncLayerFlags()
+                    return
+                }
+                bgRoot._pendingLiveLayer = { effectivePath: curEff, displayPath: bgRoot.wallpaperPath }
+                liveSpamCoalesceTimer.restart()
+                bgRoot.syncLayerFlags()
+                return
+            }
+            liveSpamCoalesceTimer.stop()
+            bgRoot._pendingLiveLayer = null
             bgRoot.pushTransitionLayer(curEff, bgRoot.wallpaperPath, curIsVideo)
         }
 
@@ -1149,7 +1275,9 @@ Variants {
                         asynchronous: true
                         cache: false
                         sourceSize: Qt.size(parent.width, parent.height)
-                        source: bgRoot.wallpaperPath
+                        source: (bgRoot.wallpaperIsVideo && bgRoot._activeLiveTransitionThumb !== "")
+                            ? bgRoot._activeLiveTransitionThumb
+                            : bgRoot.wallpaperPath
                         onStatusChanged: {
                             if (status === Image.Ready) {
                                 Qt.callLater(() => {

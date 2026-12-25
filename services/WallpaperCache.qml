@@ -217,8 +217,10 @@ Singleton {
         if (Config.ready) {
             root.registerFrame0(root.wallpaperPath, root.thumbnailPath);
             const key = root._desiredBlurKey();
-            const isStaticSpam = !Images.isValidLiveByName(root.wallpaperPath) && Wallpapers.staticTransitionActive;
-            if (!isStaticSpam && key && Object.prototype.hasOwnProperty.call(root._memBlur, key)) {
+            const isTransitionSpam = Images.isValidLiveByName(root.wallpaperPath)
+                ? Wallpapers.liveTransitionActive
+                : Wallpapers.staticTransitionActive;
+            if (!isTransitionSpam && key && Object.prototype.hasOwnProperty.call(root._memBlur, key)) {
                 blurDebounce.stop();
                 root.ensureWidgetBlur(false);
             } else {
@@ -312,6 +314,11 @@ Singleton {
         target: Wallpapers
         function onStaticTransitionActiveChanged() {
             if (!Wallpapers.staticTransitionActive && Config.ready) {
+                root.ensureWidgetBlur(false);
+            }
+        }
+        function onLiveTransitionActiveChanged() {
+            if (!Wallpapers.liveTransitionActive && Config.ready) {
                 root.ensureWidgetBlur(false);
             }
         }
