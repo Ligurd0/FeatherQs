@@ -284,6 +284,7 @@
   "Tool set to: %1": "Инструмент: %1",
   "Save chat": "Сохранить чат",
   "Keybinds": "Горячие клавиши",
+  "Binds": "Бинды",
   "Could be better if you make a ton of typos,\nbut results can be weird and might not work with acronyms\n(e.g. \"GIMP\" might not give you the paint program)": "Лучше при частых опечатках,\nно результаты могут быть странными - аббревиатуры не всегда работают\n(например, «GIMP» может не найти редактор)",
   "Choose model": "Выбрать модель",
   "Base URL": "Базовый URL",

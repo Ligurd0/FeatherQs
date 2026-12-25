@@ -61,6 +61,21 @@ Item {
         root.lruPages = next;
     }
 
+    function openFileInEditor(filePath) {
+        const term = Config.options.apps.terminal || "kitty";
+        const cmd = 'f="$1"; term="$2"; ' +
+            'if [ -n "$VISUAL" ]; then read -r -a vcmd <<< "$VISUAL"; if command -v "${vcmd[0]}" >/dev/null 2>&1; then exec "${vcmd[@]}" "$f"; fi; fi; ' +
+            'def=$(xdg-mime query default text/plain 2>/dev/null); ' +
+            'if [ -n "$def" ] && command -v gtk-launch >/dev/null 2>&1; then exec gtk-launch "$def" "$f"; fi; ' +
+            'for e in zeditor zed code codium kate kwrite gnome-text-editor gedit mousepad subl; do ' +
+            'if command -v "$e" >/dev/null 2>&1; then exec "$e" "$f"; fi; done; ' +
+            'read -r -a tcmd <<< "$term"; ' +
+            'for ted in "$EDITOR" nvim micro vim nano; do ' +
+            'if [ -n "$ted" ] && command -v "$ted" >/dev/null 2>&1 && command -v "${tcmd[0]}" >/dev/null 2>&1; then exec "${tcmd[@]}" -e "$ted" "$f"; fi; done; ' +
+            'exec xdg-open "$f"';
+        Quickshell.execDetached(["bash", "-c", cmd, "--", filePath, term]);
+    }
+
     function focusSearch() {
         root.searchOpen = true;
         Qt.callLater(() => searchField.forceActiveFocus());
@@ -356,49 +371,152 @@ Item {
 
                     RowLayout {
                         visible: !isMinimal
-                        Layout.fillWidth: navRail.expanded
+                        Layout.fillWidth: false
                         Layout.alignment: navRail.expanded ? Qt.AlignLeft : Qt.AlignHCenter
-                        spacing: 8
+                        spacing: 6
 
-                        FloatingActionButton {
-                            id: fab
+                        ColumnLayout {
+                            id: actionButtonsCol
+                            Layout.fillWidth: false
                             Layout.alignment: Qt.AlignVCenter
-                            Layout.bottomMargin: 0
-                            property bool justCopied: false
-                            iconText: justCopied ? "check" : "edit"
-                            buttonText: justCopied ? Translation.tr("Path copied") : Translation.tr("Config file")
-                            expanded: navRail.expanded
-                            animateChanges: root._animationsReady
-                            downAction: () => {
-                                Qt.openUrlExternally(`${Directories.config}/illogical-impulse/config.json`);
-                            }
-                            altAction: () => {
-                                Quickshell.clipboardText = CF.FileUtils.trimFileProtocol(`${Directories.config}/illogical-impulse/config.json`);
-                                fab.justCopied = true;
-                                revertTextTimer.restart();
-                            }
-                            Timer {
-                                id: revertTextTimer
-                                interval: 1500
-                                onTriggered: fab.justCopied = false
-                            }
-                            StyledToolTip {
-                                text: Translation.tr("Open the shell config file\nAlternatively right-click to copy path")
-                            }
-                        }
+                            spacing: 6
 
-                        Item {
-                            Layout.fillWidth: true
-                            visible: navRail.expanded
+                            RippleButton {
+                                id: fab
+                                readonly property real baseSize: 56
+                                readonly property real rowHeight: 42
+                                property bool justCopied: false
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: navRail.expanded ? 140 : baseSize
+                                Layout.minimumWidth: baseSize
+                                Layout.preferredHeight: navRail.expanded ? rowHeight : baseSize
+                                Layout.minimumHeight: navRail.expanded ? rowHeight : baseSize
+                                Layout.maximumHeight: navRail.expanded ? rowHeight : baseSize
+                                Layout.bottomMargin: 0
+                                padding: 0
+                                buttonRadius: navRail.expanded ? 12 : 16
+                                colBackground: Appearance.colors.colPrimaryContainer
+                                colBackgroundHover: Appearance.colors.colPrimaryContainerHover
+                                colRipple: Appearance.colors.colPrimaryContainerActive
+                                downAction: () => {
+                                    root.openFileInEditor(CF.FileUtils.trimFileProtocol(`${Directories.config}/illogical-impulse/config.json`));
+                                }
+                                altAction: () => {
+                                    Quickshell.clipboardText = CF.FileUtils.trimFileProtocol(`${Directories.config}/illogical-impulse/config.json`);
+                                    fab.justCopied = true;
+                                    revertTextTimer.restart();
+                                }
+                                Timer {
+                                    id: revertTextTimer
+                                    interval: 1500
+                                    onTriggered: fab.justCopied = false
+                                }
+                                contentItem: Item {
+                                    Item {
+                                        id: fabIconBox
+                                        width: fab.baseSize
+                                        height: parent.height
+                                        anchors.left: parent.left
+                                        MaterialSymbol {
+                                            anchors.centerIn: parent
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: fab.justCopied ? "check" : "edit"
+                                            iconSize: navRail.expanded ? 22 : 26
+                                            color: Appearance.colors.colOnPrimaryContainer
+                                        }
+                                    }
+                                    StyledText {
+                                        visible: navRail.expanded
+                                        anchors {
+                                            left: fabIconBox.right
+                                            right: parent.right
+                                            rightMargin: 10
+                                            verticalCenter: parent.verticalCenter
+                                        }
+                                        horizontalAlignment: Text.AlignLeft
+                                        elide: Text.ElideRight
+                                        text: fab.justCopied ? Translation.tr("Copied!") : Translation.tr("Config file")
+                                        font.pixelSize: Appearance.font.pixelSize.small
+                                        color: Appearance.colors.colOnPrimaryContainer
+                                    }
+                                }
+                                StyledToolTip {
+                                    text: Translation.tr("Open the shell config file\nAlternatively right-click to copy path")
+                                }
+                            }
+
+                            RippleButton {
+                                id: keybindsBtnExpanded
+                                visible: navRail.expanded
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: 140
+                                Layout.preferredHeight: fab.rowHeight
+                                Layout.minimumHeight: fab.rowHeight
+                                Layout.maximumHeight: fab.rowHeight
+                                padding: 0
+                                buttonRadius: 12
+                                colBackground: Appearance.colors.colSecondaryContainer
+                                colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                                colRipple: Appearance.colors.colSecondaryContainerActive
+                                property bool justCopied: false
+                                readonly property string filePath: WM.compositor === "niri"
+                                    ? CF.FileUtils.trimFileProtocol(`${Directories.config}/niri/config.kdl`)
+                                    : HyprlandKeybinds.defaultKeybindConfigPath
+                                downAction: () => root.openFileInEditor(keybindsBtnExpanded.filePath)
+                                altAction: () => {
+                                    Quickshell.clipboardText = keybindsBtnExpanded.filePath;
+                                    keybindsBtnExpanded.justCopied = true;
+                                    keybindsRevertTimer.restart();
+                                }
+                                Timer {
+                                    id: keybindsRevertTimer
+                                    interval: 1500
+                                    onTriggered: keybindsBtnExpanded.justCopied = false
+                                }
+                                contentItem: Item {
+                                    Item {
+                                        id: keybindsIconBox
+                                        width: fab.baseSize
+                                        height: parent.height
+                                        anchors.left: parent.left
+                                        MaterialSymbol {
+                                            anchors.centerIn: parent
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: keybindsBtnExpanded.justCopied ? "check" : "keyboard"
+                                            iconSize: 22
+                                            color: Appearance.colors.colOnSecondaryContainer
+                                        }
+                                    }
+                                    StyledText {
+                                        anchors {
+                                            left: keybindsIconBox.right
+                                            right: parent.right
+                                            rightMargin: 10
+                                            verticalCenter: parent.verticalCenter
+                                        }
+                                        horizontalAlignment: Text.AlignLeft
+                                        elide: Text.ElideRight
+                                        text: keybindsBtnExpanded.justCopied ? Translation.tr("Copied!") : Translation.tr("Binds")
+                                        font.pixelSize: Appearance.font.pixelSize.small
+                                        color: Appearance.colors.colOnSecondaryContainer
+                                    }
+                                }
+                                StyledToolTip {
+                                    text: Translation.tr("Keybinds")
+                                }
+                            }
                         }
 
                         RippleButton {
                             id: searchTriggerBtnExpanded
                             visible: navRail.expanded
-                            Layout.preferredWidth: 44
-                            Layout.preferredHeight: 44
+                            Layout.preferredWidth: 42
+                            Layout.preferredHeight: fab.rowHeight * 2 + actionButtonsCol.spacing
+                            Layout.minimumHeight: fab.rowHeight * 2 + actionButtonsCol.spacing
+                            Layout.maximumHeight: fab.rowHeight * 2 + actionButtonsCol.spacing
                             Layout.alignment: Qt.AlignVCenter
-                            buttonRadius: 16
+                            padding: 0
+                            buttonRadius: 14
                             colBackground: root.searchOpen ? Appearance.colors.colPrimaryContainer : Appearance.colors.colSecondaryContainer
                             colBackgroundHover: root.searchOpen ? Appearance.colors.colPrimaryContainerHover : Appearance.colors.colSecondaryContainerHover
                             onClicked: root.searchOpen ? root.closeSearchIfOpen() : root.focusSearch()
@@ -406,7 +524,7 @@ Item {
                                 anchors.centerIn: parent
                                 horizontalAlignment: Text.AlignHCenter
                                 text: root.searchOpen ? "close" : "search"
-                                iconSize: Appearance.font.pixelSize.larger
+                                iconSize: 24
                                 color: root.searchOpen ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnSecondaryContainer
                             }
                             StyledToolTip {
