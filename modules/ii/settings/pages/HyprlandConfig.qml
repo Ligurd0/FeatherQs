@@ -64,7 +64,7 @@ ContentPage {
             visible: monitorConfig.monitors.length > 0
 
             contentPage: page
-            estimatedHeight: 920
+            estimatedHeight: 980
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -353,7 +353,7 @@ ContentPage {
             title: Translation.tr("Layout")
 
             contentPage: page
-            estimatedHeight: 160
+            estimatedHeight: 340
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -462,7 +462,7 @@ ContentPage {
             title: Translation.tr("Input")
 
             contentPage: page
-            estimatedHeight: 640
+            estimatedHeight: 1350
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -712,7 +712,6 @@ ContentPage {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
-                    Layout.leftMargin: 8
                     OptionalMaterialSymbol {
                         icon: timerRow.icon
                         iconSize: Appearance.font.pixelSize.larger
@@ -769,7 +768,7 @@ ContentPage {
             }
 
             contentPage: page
-            estimatedHeight: 140
+            estimatedHeight: 210
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -817,7 +816,7 @@ ContentPage {
             title: Translation.tr("Visual & Aesthetics")
 
             contentPage: page
-            estimatedHeight: 860
+            estimatedHeight: 1100
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -1057,7 +1056,7 @@ ContentPage {
             title: Translation.tr("Misc")
 
             contentPage: page
-            estimatedHeight: 140
+            estimatedHeight: 880
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -1162,7 +1161,7 @@ ContentPage {
             title: Translation.tr("Windows & Cursor")
 
             contentPage: page
-            estimatedHeight: 140
+            estimatedHeight: 500
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true

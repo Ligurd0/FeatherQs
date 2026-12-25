@@ -11,6 +11,7 @@ Singleton {
     id: root
     signal reloaded()
     property bool initialSyncDone: false
+    property var cachedMonitors: []
 
     readonly property string configuratorScriptPath: Quickshell.shellPath("scripts/hyprland/hyprconfigurator.py")
     readonly property string shellOverridesPath: FileUtils.trimFileProtocol(`${Directories.config}/hypr/hyprland/shellOverrides/main.lua`)

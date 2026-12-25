@@ -8,8 +8,6 @@ RowLayout {
     id: root
     opacity: root.enabled ? 1 : 0.4
     spacing: 10
-    Layout.leftMargin: 8
-    Layout.rightMargin: 8
 
     property string text: ""
     property string buttonIcon: ""

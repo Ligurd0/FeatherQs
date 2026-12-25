@@ -12,8 +12,9 @@ import "../"
 NestableObject {
     id: root
 
-    property var monitors: []
+    property var monitors: HyprlandConfig.cachedMonitors
     property var _pendingChanges: ({})
+    property bool _needsCapsRefresh: false
 
     readonly property string configuratorScriptPath: Quickshell.shellPath("scripts/hyprland/monitor_configurator.py")
     readonly property string capsScriptPath: Quickshell.shellPath("scripts/hyprland/monitor_caps.py")
@@ -25,8 +26,12 @@ NestableObject {
         target: Hyprland
         enabled: WM.compositor === "hyprland"
         function onRawEvent(event) {
-            if (["monitoradded", "monitoraddedv2", "monitorremoved", "monitorlayout", "configreloaded"].includes(event.name))
+            if (["monitoradded", "monitoraddedv2", "monitorremoved"].includes(event.name)) {
+                root._needsCapsRefresh = true
                 refreshTimer.restart()
+            } else if (["monitorlayout", "configreloaded"].includes(event.name)) {
+                refreshTimer.restart()
+            }
         }
     }
 
@@ -41,6 +46,7 @@ NestableObject {
         let m = root.monitors.slice()
         m[index] = Object.assign({}, m[index], changes)
         root.monitors = m
+        HyprlandConfig.cachedMonitors = m
 
         let pending = Object.assign({}, root._pendingChanges)
         pending[index] = Object.assign({}, pending[index] || {}, changes)
@@ -48,10 +54,14 @@ NestableObject {
     }
 
     function _mergeByName(patchByName) {
-        root.monitors = root.monitors.map(mon => {
+        const merged = root.monitors.map(mon => {
             const patch = patchByName[mon.name]
             return patch ? Object.assign({}, mon, patch) : mon
         })
+        if (JSON.stringify(merged) !== JSON.stringify(root.monitors)) {
+            root.monitors = merged
+            HyprlandConfig.cachedMonitors = merged
+        }
     }
 
     function _modeToLua(m) {
@@ -157,36 +167,50 @@ NestableObject {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    root.monitors = JSON.parse(text).map(m => ({
-                        name:          m.name,
-                        description:   m.description,
-                        width:         m.width,
-                        height:        m.height,
-                        refreshRate:   m.refreshRate,
-                        x:             m.x,
-                        y:             m.y,
-                        scale:         m.scale,
-                        transform:     m.transform ?? 0,
-                        disabled:      m.disabled,
-                        availableModes: m.availableModes,
-                        currentMode:   `${m.width}x${m.height}@${m.refreshRate.toFixed(2)}Hz`,
-                        cm:            m.colorManagementPreset ?? "auto",
-                        sdrBrightness: m.sdrBrightness ?? 1.0,
-                        sdrSaturation: m.sdrSaturation ?? 1.0,
-                        sdrMinLuminance: m.sdrMinLuminance ?? 0,
-                        sdrMaxLuminance: m.sdrMaxLuminance ?? 0,
-                        vrr:           m.vrr ?? false,
-                        bitdepth:        null,
-                        minLuminance:    null,
-                        maxLuminance:    null,
-                        maxAvgLuminance: null,
+                    const prevList = root.monitors.length > 0 ? root.monitors : HyprlandConfig.cachedMonitors
+                    const prevByName = {}
+                    for (const mon of prevList) prevByName[mon.name] = mon
 
-                        hdrSupported: null,
-                        maxBpc:       null,
-                    }))
-                    if (root.monitors.length > 0) {
-                        capsProc.command = ["python3", root.capsScriptPath].concat(root.monitors.map(mon => mon.name))
-                        capsProc.running = true
+                    const next = JSON.parse(text).map(m => {
+                        const prev = prevByName[m.name] ?? null
+                        return {
+                            name:          m.name,
+                            description:   m.description,
+                            width:         m.width,
+                            height:        m.height,
+                            refreshRate:   m.refreshRate,
+                            x:             m.x,
+                            y:             m.y,
+                            scale:         m.scale,
+                            transform:     m.transform ?? 0,
+                            disabled:      m.disabled,
+                            availableModes: m.availableModes,
+                            currentMode:   `${m.width}x${m.height}@${m.refreshRate.toFixed(2)}Hz`,
+                            cm:            m.colorManagementPreset ?? "auto",
+                            sdrBrightness: m.sdrBrightness ?? 1.0,
+                            sdrSaturation: m.sdrSaturation ?? 1.0,
+                            sdrMinLuminance: m.sdrMinLuminance ?? 0,
+                            sdrMaxLuminance: m.sdrMaxLuminance ?? 0,
+                            vrr:           m.vrr ?? false,
+                            bitdepth:        prev ? prev.bitdepth : null,
+                            minLuminance:    prev ? prev.minLuminance : null,
+                            maxLuminance:    prev ? prev.maxLuminance : null,
+                            maxAvgLuminance: prev ? prev.maxAvgLuminance : null,
+
+                            hdrSupported: prev ? prev.hdrSupported : null,
+                            maxBpc:       prev ? prev.maxBpc : null,
+                        }
+                    })
+                    if (JSON.stringify(next) !== JSON.stringify(root.monitors)) {
+                        root.monitors = next
+                        HyprlandConfig.cachedMonitors = next
+                    }
+                    if (next.length > 0) {
+                        if (root._needsCapsRefresh || next.some(mon => mon.hdrSupported === null)) {
+                            root._needsCapsRefresh = false
+                            capsProc.command = ["python3", root.capsScriptPath].concat(next.map(mon => mon.name))
+                            capsProc.running = true
+                        }
                         dumpProc.command = ["python3", root.configuratorScriptPath, "--file", root.monitorsLuaPath, "--dump-all"]
                         dumpProc.running = true
                     }

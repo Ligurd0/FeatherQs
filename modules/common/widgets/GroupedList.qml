@@ -26,7 +26,7 @@ Item {
     }
 
     onVisibleChanged: {
-        if (root.visible) Qt.callLater(root.syncAllVisibility)
+        if (root.visible) root.syncAllVisibility()
     }
 
     Column {
@@ -76,6 +76,7 @@ Item {
                 Connections {
                     target: rowSlot.childItem
                     function onVisibleChanged() {
+                        if (!root.visible) return
                         rowSlot.itemVisible = rowSlot.childItem ? rowSlot.childItem.visible : false
                     }
                 }
@@ -127,7 +128,7 @@ Item {
                         child.anchors.left = contentHolder.left
                         child.anchors.right = contentHolder.right
                         child.anchors.verticalCenter = contentHolder.verticalCenter
-                        rowSlot.itemVisible = child.visible
+                        if (root.visible) rowSlot.itemVisible = child.visible
                     }
                     col.updateVisibleBounds()
                 }

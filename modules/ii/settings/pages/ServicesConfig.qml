@@ -440,8 +440,6 @@ ContentPage {
                                     id: webappRow
                                     required property var modelData
                                     Layout.fillWidth: true
-                                    Layout.leftMargin: 8
-                                    Layout.rightMargin: 8
                                     spacing: 12
 
                                     Image {

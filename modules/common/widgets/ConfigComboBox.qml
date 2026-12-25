@@ -24,8 +24,6 @@ RowLayout {
     signal selected(var newValue)
 
     spacing: 10
-    Layout.leftMargin: 8
-    Layout.rightMargin: 8
 
     OptionalMaterialSymbol {
         icon: root.buttonIcon

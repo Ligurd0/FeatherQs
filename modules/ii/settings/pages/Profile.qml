@@ -587,8 +587,6 @@ ContentPage {
                             left: parent.left
                             right: parent.right
                             verticalCenter: parent.verticalCenter
-                            leftMargin: 10
-                            rightMargin: 10
                         }
                         spacing: 10
 

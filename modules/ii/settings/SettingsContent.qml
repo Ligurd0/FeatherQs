@@ -153,6 +153,12 @@ Item {
 
     onPanelActiveChanged: {
         if (!root.panelActive) {
+            if (root.showingProfile) {
+                root.savePageScroll("profile", profileLoader.item, profileLoader.scrollReady);
+            } else {
+                const activeLoader = pagesRepeater.itemAt(root.currentPage);
+                if (activeLoader) root.savePageScroll(String(root.currentPage), activeLoader.item, activeLoader.scrollReady);
+            }
             root._animationsReady = false;
             animReadyTimer.stop();
             root.closeSearchIfOpen();
@@ -736,6 +742,7 @@ Item {
                                 }
 
                                 onLoaded: {
+                                    scrollReady = root.getSavedScroll(String(index)) <= 0;
                                     syncPageVisible();
                                     if (!scrollReady) {
                                         tryRestoreScroll(false);
@@ -822,6 +829,7 @@ Item {
                             }
 
                             onLoaded: {
+                                scrollReady = root.getSavedScroll("profile") <= 0;
                                 if (!scrollReady) {
                                     tryRestoreScroll(false);
                                     if (!scrollReady) profileScrollFallbackTimer.restart();

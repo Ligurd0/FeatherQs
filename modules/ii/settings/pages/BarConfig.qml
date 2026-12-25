@@ -146,7 +146,7 @@ ContentPage {
 
                             ConfigSwitch {
                                 id: allSwitchItem
-                                anchors { fill: parent; margins: 8 }
+                                anchors { fill: parent; topMargin: 8; bottomMargin: 8; leftMargin: 12; rightMargin: 12 }
                                 buttonIcon: "tv_displays"
                                 text: Translation.tr("All")
                                 onCheckedChanged: {
@@ -180,7 +180,7 @@ ContentPage {
 
                                 ConfigSwitch {
                                     id: switchItem
-                                    anchors { fill: parent; margins: 8 }
+                                    anchors { fill: parent; topMargin: 8; bottomMargin: 8; leftMargin: 12; rightMargin: 12 }
                                     buttonIcon: "monitor"
                                     text: monitorRow.modelData.name
                                     onCheckedChanged: {

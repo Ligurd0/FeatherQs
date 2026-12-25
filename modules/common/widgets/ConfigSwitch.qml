@@ -10,6 +10,7 @@ RippleButton {
     property string description: ""
     property alias iconSize: iconWidget.iconSize
     colBackgroundHover: "transparent"
+    horizontalPadding: 0
 
     Layout.fillWidth: true
     implicitHeight: contentItem.implicitHeight + 8 

@@ -9,8 +9,6 @@ Item {
     id: root
     opacity: root.enabled ? 1 : 0.4
     Layout.fillWidth: true
-    Layout.leftMargin: 8
-    Layout.rightMargin: 8
     implicitWidth: !root.showLabel ? Math.ceil(root.naturalSwatchesWidth) : 0
 
     property string icon: "palette"
@@ -73,7 +71,7 @@ Item {
         MaterialSymbol {
             id: iconSymbol
             text: root.icon
-            iconSize: Appearance.font.pixelSize.normal + 5
+            iconSize: Appearance.font.pixelSize.larger
             color: Appearance.colors.colOnLayer0
             anchors.verticalCenter: parent.verticalCenter
         }

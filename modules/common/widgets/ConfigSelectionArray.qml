@@ -33,8 +33,6 @@ Item {
 
     opacity: root.enabled ? 1 : 0.4
     Layout.fillWidth: true
-    Layout.leftMargin: 8
-    Layout.rightMargin: 8
 
     implicitWidth: root.text === ""
         ? (root.naturalButtonsWidth > 0 ? Math.ceil(root.naturalButtonsWidth) + 2 : 0)

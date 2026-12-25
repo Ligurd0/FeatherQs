@@ -642,7 +642,6 @@ ContentPage {
                             Layout.alignment: Qt.AlignRight
                             Layout.minimumWidth: localeField.fieldWidth
                             Layout.preferredHeight: Math.max(48, generateTranslationBtn.contentItem.implicitHeight + 16)
-                            Layout.rightMargin: 8
                             horizontalPadding: 14
                             colBackground: Appearance.colors.colSecondaryContainer
                             colBackgroundHover: Appearance.colors.colSecondaryContainerHover

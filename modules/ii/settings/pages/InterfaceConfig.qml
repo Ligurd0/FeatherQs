@@ -42,12 +42,10 @@ ContentPage {
                         enabled: ColorSchemes.currentData !== null
                         opacity: enabled ? 1 : 0.55
                         Layout.fillWidth: true
-                        Layout.leftMargin: 8
-                        Layout.rightMargin: 8
                         spacing: 10
                         MaterialSymbol {
                             text: "brush"
-                            iconSize: Appearance.font.pixelSize.normal + 5
+                            iconSize: Appearance.font.pixelSize.larger
                             color: Appearance.colors.colOnLayer0
                         }
                         StyledText {
@@ -67,12 +65,10 @@ ContentPage {
                         enabled: ColorSchemes.currentData !== null
                         opacity: enabled ? 1 : 0.55
                         Layout.fillWidth: true
-                        Layout.leftMargin: 8
-                        Layout.rightMargin: 8
                         spacing: 10
                         MaterialSymbol {
                             text: "colors"
-                            iconSize: Appearance.font.pixelSize.normal + 5
+                            iconSize: Appearance.font.pixelSize.larger
                             color: Appearance.colors.colOnLayer0
                         }
                         StyledText {
@@ -90,8 +86,6 @@ ContentPage {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        Layout.leftMargin: 8
-                        Layout.rightMargin: 8
                         spacing: 8
                         RippleButtonWithIcon {
                             Layout.fillWidth: true
@@ -1239,7 +1233,6 @@ ContentPage {
                             RowLayout {
                                 Layout.fillWidth: true
                                 StyledText {
-                                    Layout.leftMargin: 8
                                     Layout.fillWidth: true
                                     text: Translation.tr("Press Super+G to open the overlay and pin the crosshair")
                                     font.pixelSize: Appearance.font.pixelSize.smaller
@@ -1250,7 +1243,6 @@ ContentPage {
                                     id: editorButton
                                     Layout.fillWidth: false
                                     Layout.preferredWidth: crosshairCodeField.fieldWidth
-                                    Layout.rightMargin: 6
                                     Layout.preferredHeight: 40
                                     buttonRadius: Appearance.rounding.normal
                                     colBackground: Appearance.colors.colSecondaryContainer

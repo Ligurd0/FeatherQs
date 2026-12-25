@@ -39,8 +39,6 @@ RowLayout {
     signal confirmClicked()
 
     spacing: 10
-    Layout.leftMargin: 8
-    Layout.rightMargin: 8
 
     OptionalMaterialSymbol {
         icon: root.buttonIcon

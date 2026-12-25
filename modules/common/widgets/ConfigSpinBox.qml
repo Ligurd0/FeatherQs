@@ -13,8 +13,6 @@ RowLayout {
     property alias to: spinBoxWidget.to
     signal valueModified()
     spacing: 10
-    Layout.leftMargin: 8
-    Layout.rightMargin: 8
 
     RowLayout {
         Layout.fillWidth: true
