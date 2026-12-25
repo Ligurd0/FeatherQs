@@ -40,7 +40,7 @@ AbstractBackgroundWidget {
         implicitWidth: root.cardWidth
         implicitHeight: root.cardHeight
         widget: root
-        color: statCard.bgColor
+        surfaceColor: statCard.bgColor
         onContainerColor: statCard.onBgColor
         accentColor: statCard.shapeColor
         onAccentColor: statCard.onShapeColor

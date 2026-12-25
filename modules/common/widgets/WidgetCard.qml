@@ -10,6 +10,7 @@ Rectangle {
     property bool shadowed: Config.options.background.widgets.shadow
     property color tint: Appearance.colors.colLayer1
     property real tintOpacity: 0.55
+    property color surfaceColor: Appearance.colors.colPrimaryContainer
     property bool glass: true
 
     property color onContainerColor: Appearance.colors.colOnPrimaryContainer
@@ -18,6 +19,7 @@ Rectangle {
 
     readonly property bool useGlass: root.glass && Config.options.background.widgets.glass.enable
     readonly property bool useBlur: root.blurred && !root.useGlass
+    readonly property bool _nativeBlur: root.useBlur && Boolean(root.widget?.wallpaperItem?.isNativeLiveBlur)
     readonly property bool isTranslucent: root.useBlur || root.useGlass
 
     readonly property color sampledWallpaperColor: {
@@ -109,15 +111,27 @@ Rectangle {
     }
 
     radius: Appearance.rounding?.verylarge ?? 30
-    color: root.useGlass ? "transparent" : Appearance.colors.colPrimaryContainer
+    color: (root.useGlass || root._nativeBlur) ? "transparent" : root.surfaceColor
 
     Loader {
         anchors.fill: parent
         z: -2
         active: root.shadowed
-        sourceComponent: StyledRectangularShadow {
+        sourceComponent: root._nativeBlur ? outerShadowComp : rectShadowComp
+    }
+
+    Component {
+        id: rectShadowComp
+        StyledRectangularShadow {
             target: root
             anchors.fill: parent
+        }
+    }
+
+    Component {
+        id: outerShadowComp
+        StyledOuterShadow {
+            target: root
         }
     }
 
@@ -144,6 +158,7 @@ Rectangle {
             tintOpacity: root.tintOpacity
             trackX: root.widget.x + root.x
             trackY: root.widget.y + root.y
+            trackScale: root.widget ? root.widget.scale : 1
         }
     }
 }

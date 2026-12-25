@@ -18,10 +18,138 @@ Variants {
     id: root
     model: Quickshell.screens
 
-    PanelWindow {
-        id: bgRoot
-
+    Scope {
+        id: screenScope
         required property var modelData
+
+        PanelWindow {
+            id: blurUnderlay
+            screen: screenScope.modelData
+            visible: true
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Bottom
+            WlrLayershell.namespace: "quickshell:backgroundBlur"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            mask: Region {}
+            color: "transparent"
+            anchors {
+                top: true
+                left: true
+            }
+            margins {
+                left: bgRoot.nativeBlurUnderlayActive ? bgRoot._blurBoxX : 0
+                top: bgRoot.nativeBlurUnderlayActive ? bgRoot._blurBoxY : 0
+            }
+            implicitWidth: bgRoot.nativeBlurUnderlayActive ? Math.max(1, bgRoot._blurBoxW) : 1
+            implicitHeight: bgRoot.nativeBlurUnderlayActive ? Math.max(1, bgRoot._blurBoxH) : 1
+
+            Loader {
+                anchors.fill: parent
+                active: bgRoot.nativeBlurUnderlayActive
+                sourceComponent: Item {
+                    x: -bgRoot._blurBoxX
+                    y: -bgRoot._blurBoxY
+                    width: bgRoot.width
+                    height: bgRoot.height
+
+                    Loader {
+                        anchors.fill: parent
+                        active: bgRoot.nativeWallBlurActive
+                        sourceComponent: Item {
+                            anchors.fill: parent
+                            readonly property bool alignRight: Config.options.background.splitSide === "right"
+                            property real coreWidth: bgRoot.blurFullScreen ? width : width * bgRoot.splitFraction
+
+                            Behavior on coreWidth {
+                                NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+                            }
+
+                            Rectangle {
+                                x: parent.alignRight ? (parent.width - parent.coreWidth) : 0
+                                y: 0
+                                width: parent.coreWidth
+                                height: parent.height
+                                color: Qt.rgba(0, 0, 0, 0.008)
+                            }
+                        }
+                    }
+
+                    Repeater {
+                        model: (bgRoot.nativeWidgetBlurActive && !(bgRoot.nativeWallBlurActive && bgRoot.blurFullScreen))
+                            ? nativeLiveBlurSource.regions
+                            : []
+                        delegate: Item {
+                            id: maskEntry
+                            required property var modelData
+                            x: maskEntry.modelData.x
+                            y: maskEntry.modelData.y
+                            width: maskEntry.modelData.w
+                            height: maskEntry.modelData.h
+
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: maskEntry.modelData.shape === "rect"
+                                radius: maskEntry.modelData.r
+                                color: Qt.rgba(0, 0, 0, 0.008)
+                            }
+
+                            Loader {
+                                anchors.fill: parent
+                                active: maskEntry.modelData.shape === "cookie"
+                                sourceComponent: Item {
+                                    anchors.fill: parent
+                                    rotation: maskEntry.modelData.extra?.rotation ?? 0
+
+                                    Loader {
+                                        anchors.fill: parent
+                                        active: Boolean(maskEntry.modelData.extra?.useSine)
+                                        sourceComponent: SineCookie {
+                                            implicitSize: Math.min(maskEntry.width, maskEntry.height)
+                                            sides: maskEntry.modelData.extra?.sides ?? 5
+                                            color: Qt.rgba(0, 0, 0, 0.008)
+                                        }
+                                    }
+                                    Loader {
+                                        anchors.fill: parent
+                                        active: !Boolean(maskEntry.modelData.extra?.useSine)
+                                        sourceComponent: MaterialCookie {
+                                            implicitSize: Math.min(maskEntry.width, maskEntry.height)
+                                            sides: maskEntry.modelData.extra?.sides ?? 5
+                                            color: Qt.rgba(0, 0, 0, 0.008)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Loader {
+                                anchors.fill: parent
+                                active: maskEntry.modelData.shape === "glyph"
+                                sourceComponent: Text {
+                                    anchors.fill: parent
+                                    text: maskEntry.modelData.extra?.text ?? ""
+                                    renderType: Text.CurveRendering
+                                    font {
+                                        family: "Google Sans Flex"
+                                        weight: 1000
+                                        bold: true
+                                        pixelSize: maskEntry.modelData.extra?.pixelSize ?? 120
+                                        variableAxes: ({ "wght": 1000 })
+                                    }
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    color: Qt.rgba(0, 0, 0, 0.008)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        PanelWindow {
+            id: bgRoot
+
+            readonly property var modelData: screenScope.modelData
         readonly property bool isPrimaryScreen: bgRoot.screen === Quickshell.screens[0]
         property string baseWallpaperPath: ""
         property bool videoRevealed: false
@@ -35,6 +163,7 @@ Variants {
         property bool _baseCoveredByPromotedLayer: false
         property var _pinnedLiveLayer: null
         property var _handoffLiveLayer: null
+        property bool _preserveNativeBlurForHandoff: false
         property int activeLivePlayerCount: 0
         readonly property int maxConcurrentLivePlayers: 3
         // Lightweight live-transition telemetry (zero idle cost)
@@ -42,6 +171,43 @@ Variants {
         property int _statLiveLayersWithVideo: 0
         property int _statLastLiveReadyMs: -1
         property int _statMaxConcurrentLivePlayers: 0
+
+        readonly property bool _inBlurTransitionWindow: bgRoot.hasActiveTransitions || bgRoot._handoffLiveLayer !== null
+        readonly property bool _needTransitionBlurBackdrop: Config.options.background.widgets.blurWidgets
+            && !Config.options.background.widgets.glass.enable
+            && !Collage.enabled
+            && !GlobalStates.screenLocked
+            && (bgRoot._inBlurTransitionWindow || transitionBlurHoldTimer.running)
+            && ((bgRoot.wallpaperIsVideo && !LiveWallpaper.staticBlurEnabled)
+                || !prebakedBlurWallpaper.ready)
+
+        on_InBlurTransitionWindowChanged: {
+            if (!bgRoot._inBlurTransitionWindow) {
+                transitionBlurHoldTimer.restart();
+            } else {
+                transitionBlurHoldTimer.stop();
+            }
+        }
+
+        Timer {
+            id: transitionBlurHoldTimer
+            interval: 280
+            repeat: false
+        }
+
+        property var _pendingStaticLayer: null
+        Timer {
+            id: staticSpamCoalesceTimer
+            interval: 160
+            repeat: false
+            onTriggered: {
+                const pending = bgRoot._pendingStaticLayer
+                bgRoot._pendingStaticLayer = null
+                if (pending) {
+                    bgRoot.pushTransitionLayer(pending.effectivePath, pending.displayPath, false)
+                }
+            }
+        }
 
         readonly property real splitFraction: {
             switch (Config.options.background.splitRatio) {
@@ -53,6 +219,128 @@ Variants {
         readonly property bool overviewBlurActive: Config.options.overview.style === "niri" && GlobalStates.overviewOpen && Config.options.overview.enable
         readonly property bool userBlurActive: Config.options.background.showBlur && !bgRoot.wallpaperIsVideo
         readonly property bool blurFullScreen: bgRoot.overviewBlurActive || bgRoot.splitFraction >= 1.0
+        readonly property bool nativeWidgetBlurActive: WM.compositor === "hyprland"
+            && bgRoot.wallpaperIsVideo
+            && (bgRoot.videoRevealed || bgRoot.keepingLiveUnderlayVisible || (bgRoot._handoffLiveLayer !== null && bgRoot._preserveNativeBlurForHandoff))
+            && !LiveWallpaper.staticBlurEnabled
+            && !LiveWallpaper.freezeStopActive
+            && !GlobalStates.screenLocked
+            && !Collage.enabled
+            && !Config.options.background.widgets.glass.enable
+            && Config.options.background.widgets.blurWidgets
+            && (Config.options.background.widgets.blurRadius ?? 32) > 0
+            && (Config.options.hyprland?.decoration?.blur?.enabled ?? true)
+            && !centeredWallpaper.centeredShapeActive
+        readonly property bool nativeWallBlurActive: WM.compositor === "hyprland"
+            && bgRoot.wallpaperIsVideo
+            && (bgRoot.videoRevealed || bgRoot.keepingLiveUnderlayVisible || (bgRoot._handoffLiveLayer !== null && bgRoot._preserveNativeBlurForHandoff))
+            && !LiveWallpaper.staticBlurEnabled
+            && !LiveWallpaper.freezeStopActive
+            && !GlobalStates.screenLocked
+            && !Collage.enabled
+            && Config.options.background.showBlur
+            && (Config.options.background.blurRadius ?? 32) > 0
+            && (Config.options.hyprland?.decoration?.blur?.enabled ?? true)
+            && (!centeredWallpaper.centeredWallpaperEnabled || bgRoot.blurFullScreen)
+        readonly property bool widgetsOccludedByWindow: {
+            if (WM.compositor !== "hyprland" || bgRoot.nativeWallBlurActive) return false;
+            if (nativeLiveBlurSource.bboxW <= 0 || nativeLiveBlurSource.bboxH <= 0) return false;
+            if (GlobalStates.overviewOpen || GlobalStates.screenLocked || GlobalStates.wallpaperSelectorOpen) return false;
+            if (Config.options?.appearance?.transparency?.enable ?? false) return false;
+            if ((Config.options?.hyprland?.decoration?.activeOpacity ?? 1.0) < 0.999) return false;
+            const focusedAddr = HyprlandData.focusedWindowAddress;
+            if (!focusedAddr) return false;
+            const monName = bgRoot.monitor?.name ?? bgRoot.modelData?.name ?? "";
+            const mons = HyprlandData.monitors;
+            if (!Array.isArray(mons) || !monName) return false;
+            let monObj = null;
+            for (let i = 0; i < mons.length; i++) {
+                if (mons[i]?.name === monName) { monObj = mons[i]; break; }
+            }
+            if (!monObj) return false;
+            if ((monObj.specialWorkspace?.name ?? "") !== "") return false;
+            const activeWsId = monObj.activeWorkspace?.id;
+            if (!(activeWsId > 0)) return false;
+            const wins = HyprlandData.windowList;
+            if (!Array.isArray(wins) || wins.length === 0) return false;
+            let tiledCount = 0;
+            let singleTiled = null;
+            let fsFocused = null;
+            for (let i = 0; i < wins.length; i++) {
+                const w = wins[i];
+                if (!w || w.workspace?.id !== activeWsId || w.mapped === false || w.hidden) continue;
+                if (w.fullscreen >= 1 && w.address === focusedAddr) {
+                    fsFocused = w;
+                    break;
+                }
+                if (!w.floating) {
+                    tiledCount++;
+                    singleTiled = w;
+                }
+            }
+            const occ = fsFocused ?? ((tiledCount === 1 && singleTiled && singleTiled.address === focusedAddr) ? singleTiled : null);
+            if (!occ) return false;
+            if (/^(kitty|foot|footclient|Alacritty|org\.wezfurlong\.wezterm|com\.mitchellh\.ghostty|konsole|terminator|tilix|URxvt|xterm)$/i.test(occ.class ?? "")) {
+                return false;
+            }
+            const wx0 = (occ.at?.[0] ?? 0) - (monObj.x ?? 0);
+            const wy0 = (occ.at?.[1] ?? 0) - (monObj.y ?? 0);
+            const wx1 = wx0 + (occ.size?.[0] ?? 0);
+            const wy1 = wy0 + (occ.size?.[1] ?? 0);
+            const r = (occ.fullscreen >= 1) ? 0 : Math.max(0, (Config.options?.hyprland?.decoration?.rounding ?? 22) + 2);
+            const bx0 = nativeLiveBlurSource.rawMinX - 4;
+            const by0 = nativeLiveBlurSource.rawMinY - 4;
+            const bx1 = nativeLiveBlurSource.rawMaxX + 4;
+            const by1 = nativeLiveBlurSource.rawMaxY + 4;
+            if (bx0 < wx0 || by0 < wy0 || bx1 > wx1 || by1 > wy1) return false;
+            if (r > 0) {
+                const r2 = r * r;
+                const corners = [[bx0, by0], [bx1, by0], [bx0, by1], [bx1, by1]];
+                for (let i = 0; i < 4; i++) {
+                    const cx = corners[i][0];
+                    const cy = corners[i][1];
+                    const dx = cx < wx0 + r ? (wx0 + r - cx) : (cx > wx1 - r ? (cx - (wx1 - r)) : 0);
+                    const dy = cy < wy0 + r ? (wy0 + r - cy) : (cy > wy1 - r ? (cy - (wy1 - r)) : 0);
+                    if (dx * dx + dy * dy > r2) return false;
+                }
+            }
+            return true;
+        }
+        readonly property bool hasNativeBlurTargets: bgRoot.nativeWallBlurActive
+            || (bgRoot.nativeWidgetBlurActive && nativeLiveBlurSource.bboxW > 0 && !bgRoot.widgetsOccludedByWindow)
+        readonly property bool nativeBlurUnderlayActive: bgRoot.hasNativeBlurTargets
+            && !bgRoot.hiddenForFullscreen
+            && !GlobalStates.startupLockPending
+        readonly property var _blurBox: {
+            const sw = Math.max(1, Math.ceil(bgRoot.width));
+            const sh = Math.max(1, Math.ceil(bgRoot.height));
+            if (bgRoot.nativeWallBlurActive) {
+                if (bgRoot.blurFullScreen) return [0, 0, sw, sh];
+                const cw = Math.ceil(sw * bgRoot.splitFraction);
+                const pad = 24;
+                const alignRight = Config.options.background.splitSide === "right";
+                let x0 = alignRight ? Math.max(0, sw - cw - pad) : 0;
+                let y0 = 0;
+                let x1 = alignRight ? sw : Math.min(sw, cw + pad);
+                let y1 = sh;
+                if (bgRoot.nativeWidgetBlurActive && nativeLiveBlurSource.bboxW > 0) {
+                    x0 = Math.min(x0, nativeLiveBlurSource.bboxX);
+                    y0 = Math.min(y0, nativeLiveBlurSource.bboxY);
+                    x1 = Math.max(x1, nativeLiveBlurSource.bboxX + nativeLiveBlurSource.bboxW);
+                    y1 = Math.max(y1, nativeLiveBlurSource.bboxY + nativeLiveBlurSource.bboxH);
+                }
+                return [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
+            }
+            return [nativeLiveBlurSource.bboxX, nativeLiveBlurSource.bboxY, nativeLiveBlurSource.bboxW, nativeLiveBlurSource.bboxH];
+        }
+        readonly property int _blurBoxX: bgRoot._blurBox[0]
+        readonly property int _blurBoxY: bgRoot._blurBox[1]
+        readonly property int _blurBoxW: bgRoot._blurBox[2]
+        readonly property int _blurBoxH: bgRoot._blurBox[3]
+
+        onNativeBlurUnderlayActiveChanged: {
+            LiveWallpaper.setScreenNativeBlurDemand(bgRoot.modelData?.name ?? "", bgRoot.nativeBlurUnderlayActive)
+        }
 
         property var shaderList: ["circlePit", "circleSelect", "magic", "Doom", "Peel", "transition", "pixelate", "stripes", "crt", "dissolve", "glitch", "ripple", "shatter"]
         property string currentShader: "pixelate"
@@ -238,6 +526,9 @@ Variants {
                 bgRoot._statMaxConcurrentLivePlayers = liveCount
             }
             bgRoot.hasActiveTransitions = bgRoot._activeLayers.length > 0
+            if (bgRoot.isPrimaryScreen) {
+                Wallpapers.staticTransitionActive = bgRoot.hasActiveTransitions && !bgRoot.wallpaperIsVideo
+            }
         }
 
         function destroyPinnedLive() {
@@ -250,6 +541,7 @@ Variants {
         }
 
         function destroyHandoffLive() {
+            bgRoot._preserveNativeBlurForHandoff = false
             const h = bgRoot._handoffLiveLayer
             if (h) {
                 bgRoot._handoffLiveLayer = null
@@ -259,6 +551,8 @@ Variants {
         }
 
         function clearAllTransitions() {
+            staticSpamCoalesceTimer.stop()
+            bgRoot._pendingStaticLayer = null
             const list = bgRoot._activeLayers
             bgRoot._activeLayers = []
             for (let i = 0; i < list.length; i++) {
@@ -270,6 +564,7 @@ Variants {
             }
             bgRoot.destroyPinnedLive()
             bgRoot.destroyHandoffLive()
+            bgRoot._preserveNativeBlurForHandoff = false
             bgRoot._baseCoveredByPromotedLayer = false
             bgRoot.syncLayerFlags()
         }
@@ -327,18 +622,21 @@ Variants {
             // Topmost layer finished.
             bgRoot.destroyPinnedLive()
             if (keepLayerLive && LiveWallpaper.dualLiveTargetPath === layer.effectivePath) {
+                const keepNativeBlur = bgRoot.nativeWidgetBlurActive || bgRoot.nativeWallBlurActive
                 bgRoot.destroyHandoffLive()
+                bgRoot._preserveNativeBlurForHandoff = keepNativeBlur
+                bgRoot._handoffLiveLayer = layer
+                layer.pinForHandoff()
                 if (promotedPath !== "") {
                     bgRoot.baseWallpaperPath = promotedPath
                     baseWallpaper.source = promotedPath
                 }
-                layer.pinForHandoff()
-                bgRoot._handoffLiveLayer = layer
                 bgRoot._baseCoveredByPromotedLayer = false
                 bgRoot.syncLayerFlags()
                 if (bgRoot.isPrimaryScreen) {
+                    const exactPosMs = layer.accurateLivePositionMs()
                     LiveWallpaper.notifyTransitionFinished(
-                        layer.livePositionSec,
+                        exactPosMs >= 0 ? exactPosMs / 1000.0 : layer.livePositionSec,
                         layer.liveDurationSec,
                         true
                     )
@@ -429,6 +727,62 @@ Variants {
                 }
             }
 
+            if (!isLive) {
+                // 1) Immediately cancel superseded unstarted static decodes (never drawn on screen -> 0 visual change).
+                const kept = []
+                for (let i = 0; i < bgRoot._activeLayers.length; i++) {
+                    const existing = bgRoot._activeLayers[i]
+                    if (existing && !existing.isLive && !existing.started) {
+                        existing.cancel()
+                        existing.destroy()
+                    } else if (existing) {
+                        kept.push(existing)
+                    }
+                }
+                if (kept.length !== bgRoot._activeLayers.length) {
+                    bgRoot._activeLayers = kept
+                    bgRoot.syncLayerFlags()
+                }
+
+                // 2) Promote any static layer already >= 88% through (>= 97% InOutQuad -> seamless promote).
+                for (let i = bgRoot._activeLayers.length - 1; i >= 0; i--) {
+                    const existing = bgRoot._activeLayers[i]
+                    if (existing && !existing.isLive && existing.started && existing.progress >= 0.88) {
+                        bgRoot.promoteAndTrimTo(i)
+                        break
+                    }
+                }
+
+                // 3) If >= 3 static layers active, replace the newest barely-started layer (progress <= 0.18, < 6.5% eased -> zero snap).
+                if (bgRoot._activeLayers.length >= 3) {
+                    for (let i = bgRoot._activeLayers.length - 1; i >= 0; i--) {
+                        const existing = bgRoot._activeLayers[i]
+                        if (existing && !existing.isLive && existing.progress <= 0.18) {
+                            existing.cancel()
+                            existing.destroy()
+                            bgRoot._activeLayers = bgRoot._activeLayers.slice(0, i).concat(bgRoot._activeLayers.slice(i + 1))
+                            bgRoot.syncLayerFlags()
+                            break
+                        }
+                    }
+                }
+
+                // 4) Hard cap static shaders at 4 (down from 6) so peak GPU fillrate stays bounded during rapid spam.
+                while (bgRoot._activeLayers.length >= 4 && !bgRoot._activeLayers[0]?.isLive) {
+                    const oldest = bgRoot._activeLayers[0]
+                    if (oldest && oldest.started) {
+                        bgRoot.promoteAndTrimTo(0)
+                    } else {
+                        if (oldest) {
+                            oldest.cancel()
+                            oldest.destroy()
+                        }
+                        bgRoot._activeLayers = bgRoot._activeLayers.slice(1)
+                        bgRoot.syncLayerFlags()
+                    }
+                }
+            }
+
             while (bgRoot._activeLayers.length >= bgRoot.maxActiveLayers) {
                 const oldest = bgRoot._activeLayers[0]
                 if (oldest && oldest.started) {
@@ -486,6 +840,7 @@ Variants {
             })
             layer.fadeOutFinished.connect((lid) => {
                 if (bgRoot._handoffLiveLayer && bgRoot._handoffLiveLayer.layerId === lid) {
+                    bgRoot._preserveNativeBlurForHandoff = false
                     bgRoot._handoffLiveLayer = null
                     bgRoot.syncLayerFlags()
                 }
@@ -530,14 +885,25 @@ Variants {
             bgRoot._lastEffectivePath = bgRoot.effectiveWallpaperPath
             bgRoot.videoRevealed = bgRoot.shouldRevealVideo
             bgRoot.requestWallpaperGrid()
+            LiveWallpaper.setScreenNativeBlurDemand(bgRoot.modelData?.name ?? "", bgRoot.nativeBlurUnderlayActive)
         }
 
         Component.onDestruction: {
+            if (bgRoot.isPrimaryScreen) {
+                Wallpapers.staticTransitionActive = false
+            }
+            LiveWallpaper.setScreenNativeBlurDemand(bgRoot.modelData?.name ?? "", false)
             bgRoot.clearAllTransitions()
         }
 
-        onWidthChanged: bgRoot.requestWallpaperGrid()
-        onHeightChanged: bgRoot.requestWallpaperGrid()
+        onWidthChanged: {
+            nativeLiveBlurSource._recomputeBbox()
+            bgRoot.requestWallpaperGrid()
+        }
+        onHeightChanged: {
+            nativeLiveBlurSource._recomputeBbox()
+            bgRoot.requestWallpaperGrid()
+        }
 
         Connections {
             target: Config
@@ -645,6 +1011,13 @@ Variants {
             }
             freezeFadeAnim.stop()
             freezeImage.opacity = 0.0
+            if (!curIsVideo && bgRoot._activeLayers.length > 0 && bgRoot._activeLayers[0] && !bgRoot._activeLayers[0].isLive) {
+                bgRoot._pendingStaticLayer = { effectivePath: curEff, displayPath: bgRoot.wallpaperPath }
+                staticSpamCoalesceTimer.restart()
+                return
+            }
+            staticSpamCoalesceTimer.stop()
+            bgRoot._pendingStaticLayer = null
             bgRoot.pushTransitionLayer(curEff, bgRoot.wallpaperPath, curIsVideo)
         }
 
@@ -652,7 +1025,7 @@ Variants {
             target: LiveWallpaper
             function onDualLiveMpvBecameReady() {
                 if (bgRoot.isPrimaryScreen && bgRoot._handoffLiveLayer) {
-                    LiveWallpaper.notifyDualLivePosition(Math.round(bgRoot._handoffLiveLayer.livePositionSec * 1000))
+                    LiveWallpaper.notifyDualLivePosition(bgRoot._handoffLiveLayer.accurateLivePositionMs())
                 }
             }
             function onDualLiveHandoffActiveChanged() {
@@ -676,6 +1049,13 @@ Variants {
                         hasPinnedLive: bgRoot._pinnedLiveLayer !== null,
                         hasHandoffLive: bgRoot._handoffLiveLayer !== null,
                         prebakedBlurReady: prebakedBlurWallpaper.ready,
+                        transitionBlurLoaderActive: transitionBlurLoader.active,
+                        nativeWidgetBlurActive: bgRoot.nativeWidgetBlurActive,
+                        nativeWallBlurActive: bgRoot.nativeWallBlurActive,
+                        nativeBlurUnderlayActive: bgRoot.nativeBlurUnderlayActive,
+                        widgetsOccludedByWindow: bgRoot.widgetsOccludedByWindow,
+                        blurBox: [bgRoot._blurBoxX, bgRoot._blurBoxY, bgRoot._blurBoxW, bgRoot._blurBoxH],
+                        nativeBlurRegionCount: nativeLiveBlurSource.regions.length,
                         baseWallpaperPath: bgRoot.baseWallpaperPath,
                         effectiveWallpaperPath: bgRoot.effectiveWallpaperPath,
                         wallpaperPath: bgRoot.wallpaperPath,
@@ -745,10 +1125,176 @@ Variants {
                     : ""
             }
 
+            // Single shared low-res blurred incoming backdrop used ONLY during wallpaper transitions
+            // when live/uncached widget blur would otherwise lag or snap; unloaded 280ms after settle (0 idle cost).
+            Loader {
+                id: transitionBlurLoader
+                active: bgRoot._needTransitionBlurBackdrop
+                sourceComponent: Item {
+                    id: tbRoot
+                    width: Math.max(1, Math.round(bgRoot.width * 0.25))
+                    height: Math.max(1, Math.round(bgRoot.height * 0.25))
+                    visible: false
+
+                    property int revision: 0
+                    readonly property bool ready: tbImg.status === Image.Ready && revision > 0
+                    readonly property Item textureItem: tbTex
+                    readonly property real screenW: Math.max(1, bgRoot.width)
+                    readonly property real screenH: Math.max(1, bgRoot.height)
+
+                    Image {
+                        id: tbImg
+                        anchors.fill: parent
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: false
+                        sourceSize: Qt.size(parent.width, parent.height)
+                        source: bgRoot.wallpaperPath
+                        onStatusChanged: {
+                            if (status === Image.Ready) {
+                                Qt.callLater(() => {
+                                    if (tbRoot && tbTex && tbImg.status === Image.Ready) {
+                                        tbTex.scheduleUpdate();
+                                        tbRoot.revision++;
+                                    }
+                                });
+                            }
+                        }
+                    }
+
+                    FastBlur {
+                        id: tbBlur
+                        anchors.fill: parent
+                        source: tbImg
+                        radius: Math.max(2, Math.min(32, Math.round((Config.options.background.widgets.blurRadius ?? 32) * 0.5)))
+                        transparentBorder: false
+                        onRadiusChanged: {
+                            if (tbImg.status === Image.Ready) {
+                                Qt.callLater(() => {
+                                    if (tbRoot && tbTex) {
+                                        tbTex.scheduleUpdate();
+                                        tbRoot.revision++;
+                                    }
+                                });
+                            }
+                        }
+                    }
+
+                    ShaderEffectSource {
+                        id: tbTex
+                        anchors.fill: parent
+                        sourceItem: tbBlur
+                        live: false
+                        smooth: true
+                        hideSource: true
+                    }
+                }
+            }
+
+            // Registry for live compositor blur silhouettes rendered on blurUnderlay below bgRoot.
+            Item {
+                id: nativeLiveBlurSource
+                readonly property bool isNativeLiveBlur: true
+                readonly property var transitionBlur: transitionBlurLoader.item
+                readonly property bool transitionBlurShown: bgRoot._inBlurTransitionWindow && transitionBlurLoader.item !== null && transitionBlurLoader.item.ready
+                anchors.fill: parent
+                visible: false
+
+                property var _regionMap: ({})
+                property var regions: []
+                property int _nextRegionId: 1
+                property int rawMinX: 0
+                property int rawMinY: 0
+                property int rawMaxX: 0
+                property int rawMaxY: 0
+                property int bboxX: 0
+                property int bboxY: 0
+                property int bboxW: 0
+                property int bboxH: 0
+
+                function _recomputeBbox() {
+                    const list = regions;
+                    if (!list || list.length === 0) {
+                        rawMinX = 0; rawMinY = 0; rawMaxX = 0; rawMaxY = 0;
+                        bboxX = 0; bboxY = 0; bboxW = 0; bboxH = 0;
+                        return;
+                    }
+                    let minX = list[0].x;
+                    let minY = list[0].y;
+                    let maxX = list[0].x + list[0].w;
+                    let maxY = list[0].y + list[0].h;
+                    for (let i = 1; i < list.length; i++) {
+                        const r = list[i];
+                        if (r.x < minX) minX = r.x;
+                        if (r.y < minY) minY = r.y;
+                        if (r.x + r.w > maxX) maxX = r.x + r.w;
+                        if (r.y + r.h > maxY) maxY = r.y + r.h;
+                    }
+                    rawMinX = minX;
+                    rawMinY = minY;
+                    rawMaxX = maxX;
+                    rawMaxY = maxY;
+                    const blurRad = Config.options?.background?.widgets?.blurRadius ?? 32;
+                    const pad = Math.max(24, Math.min(64, Math.ceil(blurRad * 0.9)));
+                    const sw = Math.max(1, Math.ceil(bgRoot.width));
+                    const sh = Math.max(1, Math.ceil(bgRoot.height));
+                    const x0 = Math.max(0, minX - pad);
+                    const y0 = Math.max(0, minY - pad);
+                    const x1 = Math.min(sw, maxX + pad);
+                    const y1 = Math.min(sh, maxY + pad);
+                    bboxX = x0;
+                    bboxY = y0;
+                    bboxW = Math.max(0, x1 - x0);
+                    bboxH = Math.max(0, y1 - y0);
+                }
+
+                function allocateRegionId() {
+                    return _nextRegionId++;
+                }
+
+                function updateRegion(id, x, y, w, h, radius, shape, extra) {
+                    if (w <= 0 || h <= 0) {
+                        removeRegion(id);
+                        return;
+                    }
+                    const rx = Math.round(x);
+                    const ry = Math.round(y);
+                    const rw = Math.round(w);
+                    const rh = Math.round(h);
+                    const rr = Math.round(radius || 0);
+                    const sh = shape || "rect";
+                    const ex = extra || null;
+                    const extraKey = ex ? (ex.key ?? "") : "";
+                    const prev = _regionMap[id];
+                    if (prev && prev.x === rx && prev.y === ry && prev.w === rw && prev.h === rh && prev.r === rr && prev.shape === sh && prev.extraKey === extraKey) {
+                        return;
+                    }
+                    _regionMap[id] = { id: id, x: rx, y: ry, w: rw, h: rh, r: rr, shape: sh, extra: ex, extraKey: extraKey };
+                    regions = Object.values(_regionMap);
+                    _recomputeBbox();
+                }
+
+                function removeRegion(id) {
+                    if (!Object.prototype.hasOwnProperty.call(_regionMap, id)) return;
+                    delete _regionMap[id];
+                    regions = Object.values(_regionMap);
+                    _recomputeBbox();
+                }
+
+                Connections {
+                    target: Config.options.background.widgets
+                    function onBlurRadiusChanged() {
+                        nativeLiveBlurSource._recomputeBbox();
+                    }
+                }
+            }
+
             // Hidden pre-baked lossless WebP blur source shared by all FastBlurred cards (0 FastBlur/FBO passes).
             Image {
                 id: prebakedBlurWallpaper
                 readonly property bool isPreblurred: true
+                readonly property var transitionBlur: transitionBlurLoader.item
+                readonly property bool transitionBlurShown: bgRoot._inBlurTransitionWindow && bgRoot.wallpaperIsVideo && !LiveWallpaper.staticBlurEnabled && transitionBlurLoader.item !== null && transitionBlurLoader.item.ready
                 property bool _everReady: false
                 readonly property bool ready: WallpaperCache.widgetBlurReady
                     && source !== ""
@@ -773,6 +1319,8 @@ Variants {
             // Hidden temporal-average source fed ONLY to blurred desktop widgets when glass/fallback needs it.
             Image {
                 id: staticBlurWallpaper
+                readonly property var transitionBlur: transitionBlurLoader.item
+                readonly property bool transitionBlurShown: bgRoot._inBlurTransitionWindow && transitionBlurLoader.item !== null && transitionBlurLoader.item.ready
                 anchors.fill: parent
                 fillMode: Image.PreserveAspectCrop
                 cache: true
@@ -796,6 +1344,8 @@ Variants {
 
                 Image {
                     id: baseWallpaper
+                    readonly property var transitionBlur: transitionBlurLoader.item
+                    readonly property bool transitionBlurShown: bgRoot._inBlurTransitionWindow && transitionBlurLoader.item !== null && transitionBlurLoader.item.ready
                     anchors.fill: parent
                     clip: true
                     fillMode: Image.PreserveAspectCrop
@@ -1070,11 +1620,15 @@ Variants {
                     screen: bgRoot.screen
                     wallpaperItem: Collage.enabled && collageLoader.item
                         ? collageLoader.item
-                        : (!Config.options.background.widgets.glass.enable && prebakedBlurWallpaper.ready
-                            ? prebakedBlurWallpaper
-                            : (LiveWallpaper.staticBlurActive && staticBlurWallpaper.status === Image.Ready
-                                ? staticBlurWallpaper
-                                : baseWallpaper))
+                        : (bgRoot.nativeWidgetBlurActive
+                            ? nativeLiveBlurSource
+                            : (freezeImage.visible && !LiveWallpaper.staticBlurActive
+                                ? freezeImage
+                                : (!Config.options.background.widgets.glass.enable && prebakedBlurWallpaper.ready
+                                    ? prebakedBlurWallpaper
+                                    : (LiveWallpaper.staticBlurActive && staticBlurWallpaper.status === Image.Ready
+                                        ? staticBlurWallpaper
+                                        : baseWallpaper))))
                     wallpaperSafetyTriggered: bgRoot.wallpaperSafetyTriggered
                 }
             }
@@ -1101,6 +1655,7 @@ Variants {
                     GlobalStates.desktopMenuOpen = true
                 }
             }
+        }
         }
     }
 }

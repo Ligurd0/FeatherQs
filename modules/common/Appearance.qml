@@ -15,10 +15,31 @@ Singleton {
     property QtObject sizes
     property string syntaxHighlightingTheme
 
+    property string _quantDebouncedStaticPath: Config.options.background.wallpaperPath
+    Timer {
+        id: wallQuantDebounce
+        interval: 450
+        repeat: false
+        onTriggered: root._quantDebouncedStaticPath = Config.options.background.wallpaperPath
+    }
+    Connections {
+        target: Config.options.background
+        function onWallpaperPathChanged() {
+            const p = Config.options.background.wallpaperPath;
+            if (Images.isValidLiveByName(p)) {
+                wallQuantDebounce.stop();
+                root._quantDebouncedStaticPath = p;
+            } else {
+                wallQuantDebounce.restart();
+            }
+        }
+    }
     // Transparency. The quadratic functions were derived from analysis of hand-picked transparency values.
     ColorQuantizer {
         id: wallColorQuant
-        property string wallpaperPath: Config.options.background.wallpaperPath
+        property string wallpaperPath: Images.isValidLiveByName(Config.options.background.wallpaperPath)
+            ? Config.options.background.wallpaperPath
+            : root._quantDebouncedStaticPath
         property bool wallpaperIsVideo: Images.isValidLiveByName(wallpaperPath)
         source: Qt.resolvedUrl(Images.displayPathForWallpaper(wallpaperPath, Config.options.background.thumbnailPath))
         depth: 0 // 2^0 = 1 color

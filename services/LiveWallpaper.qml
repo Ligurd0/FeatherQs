@@ -131,6 +131,22 @@ Singleton {
     readonly property bool dualLiveMpvReady: root._dualLiveMpvReady
     property int _dualLiveTargetSyncMs: 0
     property bool _completingDualLiveHandoff: false
+    property bool _parallelMpvWarmup: false
+    property int _parallelWarmupTargetMs: 1300
+    property bool _dualLiveCatchupDone: false
+    property var _blurDemandByScreen: ({})
+    property bool anyScreenNeedsNativeBlur: false
+
+    function setScreenNativeBlurDemand(screenName, needed) {
+        if (!screenName) return;
+        const val = Boolean(needed);
+        if (Boolean(root._blurDemandByScreen[screenName]) === val) return;
+        const next = Object.assign({}, root._blurDemandByScreen);
+        if (val) next[screenName] = true;
+        else delete next[screenName];
+        root._blurDemandByScreen = next;
+        root.anyScreenNeedsNativeBlur = Object.keys(next).length > 0;
+    }
 
     signal dualLiveMpvBecameReady()
 
@@ -305,6 +321,7 @@ Singleton {
 
     function _cancelDualLiveState() {
         handoffFailsafeTimer.stop();
+        dualLiveSyncTimer.stop();
         root._startGen++;
         root._keepingOutgoingLiveForTransition = false;
         root._dualLiveTargetPath = "";
@@ -312,6 +329,8 @@ Singleton {
         root._dualLiveMpvReady = false;
         root._dualLiveTargetSyncMs = 0;
         root._completingDualLiveHandoff = false;
+        root._parallelMpvWarmup = false;
+        root._dualLiveCatchupDone = false;
     }
 
     function _commitPreparedApply() {
@@ -342,7 +361,7 @@ Singleton {
             root.waitingForTransition = false;
             transitionWaitTimer.stop();
         }
-        Wallpapers.applyPrepared(path, darkMode, startPaused, keepOutgoing, dualLive);
+        Wallpapers.applyPrepared(path, darkMode, startPaused, keepOutgoing, dualLive && keepOutgoing);
     }
 
     function prepareAndApply(targetPath, darkMode) {
@@ -353,6 +372,10 @@ Singleton {
         const wasInHandoff = root._dualLiveHandoffActive;
         const wasHandoffMpvReady = root._dualLiveMpvReady;
         const targetIsLive = root._isLivePath(clean);
+        if (targetIsLive && (clean === root._dualLiveTargetPath
+            || (clean === root.effectiveLivePath && !root._pendingApplyStatic && root.videoVisible && !root.waitingForTransition && !wasInHandoff))) {
+            return;
+        }
         const anim = Config.options?.background?.wallpaperAnimation ?? "random";
         const animEnabled = anim !== "";
         const outgoingReadyInMpv = root.available && !root.stoppedByPolicy && !root.freezeStopActive
@@ -391,6 +414,7 @@ Singleton {
         // Static->Live and Live->Live video switches animate on top of the stack using
         // the single shared IncomingLiveTransition without churning mpvpaper mid-burst.
         if (animEnabled && !root.freezeStopActive && isVideoCodec) {
+            root._parallelMpvWarmup = !canKeepOutgoingLive;
             root._pendingTargetPath = clean;
             root._pendingTargetDarkMode = darkMode;
             root._pendingTargetStartPaused = false;
@@ -480,6 +504,26 @@ Singleton {
     function beginDualLiveHandoff(targetPath, posSec, durSec, incomingReady) {
         const mpvAlreadyRunning = root.available && root._maybeRunning;
         root._keepingOutgoingLiveForTransition = false;
+        root._dualLiveCatchupDone = false;
+        if (root._parallelMpvWarmup && root._lastStartedPath === targetPath && !(durSec > 0 && durSec < 1.6)) {
+            root._parallelMpvWarmup = false;
+            if (root.available && root.paused) {
+                root._dualLiveHandoffActive = true;
+                root._dualLiveMpvReady = true;
+                root._dualLiveTargetSyncMs = root._parallelWarmupTargetMs;
+                handoffFailsafeTimer.restart();
+                root.notifyDualLivePosition(Math.round(posSec * 1000));
+                return;
+            }
+            if (startProc.running || stopProc.running) {
+                root._dualLiveHandoffActive = true;
+                root._dualLiveMpvReady = false;
+                root._dualLiveTargetSyncMs = root._parallelWarmupTargetMs;
+                handoffFailsafeTimer.restart();
+                return;
+            }
+        }
+        root._parallelMpvWarmup = false;
         if (!incomingReady || posSec < 0) {
             root._dualLiveTargetPath = "";
             root._dualLiveHandoffActive = false;
@@ -491,7 +535,7 @@ Singleton {
         }
         root._dualLiveHandoffActive = true;
         root._dualLiveMpvReady = false;
-        const leadSec = mpvAlreadyRunning ? 0.48 : 0.65;
+        const leadSec = mpvAlreadyRunning ? 0.58 : 0.80;
         let targetPos = posSec + leadSec;
         if (durSec > 0.6 && targetPos >= durSec - 0.15) targetPos = 0.0;
         root._dualLiveTargetSyncMs = Math.round(targetPos * 1000);
@@ -500,31 +544,59 @@ Singleton {
     }
 
     function notifyDualLivePosition(positionMs) {
-        if (!root._dualLiveHandoffActive || !root._dualLiveMpvReady || root._completingDualLiveHandoff) return;
-        const reached = (positionMs >= root._dualLiveTargetSyncMs - 20)
-            || (root._dualLiveTargetSyncMs === 0 && positionMs < 250);
-        if (reached) {
+        if (!root._dualLiveHandoffActive || !root._dualLiveMpvReady || root._completingDualLiveHandoff || positionMs < 0) return;
+        const rem = root._dualLiveTargetSyncMs - positionMs;
+        if (root._dualLiveTargetSyncMs === 0 && positionMs < 250) {
+            dualLiveSyncTimer.stop();
             root.completeDualLiveHandoff();
+            return;
         }
+        // Never allow a backwards jump: if mpv finished behind QtMultimedia by >35ms, do a fast in-GOP forward catch-up.
+        if (rem < -35 && !root._dualLiveCatchupDone && root._dualLiveTargetSyncMs > 0) {
+            root._dualLiveCatchupDone = true;
+            root._dualLiveMpvReady = false;
+            dualLiveSyncTimer.stop();
+            const nextMs = positionMs + 220;
+            root._dualLiveTargetSyncMs = nextMs;
+            root._seekPausedMpvpaper(nextMs / 1000.0);
+            return;
+        }
+        // Trigger resume-sync ~12ms early to compensate for IPC socket connect + unpause startup.
+        if (rem <= 14) {
+            dualLiveSyncTimer.stop();
+            root.completeDualLiveHandoff();
+            return;
+        }
+        dualLiveSyncTimer.interval = Math.max(1, rem - 12);
+        dualLiveSyncTimer.restart();
+    }
+
+    function _finishDualLiveHandoff() {
+        dualLiveSyncTimer.stop();
+        root.paused = false;
+        root._dualLiveTargetPath = "";
+        root._dualLiveMpvReady = false;
+        root._completingDualLiveHandoff = false;
+        root._parallelMpvWarmup = false;
+        root._dualLiveCatchupDone = false;
+        root.waitingForTransition = false;
+        root._dualLiveHandoffActive = false;
+        root.syncHyprBlur();
     }
 
     function completeDualLiveHandoff() {
         if (!root._dualLiveHandoffActive || root._completingDualLiveHandoff) return;
         root._completingDualLiveHandoff = true;
         handoffFailsafeTimer.stop();
+        dualLiveSyncTimer.stop();
         const wantPaused = root.freezeStopActive || root.userPaused || root.batteryPolicyPause || root.screenLockedPause || root.fullscreenPause;
         if (root.paused && !wantPaused && root.available) {
-            commandProc.command = [root.scriptPath, "resume"];
+            commandProc.command = [root.scriptPath, "resume-sync"];
             commandProc.running = false;
             commandProc.running = true;
             return;
         }
-        root._dualLiveHandoffActive = false;
-        root._dualLiveTargetPath = "";
-        root._dualLiveMpvReady = false;
-        root._completingDualLiveHandoff = false;
-        root.waitingForTransition = false;
-        root.syncHyprBlur();
+        root._finishDualLiveHandoff();
     }
 
     function notifyTransitionFinished(incomingPosSec = -1, incomingDurSec = -1, incomingReady = false) {
@@ -653,13 +725,21 @@ Singleton {
         root._autoStartOnProbeMiss = false;
         root.stoppedForPowerSaver = false;
         root.stoppedForLock = false;
+        const wasAvailable = root.available;
+        const wasMaybeRunning = root._maybeRunning;
         root.available = false;
-        const effectiveStartPaused = startPaused || root.batteryPolicyPause || root.screenLockedPause || root.fullscreenPause;
+        const isWarmup = root._parallelMpvWarmup;
+        const warmupPos = isWarmup ? (root._parallelWarmupTargetMs / 1000.0) : 0;
+        const effectiveStartPaused = isWarmup || startPaused || root.batteryPolicyPause || root.screenLockedPause || root.fullscreenPause;
         root.paused = effectiveStartPaused;
         root._preUnpausedForTransition = false;
         root._maybeRunning = true;
         // Launch mpvpaper directly at t=0ms in parallel with switchwall.sh (--skip-mpv).
-        root._startMpvpaper(clean, 0, effectiveStartPaused, false);
+        if (wasAvailable && wasMaybeRunning) {
+            root._switchMpvpaperIpc(clean, warmupPos, effectiveStartPaused);
+        } else {
+            root._startMpvpaper(clean, warmupPos, effectiveStartPaused, false);
+        }
         root.syncHyprBlur();
     }
 
@@ -776,6 +856,16 @@ Singleton {
         root._startGen++;
         startProc.runGen = root._startGen;
         startProc.command = args;
+        startProc.running = false;
+        startProc.running = true;
+    }
+
+    function _seekPausedMpvpaper(targetSec) {
+        if (!root.available || root.freezeStopActive) return;
+        root._pendingStartPaused = true;
+        root._startGen++;
+        startProc.runGen = root._startGen;
+        startProc.command = [root.scriptPath, "seek-paused", targetSec.toFixed(3)];
         startProc.running = false;
         startProc.running = true;
     }
@@ -1147,6 +1237,16 @@ Singleton {
     }
 
     Timer {
+        id: dualLiveSyncTimer
+        repeat: false
+        onTriggered: {
+            if (root._dualLiveHandoffActive && root._dualLiveMpvReady && !root._completingDualLiveHandoff) {
+                root.completeDualLiveHandoff();
+            }
+        }
+    }
+
+    Timer {
         id: handoffFailsafeTimer
         interval: 3000
         repeat: false
@@ -1228,13 +1328,7 @@ Singleton {
         id: commandProc
         onExited: {
             if (root._completingDualLiveHandoff) {
-                root.paused = false;
-                root._dualLiveHandoffActive = false;
-                root._dualLiveTargetPath = "";
-                root._dualLiveMpvReady = false;
-                root._completingDualLiveHandoff = false;
-                root.waitingForTransition = false;
-                root.syncHyprBlur();
+                root._finishDualLiveHandoff();
             }
             if (root._unpausingAfterTransition) {
                 root._unpausingAfterTransition = false;
@@ -1361,7 +1455,7 @@ Singleton {
         onExited: {
             const pending = root._pendingStartAfterStop;
             root._pendingStartAfterStop = null;
-            if (pending && !root.freezeStopActive && root._isLivePath(root.wallpaperPath) && pending.path === root.wallpaperPath) {
+            if (pending && !root.freezeStopActive && root._isLivePath(root.effectiveLivePath) && pending.path === root.effectiveLivePath) {
                 root._startMpvpaper(pending.path, pending.resumePos, pending.startPaused);
                 return;
             }

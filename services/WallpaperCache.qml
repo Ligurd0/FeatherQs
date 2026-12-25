@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import qs.modules.common
 import qs.modules.common.functions
+import qs.services
 
 /*
  * Event-driven unified wallpaper cache service.
@@ -24,13 +25,15 @@ Singleton {
 
     readonly property string cacheScriptPath: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/lib/wallpaper-cache.py`
     readonly property string indexPath: FileUtils.trimFileProtocol(`${Directories.cache}/wallpaper_cache/index.json`)
-    readonly property string wallpaperPath: FileUtils.trimFileProtocol(Config.options?.background?.wallpaperPath ?? "")
-    readonly property string thumbnailPath: FileUtils.trimFileProtocol(Config.options?.background?.thumbnailPath ?? "")
+    readonly property string wallpaperPath: FileUtils.trimFileProtocol(Wallpapers.confirmedPath || Config.options?.background?.wallpaperPath || "")
+    readonly property string thumbnailPath: FileUtils.trimFileProtocol(Wallpapers.confirmedThumbnailPath || Config.options?.background?.thumbnailPath || "")
     readonly property bool isLive: Images.isValidLiveByName(root.wallpaperPath)
     readonly property bool cacheEnabled: Config.options?.background?.cacheBlurAndColors ?? true
     readonly property bool staticAvgEnabled: Config.options?.background?.liveWallpaper?.staticBlur ?? false
     readonly property bool blurWidgetsEnabled: Config.options?.background?.widgets?.blurWidgets ?? false
     readonly property int blurRadius: Math.max(0, Math.round(Config.options?.background?.widgets?.blurRadius ?? 32))
+    readonly property bool nativeLiveBlurCapable: WM.compositor === "hyprland"
+        && (Config.options?.hyprland?.decoration?.blur?.enabled ?? true)
 
     property string widgetBlurPath: ""
     property string liveAvgBasePath: ""
@@ -107,22 +110,24 @@ Singleton {
 
     function _sourceForCurrent() {
         if (!root.wallpaperPath) return "";
-        if (root.isLive) {
+        if (Images.isValidLiveByName(root.wallpaperPath)) {
             return root.staticAvgEnabled ? root.wallpaperPath : root.thumbnailPath;
         }
         return root.wallpaperPath;
     }
 
     function _useAvgForCurrent() {
-        return root.isLive && root.staticAvgEnabled;
+        return Images.isValidLiveByName(root.wallpaperPath) && root.staticAvgEnabled;
     }
 
     function _desiredBlurKey() {
         if (!root.wallpaperPath) return "";
         const src = root._sourceForCurrent();
         if (!src) return "";
-        const useAvg = root._useAvgForCurrent();
-        const wantBlur = root.cacheEnabled && root.blurWidgetsEnabled && root.blurRadius > 0;
+        const live = Images.isValidLiveByName(root.wallpaperPath);
+        const useAvg = live && root.staticAvgEnabled;
+        const skipLiveFrame0Blur = live && !useAvg && root.nativeLiveBlurCapable;
+        const wantBlur = !skipLiveFrame0Blur && root.cacheEnabled && root.blurWidgetsEnabled && root.blurRadius > 0;
         if (!wantBlur && !useAvg) return "";
         const rad = wantBlur ? root.blurRadius : 0;
         return `${root.wallpaperPath}|r${rad}|a${useAvg ? 1 : 0}`;
@@ -153,7 +158,13 @@ Singleton {
         if (!key) {
             if (blurProc.running) blurProc.running = false;
             root.blurComputing = false;
-            root.widgetBlurPath = "";
+            const keepForLiveTransition = Images.isValidLiveByName(root.wallpaperPath)
+                && !root._useAvgForCurrent()
+                && root.nativeLiveBlurCapable
+                && (LiveWallpaper.waitingForTransition || LiveWallpaper.dualLiveHandoffActive);
+            if (!keepForLiveTransition) {
+                root.widgetBlurPath = "";
+            }
             root.liveAvgBasePath = "";
             root._activeBlurKey = "";
             return;
@@ -178,10 +189,15 @@ Singleton {
         if (!force && blurProc.running && blurProc.targetKey === key) {
             return;
         }
+        if (!force && (LiveWallpaper.waitingForTransition || LiveWallpaper.dualLiveHandoffActive || Wallpapers.staticTransitionActive)) {
+            return;
+        }
 
         const src = root._sourceForCurrent();
-        const useAvg = root._useAvgForCurrent();
-        const rad = (root.cacheEnabled && root.blurWidgetsEnabled && root.blurRadius > 0) ? root.blurRadius : 0;
+        const live = Images.isValidLiveByName(root.wallpaperPath);
+        const useAvg = live && root.staticAvgEnabled;
+        const skipLiveFrame0Blur = live && !useAvg && root.nativeLiveBlurCapable;
+        const rad = (!skipLiveFrame0Blur && root.cacheEnabled && root.blurWidgetsEnabled && root.blurRadius > 0) ? root.blurRadius : 0;
 
         const args = ["python3", root.cacheScriptPath, "blur", src, "--key-path", root.wallpaperPath, "--radius", String(rad)];
         if (useAvg) args.push("--avg");
@@ -201,7 +217,8 @@ Singleton {
         if (Config.ready) {
             root.registerFrame0(root.wallpaperPath, root.thumbnailPath);
             const key = root._desiredBlurKey();
-            if (key && Object.prototype.hasOwnProperty.call(root._memBlur, key)) {
+            const isStaticSpam = !Images.isValidLiveByName(root.wallpaperPath) && Wallpapers.staticTransitionActive;
+            if (!isStaticSpam && key && Object.prototype.hasOwnProperty.call(root._memBlur, key)) {
                 blurDebounce.stop();
                 root.ensureWidgetBlur(false);
             } else {
@@ -247,6 +264,11 @@ Singleton {
     onBlurRadiusChanged: {
         if (Config.ready) radiusDebounce.restart();
     }
+    onNativeLiveBlurCapableChanged: {
+        radiusDebounce.stop();
+        blurDebounce.stop();
+        if (Config.ready) root.ensureWidgetBlur(false);
+    }
 
     Timer {
         id: blurDebounce
@@ -267,6 +289,29 @@ Singleton {
         function onReadyChanged() {
             if (Config.ready) {
                 root.registerFrame0(root.wallpaperPath, root.thumbnailPath);
+                root.ensureWidgetBlur(false);
+            }
+        }
+    }
+
+    Connections {
+        target: LiveWallpaper
+        function onWaitingForTransitionChanged() {
+            if (!LiveWallpaper.waitingForTransition && !LiveWallpaper.dualLiveHandoffActive && Config.ready) {
+                root.ensureWidgetBlur(false);
+            }
+        }
+        function onDualLiveHandoffActiveChanged() {
+            if (!LiveWallpaper.waitingForTransition && !LiveWallpaper.dualLiveHandoffActive && Config.ready) {
+                root.ensureWidgetBlur(false);
+            }
+        }
+    }
+
+    Connections {
+        target: Wallpapers
+        function onStaticTransitionActiveChanged() {
+            if (!Wallpapers.staticTransitionActive && Config.ready) {
                 root.ensureWidgetBlur(false);
             }
         }

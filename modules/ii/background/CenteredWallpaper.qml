@@ -31,8 +31,8 @@ Item {
         if (root.centeredWallpaperConfigEnabled) {
             centeredAnim.stop()
             root.centeredWallpaperPendingDisable = false
+            root.centeredProgress = root.targetProgress()
             root.centeredWallpaperEnabled = true
-            root.centeredProgress = 1
         } else if (root.centeredProgress === 1 && !centeredAnim.running) {
             root.centeredWallpaperEnabled = false
         } else {
@@ -170,6 +170,11 @@ Item {
     // animations fight and the transition cannot blink.
     property bool centeredAnimationReady: false
     property bool centeredAnimating: false
+    property real centeredProgress: 1
+    // The centered shape is actually shown on screen only while the
+    // progress has not reached the desktop end (locked state + transitions).
+    readonly property bool centeredShapeActive: root.centeredWallpaperEnabled
+        && (root.centeredProgress < 1 || root.centeredAnimating)
     property bool _prewarmDone: false
     readonly property bool _prewarming: !root._prewarmDone
         && Config.ready
@@ -177,7 +182,6 @@ Item {
         && root._useInvertedMatte
         && !root.centeredShapeActive
         && !GlobalStates.startupLockPending
-    property real centeredProgress: 0
 
     Timer {
         id: prewarmSafetyTimer
@@ -241,11 +245,6 @@ Item {
         }
     }
 
-    // The centered shape is actually shown on screen only while the
-    // progress has not reached the desktop end (locked state + transitions).
-    readonly property bool centeredShapeActive: root.centeredWallpaperEnabled
-        && (root.centeredProgress < 1 || root.centeredAnimating)
-
     // The full-screen wallpaper must stay rendered while it is visible
     // (fading in/out, desktop); only turn it off once fully transparent.
     readonly property bool centeredHidesFullWallpaper: root.centeredWallpaperEnabled
@@ -295,6 +294,7 @@ Item {
 
     Component.onCompleted: {
         root._currentImagePath = root.shapeImagePath
+        root.centeredProgress = root.targetProgress()
         root.centeredWallpaperEnabled = root.centeredWallpaperConfigEnabled
         root._liveRevealOpacity = root.liveVideoUnderlayReady ? 0.0 : 1.0
         root.syncProgress()
@@ -355,7 +355,7 @@ Item {
                 Image {
                     id: directWallpaperImage
                     anchors.fill: parent
-                    source: root._useInvertedMatte ? root._currentImagePath : ""
+                    source: (root._useInvertedMatte && (root.wallpaperIsVideo || root._prewarming || root.centeredShapeActive || GlobalStates.screenLocked || !root.centeredOnlyWhenLocked)) ? root._currentImagePath : ""
                     opacity: root._prewarming && !root.centeredShapeActive ? 0.001 : root._liveRevealOpacity
                     visible: opacity > 0
                     fillMode: Image.PreserveAspectCrop

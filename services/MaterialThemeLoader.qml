@@ -18,8 +18,12 @@ Singleton {
     property bool _usingLockTheme: false
     property var _liveColors: null
     property var _lockColors: null
+    property string _lastLiveRaw: ""
+    property string _lastLockRaw: ""
 
     function reapplyTheme() {
+        root._lastLiveRaw = ""
+        root._lastLockRaw = ""
         liveThemeView.reload()
         lockThemeView.reload()
     }
@@ -111,8 +115,11 @@ Singleton {
         repeat: false
         running: false
         onTriggered: {
-            const parsed = root._parseColors(liveThemeView.text())
+            const raw = liveThemeView.text()
+            if (!raw || raw === root._lastLiveRaw) return
+            const parsed = root._parseColors(raw)
             if (parsed) {
+                root._lastLiveRaw = raw
                 root._liveColors = parsed
                 if (!root._usingLockTheme) root._applyParsedColors(parsed, false)
             }
@@ -125,8 +132,11 @@ Singleton {
         repeat: false
         running: false
         onTriggered: {
-            const parsed = root._parseColors(lockThemeView.text())
+            const raw = lockThemeView.text()
+            if (!raw || raw === root._lastLockRaw) return
+            const parsed = root._parseColors(raw)
             if (parsed) {
+                root._lastLockRaw = raw
                 root._lockColors = parsed
                 if (root._usingLockTheme) root._applyParsedColors(parsed, true)
             }
@@ -143,8 +153,11 @@ Singleton {
             delayedLiveRead.restart()
         }
         onLoaded: {
-            const parsed = root._parseColors(liveThemeView.text())
+            const raw = liveThemeView.text()
+            if (!raw || raw === root._lastLiveRaw) return
+            const parsed = root._parseColors(raw)
             if (parsed) {
+                root._lastLiveRaw = raw
                 root._liveColors = parsed
                 if (!root._usingLockTheme) root._applyParsedColors(parsed, false)
             }
@@ -162,8 +175,11 @@ Singleton {
             delayedLockRead.restart()
         }
         onLoaded: {
-            const parsed = root._parseColors(lockThemeView.text())
+            const raw = lockThemeView.text()
+            if (!raw || raw === root._lastLockRaw) return
+            const parsed = root._parseColors(raw)
             if (parsed) {
+                root._lastLockRaw = raw
                 root._lockColors = parsed
                 if (root._usingLockTheme) root._applyParsedColors(parsed, true)
             }

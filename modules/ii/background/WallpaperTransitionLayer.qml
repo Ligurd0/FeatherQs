@@ -21,6 +21,7 @@ Item {
     property bool completed: false
     property bool _animDone: false
     property bool _liveFallbackElapsed: false
+    property bool _lockedLiveForShader: false
     property double _createdAtMs: Date.now()
     property int liveReadyMs: -1
 
@@ -29,6 +30,9 @@ Item {
     readonly property bool liveReady: livePlayerLoader.item !== null && livePlayerLoader.item.ready
     readonly property real livePositionSec: livePlayerLoader.item ? livePlayerLoader.item.positionSec : -1
     readonly property real liveDurationSec: livePlayerLoader.item ? livePlayerLoader.item.durationSec : -1
+    function accurateLivePositionMs() {
+        return livePlayerLoader.item ? livePlayerLoader.item.accuratePositionMs() : -1
+    }
     readonly property bool usesLiveTexture: layerRoot.wantsLiveVideo
         && layerRoot.liveReady
         && livePlayerLoader.item !== null
@@ -65,6 +69,7 @@ Item {
 
         loadTimeout.stop()
         liveReadyFallbackTimer.stop()
+        layerRoot._lockedLiveForShader = layerRoot.usesLiveTexture
         layerRoot.started = true
         if (!layerRoot.useSimpleFadeFastPath && layerImage.status === Image.Ready) {
             toTexture.scheduleUpdate()
@@ -159,12 +164,13 @@ Item {
         sourceItem: (livePlayerLoader.item && !layerRoot.pinned && !layerRoot.isHandoffLayer)
             ? livePlayerLoader.item
             : null
+        textureSize: Qt.size(Math.max(1, Math.round(layerRoot.width)), Math.max(1, Math.round(layerRoot.height)))
         hideSource: !layerRoot.pinned && !layerRoot.isHandoffLayer
         live: layerRoot.started
             && !layerRoot.pinned
             && !layerRoot.isHandoffLayer
             && !layerRoot.completed
-            && layerRoot.usesLiveTexture
+            && layerRoot._lockedLiveForShader
         smooth: true
     }
 
@@ -183,7 +189,7 @@ Item {
         opacity: layerRoot.useSimpleFadeFastPath ? layerRoot.progress : 1.0
         visible: layerRoot.useSimpleFadeFastPath
             ? layerRoot.started
-            : (!layerRoot.pinned && !layerRoot.isHandoffLayer)
+            : (toTexture.sourceItem === layerImage)
 
         onStatusChanged: {
             if (status === Image.Ready) {
@@ -206,10 +212,12 @@ Item {
         sourceItem: (!layerRoot.useSimpleFadeFastPath
             && !layerRoot.pinned
             && !layerRoot.isHandoffLayer
-            && layerImage.source.toString() !== ""
-            && layerImage.status === Image.Ready)
+            && layerImage.source.toString() !== "")
             ? layerImage
             : null
+        textureSize: !layerRoot.isLive
+            ? Qt.size(Math.max(1, Math.round(layerRoot.width)), Math.max(1, Math.round(layerRoot.height)))
+            : Qt.size(0, 0)
         hideSource: true
         live: false
         smooth: true
@@ -228,9 +236,9 @@ Item {
             anchors.fill: parent
 
             property var fromImage: layerRoot.transparentSource
-            property var toImage: layerRoot.usesLiveTexture ? liveTexture : toTexture
+            property var toImage: layerRoot._lockedLiveForShader ? liveTexture : toTexture
             property var source1: layerRoot.transparentSource
-            property var source2: layerRoot.usesLiveTexture ? liveTexture : toTexture
+            property var source2: layerRoot._lockedLiveForShader ? liveTexture : toTexture
             property real time: layerRoot.needsShaderTime ? layerRoot.progress : 0.0
             property real progress: layerRoot.progress
             property real aspectX: width / Math.max(1, height)
@@ -263,7 +271,7 @@ Item {
         target: layerRoot
         property: "opacity"
         to: 0.0
-        duration: 50
+        duration: 110
         easing.type: Easing.OutCubic
         onFinished: {
             layerRoot.completed = true
@@ -274,7 +282,7 @@ Item {
 
     Timer {
         id: liveReadyFallbackTimer
-        interval: 280
+        interval: 1200
         repeat: false
         running: layerRoot.wantsLiveVideo && !layerRoot.started && !layerRoot.completed && !layerRoot.pinned
         onTriggered: {

@@ -9,7 +9,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Qt.labs.folderlistmodel
-import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
@@ -673,15 +672,6 @@ Item {
                                 root.wallpaperSelected(cell.filePath);
                             }
                         }
-                    }
-                }
-
-                layer.enabled: true
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle {
-                        width: grid.width
-                        height: grid.height
-                        radius: Appearance.rounding.screenRounding + 5
                     }
                 }
             }

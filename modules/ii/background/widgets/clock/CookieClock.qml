@@ -114,9 +114,63 @@ Item {
     }
 
     property bool useSineCookie: Config.options.background.widgets.clock.cookie.useSineCookie
+    readonly property bool _nativeBlur: root.blurWidgets && Boolean(root.wallpaperItem?.isNativeLiveBlur)
+    property int _nativeRegionId: -1
+    property var _registeredSource: null
+
+    function _clearNativeRegion() {
+        if (root._registeredSource && root._nativeRegionId > 0 && typeof root._registeredSource.removeRegion === "function") {
+            root._registeredSource.removeRegion(root._nativeRegionId);
+        }
+        root._registeredSource = null;
+    }
+
+    function _syncNativeRegion() {
+        if (!root._nativeBlur || !root.visible || root.width <= 0 || root.height <= 0 || !root.wallpaperItem) {
+            root._clearNativeRegion();
+            return;
+        }
+        if (root._registeredSource !== root.wallpaperItem) {
+            root._clearNativeRegion();
+            if (typeof root.wallpaperItem.allocateRegionId === "function") {
+                root._nativeRegionId = root.wallpaperItem.allocateRegionId();
+                root._registeredSource = root.wallpaperItem;
+            }
+        }
+        if (!root._registeredSource || root._nativeRegionId <= 0) return;
+        const p0 = root.mapToItem(root.wallpaperItem, 0, 0);
+        const p1 = root.mapToItem(root.wallpaperItem, root.width, root.height);
+        const sides = Config.options.background.widgets.clock.cookie.sides;
+        const rot = Math.round(cookieContainer.rotation);
+        const key = `${root.useSineCookie ? 1 : 0}|${sides}|${rot}`;
+        root._registeredSource.updateRegion(root._nativeRegionId, p0.x, p0.y, p1.x - p0.x, p1.y - p0.y, 0, "cookie", {
+            useSine: root.useSineCookie,
+            sides: sides,
+            rotation: rot,
+            key: key
+        });
+    }
+
+    Component.onCompleted: Qt.callLater(() => { if (root) root._syncNativeRegion(); })
+    Component.onDestruction: root._clearNativeRegion()
+    on_NativeBlurChanged: root._syncNativeRegion()
+    onWallpaperItemChanged: root._syncNativeRegion()
+    onVisibleChanged: root._syncNativeRegion()
+    onOriginXChanged: root._syncNativeRegion()
+    onOriginYChanged: root._syncNativeRegion()
+    onWidthChanged: root._syncNativeRegion()
+    onHeightChanged: root._syncNativeRegion()
+    onUseSineCookieChanged: root._syncNativeRegion()
+
+    Connections {
+        target: Config.options.background.widgets.clock.cookie
+        function onSidesChanged() { root._syncNativeRegion(); }
+    }
+
     Item {
         id: cookieContainer
         anchors.fill: parent
+        onRotationChanged: root._syncNativeRegion()
 
         RotationAnimation on rotation {
             running: Config.options.background.widgets.clock.cookie.constantlyRotate && root.visible && !(SleepTransition.isDimmed ?? false)
@@ -180,6 +234,7 @@ Item {
                     trackX: root.originX + root.x
                     trackY: root.originY + root.y
                     forceLive: Config.options.background.widgets.clock.cookie.constantlyRotate
+                    registerNativeRegion: false
                     visible: false
                 }
                 OpacityMask {

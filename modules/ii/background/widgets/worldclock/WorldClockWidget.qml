@@ -53,7 +53,7 @@ AbstractBackgroundWidget {
             id: contentRect
             anchors.fill: parent
             widget: root
-            color: sizeMode === "4x1" ? "transparent" : Appearance.colors.colPrimaryContainer
+            surfaceColor: sizeMode === "4x1" ? "transparent" : Appearance.colors.colPrimaryContainer
             shadowed: sizeMode !== "4x1" && Config.options.background.widgets.shadow
             blurred: Config.options.background.widgets.blurWidgets && sizeMode === "2x2"
             glass: sizeMode !== "4x1"
@@ -314,6 +314,7 @@ AbstractBackgroundWidget {
                         property var cityData: root.worldCities[index] ?? null
                         readonly property bool glassOn: Config.options.background.widgets.glass.enable
                         readonly property bool blurOn: Config.options.background.widgets.blurWidgets && !clockWrapper.glassOn
+                        readonly property bool nativeBlur: clockWrapper.blurOn && Boolean(root.wallpaperItem?.isNativeLiveBlur)
                         readonly property color tintColor: (clockWrapper.cityData?.isDay ?? true)
                             ? Appearance.colors.colPrimary
                             : Appearance.colors.colLayer1
@@ -357,10 +358,26 @@ AbstractBackgroundWidget {
                         Layout.preferredWidth: 132
                         Layout.preferredHeight: 120
 
-                        StyledRectangularShadow {
-                            target: androidClock
+                        Loader {
+                            anchors.fill: parent
                             z: -2
-                            visible: Config.options.background.widgets.shadow
+                            active: Config.options.background.widgets.shadow
+                            sourceComponent: clockWrapper.nativeBlur ? worldOuterShadowComp : worldRectShadowComp
+                        }
+
+                        Component {
+                            id: worldRectShadowComp
+                            StyledRectangularShadow {
+                                target: androidClock
+                                anchors.fill: parent
+                            }
+                        }
+
+                        Component {
+                            id: worldOuterShadowComp
+                            StyledOuterShadow {
+                                target: androidClock
+                            }
                         }
 
                         FrostedGlass {
@@ -382,6 +399,7 @@ AbstractBackgroundWidget {
                             tintOpacity: 0.55
                             trackX: root.x + clockWrapper.x
                             trackY: root.y + clockWrapper.y
+                            trackScale: root.scale
                         }
 
                         AndroidClock {

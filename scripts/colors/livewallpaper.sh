@@ -5,7 +5,7 @@ MPV_SOCKET_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 MPV_SOCKET_PREFIX="$MPV_SOCKET_DIR/mpvpaper-"
 FREEZE_PREFIX="$MPV_SOCKET_DIR/mpvpaper-freeze-"
 MPVPAPER_FLAGS="-f"
-VIDEO_OPTS="no-config no-audio no-terminal loop-file=inf hwdec=vaapi,auto-safe hwdec-threads=2 vd-lavc-threads=2 vd-lavc-fast=yes vd-lavc-skiploopfilter=nonref fbo-format=rgba8 gpu-dumb-mode=yes scale=bilinear cscale=bilinear dscale=bilinear interpolation=no dither-depth=no deband=no correct-downscaling=no linear-downscaling=no sigmoid-upscaling=no panscan=1.0 video-scale-x=1.0 video-scale-y=1.0 video-align-x=0 video-align-y=0 load-scripts=no load-auto-profiles=no load-stats-overlay=no load-console=no load-commands=no load-context-menu=no load-positioning=no load-select=no ytdl=no no-osc no-osd-bar no-input-default-bindings no-sub cache=no demuxer-max-bytes=4MiB demuxer-max-back-bytes=1MiB stop-screensaver=no screenshot-format=jpg screenshot-jpeg-quality=80"
+VIDEO_OPTS="no-config no-audio no-terminal loop-file=inf hwdec=vaapi,auto-safe hwdec-threads=2 vd-lavc-threads=4 vd-lavc-dr=yes vd-lavc-fast=yes vd-lavc-skiploopfilter=nonref fbo-format=rgba8 gpu-dumb-mode=yes scale=bilinear cscale=bilinear dscale=bilinear interpolation=no framedrop=vo dither-depth=no deband=no correct-downscaling=no linear-downscaling=no sigmoid-upscaling=no panscan=1.0 video-scale-x=1.0 video-scale-y=1.0 video-align-x=0 video-align-y=0 load-scripts=no load-auto-profiles=no load-stats-overlay=no load-console=no load-commands=no load-context-menu=no load-positioning=no load-select=no ytdl=no no-osc no-osd-bar no-input-default-bindings no-sub cache=no demuxer-max-bytes=24MiB demuxer-max-back-bytes=16MiB stop-screensaver=no screenshot-format=jpg screenshot-jpeg-quality=80"
 
 is_power_saver() {
     command -v powerprofilesctl &>/dev/null && [[ "$(powerprofilesctl get 2>/dev/null || true)" == "power-saver" ]]
@@ -555,7 +555,7 @@ cmd_switch_ipc() {
         [[ -S "$s" ]] && socks+=("$s")
     done
 
-    if ! pgrep -x mpvpaper >/dev/null 2>&1 || [[ "${#socks[@]}" -eq 0 ]]; then
+    if [[ "${#socks[@]}" -eq 0 ]]; then
         local fallback_args=("$video_path" "--force")
         [[ -n "$monitors_arg" ]] && fallback_args+=("--monitors" "$monitors_arg")
         [[ -n "$resume_at" ]] && fallback_args+=("--resume-at" "$resume_at")
@@ -569,7 +569,8 @@ cmd_switch_ipc() {
         want_resume=1
     fi
 
-    python3 - "$video_path" "$want_resume" "$resume_at" "$start_paused" "${socks[@]}" <<'PY' || exit 1
+    local py_rc=0
+    python3 - "$video_path" "$want_resume" "$resume_at" "$start_paused" "${socks[@]}" <<'PY' || py_rc=$?
 import json
 import socket
 import sys
@@ -678,22 +679,7 @@ try:
             if file_loaded and vo_ok and (seeking is False or (not want_resume and seeking is None)):
                 break
 
-        f.write(b'{"command":["set_property","start","none"],"request_id":99}\n')
-        ack_deadline = time.monotonic() + 0.35
-        while time.monotonic() < ack_deadline:
-            s.settimeout(max(0.05, ack_deadline - time.monotonic()))
-            try:
-                line = f.readline()
-            except socket.timeout:
-                break
-            if not line:
-                break
-            try:
-                msg = json.loads(line)
-            except Exception:
-                continue
-            if msg.get("request_id") == 99:
-                break
+        f.write(b'{"command":["set_property","start","none"]}\n')
 
     if not start_paused:
         _, primary_s, primary_f = conns[0]
@@ -718,7 +704,7 @@ try:
                         pt0 = d
                     elif d != pt0:
                         break
-    time.sleep(0.005 if start_paused else 0.02)
+        time.sleep(0.01)
 finally:
     for sp, s, f in conns:
         try:
@@ -731,6 +717,168 @@ finally:
             pass
 
 print("STARTED_PAUSED" if start_paused else "STARTED")
+PY
+    if [[ "$py_rc" -eq 2 ]]; then
+        local fallback_args=("$video_path" "--force")
+        [[ -n "$monitors_arg" ]] && fallback_args+=("--monitors" "$monitors_arg")
+        [[ -n "$resume_at" ]] && fallback_args+=("--resume-at" "$resume_at")
+        [[ "$start_paused" -eq 1 ]] && fallback_args+=("--paused")
+        cmd_start "${fallback_args[@]}"
+        return $?
+    elif [[ "$py_rc" -ne 0 ]]; then
+        exit "$py_rc"
+    fi
+}
+
+cmd_seek_paused() {
+    local target_sec="${1:-0}"
+    shopt -s nullglob
+    local socks=()
+    local s
+    for s in "${MPV_SOCKET_PREFIX}"*.sock; do
+        [[ -S "$s" ]] && socks+=("$s")
+    done
+    [[ "${#socks[@]}" -gt 0 ]] || return 1
+
+    python3 - "$target_sec" "${socks[@]}" <<'PY'
+import json
+import socket
+import sys
+import time
+
+target_sec = float(sys.argv[1])
+socks = sys.argv[2:]
+conns = []
+for sp in socks:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(0.2)
+    try:
+        s.connect(sp)
+        conns.append((s, s.makefile("rwb", buffering=0)))
+    except OSError:
+        s.close()
+
+if not conns:
+    sys.exit(1)
+
+try:
+    for idx, (s, f) in enumerate(conns):
+        f.write(b'{"command":["set_property","pause",true]}\n')
+        if idx == 0:
+            f.write(b'{"command":["observe_property",2,"seeking"]}\n')
+        f.write((json.dumps({"command": ["seek", target_sec, "absolute+exact"], "request_id": 88}) + "\n").encode())
+
+    primary_s, primary_f = conns[0]
+    saw_ack = False
+    seeking = None
+    deadline = time.monotonic() + 1.2
+    while time.monotonic() < deadline:
+        rem = deadline - time.monotonic()
+        if rem <= 0:
+            break
+        primary_s.settimeout(min(rem, 0.08))
+        try:
+            line = primary_f.readline()
+        except socket.timeout:
+            continue
+        if not line:
+            break
+        try:
+            msg = json.loads(line)
+        except Exception:
+            continue
+        if msg.get("request_id") == 88:
+            saw_ack = True
+        elif msg.get("event") == "property-change" and msg.get("name") == "seeking":
+            seeking = msg.get("data")
+        if saw_ack and seeking is False:
+            break
+finally:
+    for s, f in conns:
+        try:
+            f.close()
+        except Exception:
+            pass
+        try:
+            s.close()
+        except Exception:
+            pass
+
+print("STARTED_PAUSED")
+PY
+}
+
+cmd_resume_sync() {
+    shopt -s nullglob
+    local socks=()
+    local s
+    for s in "${MPV_SOCKET_PREFIX}"*.sock; do
+        [[ -S "$s" ]] && socks+=("$s")
+    done
+    [[ "${#socks[@]}" -gt 0 ]] || return 1
+
+    python3 - "${socks[@]}" <<'PY'
+import json
+import socket
+import sys
+import time
+
+socks = sys.argv[1:]
+conns = []
+for sp in socks:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(0.15)
+    try:
+        s.connect(sp)
+        conns.append((s, s.makefile("rwb", buffering=0)))
+    except OSError:
+        s.close()
+
+if not conns:
+    sys.exit(1)
+
+try:
+    for idx, (s, f) in enumerate(conns):
+        if idx == 0:
+            f.write(b'{"command":["observe_property",1,"playback-time"]}\n')
+        f.write(b'{"command":["set_property","pause",false],"request_id":10}\n')
+
+    primary_s, primary_f = conns[0]
+    pt0 = None
+    deadline = time.monotonic() + 0.18
+    while time.monotonic() < deadline:
+        rem = deadline - time.monotonic()
+        if rem <= 0:
+            break
+        primary_s.settimeout(min(rem, 0.05))
+        try:
+            line = primary_f.readline()
+        except socket.timeout:
+            continue
+        if not line:
+            break
+        try:
+            msg = json.loads(line)
+        except Exception:
+            continue
+        if msg.get("event") == "property-change" and msg.get("name") == "playback-time":
+            d = msg.get("data")
+            if d is not None:
+                if pt0 is None:
+                    pt0 = d
+                elif d != pt0:
+                    break
+    time.sleep(0.01)
+finally:
+    for s, f in conns:
+        try:
+            f.close()
+        except Exception:
+            pass
+        try:
+            s.close()
+        except Exception:
+            pass
 PY
 }
 
@@ -767,6 +915,13 @@ case "${1:-}" in
         ;;
     resume)
         send_ipc '{"command":["set_property","pause",false]}'
+        ;;
+    seek-paused)
+        shift
+        cmd_seek_paused "${1:-0}"
+        ;;
+    resume-sync)
+        cmd_resume_sync
         ;;
     freeze-capture)
         shift

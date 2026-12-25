@@ -57,6 +57,71 @@ Item {
     readonly property var fringeSamples: ringSamples(16, fringeSize)
 
     property bool blurWidgets: Config.options.background.widgets.blurWidgets
+    readonly property bool _nativeBlur: root.blurWidgets && Boolean(root.wallpaperItem?.isNativeLiveBlur)
+    property var _nativeRegionIds: [-1, -1, -1, -1]
+    property var _registeredSource: null
+
+    function _clearNativeRegions() {
+        if (root._registeredSource && typeof root._registeredSource.removeRegion === "function") {
+            for (let i = 0; i < root._nativeRegionIds.length; i++) {
+                const rid = root._nativeRegionIds[i];
+                if (rid > 0) root._registeredSource.removeRegion(rid);
+            }
+        }
+        root._registeredSource = null;
+    }
+
+    function _syncNativeRegions() {
+        if (!root._nativeBlur || !root.visible || root.width <= 0 || root.height <= 0 || !root.wallpaperItem) {
+            root._clearNativeRegions();
+            return;
+        }
+        if (root._registeredSource !== root.wallpaperItem) {
+            root._clearNativeRegions();
+            if (typeof root.wallpaperItem.allocateRegionId === "function") {
+                root._nativeRegionIds = [
+                    root.wallpaperItem.allocateRegionId(),
+                    root.wallpaperItem.allocateRegionId(),
+                    root.wallpaperItem.allocateRegionId(),
+                    root.wallpaperItem.allocateRegionId()
+                ];
+                root._registeredSource = root.wallpaperItem;
+            }
+        }
+        if (!root._registeredSource) return;
+        const tiles = [
+            { x: root.pos0X, y: root.pos0Y, text: root.glyphTopLeft },
+            { x: root.pos1X, y: root.pos1Y, text: root.glyphTopRight },
+            { x: root.pos2X, y: root.pos2Y, text: root.glyphBottomLeft },
+            { x: root.pos3X, y: root.pos3Y, text: root.glyphBottomRight }
+        ];
+        const px = Math.round(root.glyphSize);
+        for (let i = 0; i < tiles.length; i++) {
+            const t = tiles[i];
+            const p0 = root.mapToItem(root.wallpaperItem, t.x, t.y);
+            const p1 = root.mapToItem(root.wallpaperItem, t.x + root.tileW, t.y + root.tileH);
+            root._registeredSource.updateRegion(root._nativeRegionIds[i], p0.x, p0.y, p1.x - p0.x, p1.y - p0.y, 0, "glyph", {
+                text: t.text,
+                pixelSize: root.glyphSize,
+                key: `${t.text}|${px}`
+            });
+        }
+    }
+
+    Component.onCompleted: Qt.callLater(() => { if (root) root._syncNativeRegions(); })
+    Component.onDestruction: root._clearNativeRegions()
+    on_NativeBlurChanged: root._syncNativeRegions()
+    onWallpaperItemChanged: root._syncNativeRegions()
+    onVisibleChanged: root._syncNativeRegions()
+    onOriginXChanged: root._syncNativeRegions()
+    onOriginYChanged: root._syncNativeRegions()
+    onWidthChanged: root._syncNativeRegions()
+    onHeightChanged: root._syncNativeRegions()
+    onIsVerticalChanged: root._syncNativeRegions()
+    onGlyphTopLeftChanged: root._syncNativeRegions()
+    onGlyphTopRightChanged: root._syncNativeRegions()
+    onGlyphBottomLeftChanged: root._syncNativeRegions()
+    onGlyphBottomRightChanged: root._syncNativeRegions()
 
     StyledDropShadow {
         target: glyphStage
@@ -65,7 +130,7 @@ Item {
         samples: 16
         horizontalOffset: 5
         verticalOffset: 6
-        visible: Config.options.background.widgets.shadow
+        visible: Config.options.background.widgets.shadow && !root._nativeBlur
     }
 
     Item {
@@ -135,6 +200,7 @@ Item {
             tintOpacity: 0.55
             trackX: root.originX + root.pos0X
             trackY: root.originY + root.pos0Y
+            registerNativeRegion: false
             visible: false
         }
         OpacityMask {
@@ -192,6 +258,7 @@ Item {
             tintOpacity: 0.55
             trackX: root.originX + root.pos1X
             trackY: root.originY + root.pos1Y
+            registerNativeRegion: false
             visible: false
         }
         OpacityMask {
@@ -248,6 +315,7 @@ Item {
             tintOpacity: 0.55
             trackX: root.originX + root.pos2X
             trackY: root.originY + root.pos2Y
+            registerNativeRegion: false
             visible: false
         }
         OpacityMask {
@@ -290,6 +358,7 @@ Item {
             tintOpacity: 0.55
             trackX: root.originX + root.pos3X
             trackY: root.originY + root.pos3Y
+            registerNativeRegion: false
             visible: false
         }
         OpacityMask {
@@ -311,7 +380,7 @@ Item {
                 width: root.colonDotSize
                 height: root.colonDotSize
                 radius: width / 2
-                color: root.tintBold
+                color: root._nativeBlur ? "transparent" : root.tintBold
                 anchors.horizontalCenter: parent.horizontalCenter
                 FastBlurred {
                     anchors.fill: parent
@@ -328,7 +397,7 @@ Item {
                 width: root.colonDotSize
                 height: root.colonDotSize
                 radius: width / 2
-                color: root.tintBold
+                color: root._nativeBlur ? "transparent" : root.tintBold
                 anchors.horizontalCenter: parent.horizontalCenter
                 FastBlurred {
                     anchors.fill: parent

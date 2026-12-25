@@ -40,8 +40,17 @@ Singleton {
     readonly property bool thumbnailGenerationRunning: thumbgenProc.running
     property real thumbnailGenerationProgress: 0
     property string previewPath: ""  // Set during arrow navigation; empty by default
-    property string confirmedPath: ""  // Holds confirmed path until config catches up
-    property string confirmedThumbnailPath: ""  // Holds cached frame-0 thumbnail for instant live transitions
+    property var confirmedTarget: ({ path: "", thumb: "" })
+    readonly property string confirmedPath: root.confirmedTarget.path  // Holds confirmed path until config catches up
+    readonly property string confirmedThumbnailPath: root.confirmedTarget.thumb  // Holds cached frame-0 thumbnail for instant live transitions
+    property bool staticTransitionActive: false
+
+    function _setConfirmed(path, thumb) {
+        const p = path || "";
+        const t = thumb || "";
+        if (root.confirmedTarget.path === p && root.confirmedTarget.thumb === t) return;
+        root.confirmedTarget = { path: p, thumb: t };
+    }
 
     signal changed()
     signal thumbnailGenerated(directory: string)
@@ -92,8 +101,7 @@ Singleton {
         interval: 12000
         repeat: false
         onTriggered: {
-            root.confirmedPath = "";
-            root.confirmedThumbnailPath = "";
+            root._setConfirmed("", "");
         }
     }
 
@@ -103,7 +111,7 @@ Singleton {
         const confPath = FileUtils.trimFileProtocol(root.confirmedPath ?? "");
         const confThumb = FileUtils.trimFileProtocol(root.confirmedThumbnailPath ?? "");
         if (confPath === "") {
-            root.confirmedThumbnailPath = "";
+            if (confThumb !== "") root._setConfirmed("", "");
             confirmedClearTimer.stop();
             return;
         }
@@ -111,13 +119,11 @@ Singleton {
         if (confIsLive) {
             // Clear only once BOTH wallpaperPath and thumbnailPath caught up to avoid double transition triggers.
             if (cfgPath === confPath && (confThumb === "" || cfgThumb === confThumb)) {
-                root.confirmedPath = "";
-                root.confirmedThumbnailPath = "";
+                root._setConfirmed("", "");
                 confirmedClearTimer.stop();
             }
         } else if (cfgPath === confPath) {
-            root.confirmedPath = "";
-            root.confirmedThumbnailPath = "";
+            root._setConfirmed("", "");
             confirmedClearTimer.stop();
         }
     }
@@ -129,8 +135,7 @@ Singleton {
     }
 
     function openFallbackPicker(darkMode = Appearance.m3colors.darkmode, startDir = "") {
-        root.confirmedPath = "";
-        root.confirmedThumbnailPath = "";
+        root._setConfirmed("", "");
         confirmedClearTimer.stop();
         const args = [Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light"];
         if (startDir !== "") {
@@ -153,13 +158,11 @@ Singleton {
             const cachedFrame0 = WallpaperCache.frame0For(cleanPath);
             if (cachedFrame0 !== "") {
                 // Instant 0 ms transition start in QML RAM without waiting for switchwall.sh / config.json.
-                root.confirmedThumbnailPath = cachedFrame0;
-                root.confirmedPath = cleanPath;
+                root._setConfirmed(cleanPath, cachedFrame0);
                 confirmedClearTimer.restart();
                 args.push("--thumb", cachedFrame0);
             } else {
-                root.confirmedPath = "";
-                root.confirmedThumbnailPath = "";
+                root._setConfirmed("", "");
                 confirmedClearTimer.stop();
                 needsImmediateFlush = true;
             }
@@ -170,10 +173,9 @@ Singleton {
             args.push("--skip-mpv");
             LiveWallpaper.notifyApplying(cleanPath, startPaused, deferMpvStart);
         } else {
-            root.confirmedThumbnailPath = "";
-            root.confirmedPath = cleanPath;
+            root._setConfirmed(cleanPath, "");
             confirmedClearTimer.restart();
-            if (skipMpv) {
+            if (skipMpv || (!LiveWallpaper.available && !LiveWallpaper._maybeRunning)) {
                 args.push("--skip-mpv");
             }
             LiveWallpaper.notifyStaticApplying(true, skipMpv);
@@ -186,6 +188,9 @@ Singleton {
             switchCommitTimer.stop();
             root._flushSwitchQueue();
         } else {
+            switchCommitTimer.interval = Images.isValidLiveByName(cleanPath)
+                ? 250
+                : (root.staticTransitionActive ? 420 : 220);
             switchCommitTimer.restart();
         }
         root.changed()

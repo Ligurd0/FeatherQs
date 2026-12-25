@@ -40,7 +40,7 @@ AbstractBackgroundWidget {
         implicitWidth: root.cardWidth
         implicitHeight: root.cardHeight
         widget: root
-        color: timerCard.bgColor
+        surfaceColor: timerCard.bgColor
         onContainerColor: timerCard.onBgColor
         accentColor: timerCard.shapeColor
         onAccentColor: timerCard.onShapeColor

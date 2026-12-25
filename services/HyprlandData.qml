@@ -121,6 +121,7 @@ Singleton {
     Component.onCompleted: {
         if (WM.compositor === "hyprland") {
             getClients.running = true;
+            getActiveWindow.running = true;
             getMonitors.running = true;
             getWorkspaces.running = true;
             getActiveWorkspace.running = true;
@@ -182,7 +183,7 @@ Singleton {
             }
 
             if (name.startsWith("workspace") || name.startsWith("createworkspace") || name.startsWith("destroyworkspace") || name.startsWith("moveworkspace") || name === "renameworkspace") {
-                root.queueUpdate(false, true, false, false);
+                root.queueUpdate(false, true, true, false);
             } else if (name.startsWith("activespecial")) {
                 root.queueUpdate(false, true, true, false);
             } else if (name.startsWith("openwindow") || name.startsWith("closewindow") || name.startsWith("movewindow")) {
@@ -191,6 +192,21 @@ Singleton {
                 root.queueUpdate(true, false, false, false);
             } else if (name.startsWith("monitor") || name === "focusedmon") {
                 root.queueUpdate(false, true, true, false);
+            }
+        }
+    }
+
+    Process {
+        id: getActiveWindow
+        command: ["hyprctl", "activewindow", "-j"]
+        stdout: StdioCollector {
+            id: activeWindowCollector
+            onStreamFinished: {
+                try {
+                    const win = JSON.parse(activeWindowCollector.text);
+                    const rawAddr = (win?.address ?? "").trim();
+                    root.focusedWindowAddress = rawAddr ? (rawAddr.startsWith("0x") ? rawAddr : `0x${rawAddr}`) : "";
+                } catch (e) {}
             }
         }
     }

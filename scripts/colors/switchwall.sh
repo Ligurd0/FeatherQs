@@ -525,11 +525,20 @@ switch() {
                 local changed="${rest##*$'\t'}"
                 [[ -n "$cached_scheme" ]] && type_flag="$cached_scheme"
                 if [[ "$changed" == "1" ]]; then
-                    (
-                        nice -n 10 "$SCRIPT_DIR"/applycolor.sh
-                        nice -n 10 update_icon_scheme "$mode_flag"
-                        post_process "" "" "$imgpath" "$colors_lock_flag"
-                    ) </dev/null >/dev/null 2>&1 &
+                    if [[ -n "$skip_mpv_flag" ]]; then
+                        (
+                            sleep 1.1
+                            nice -n 15 "$SCRIPT_DIR"/applycolor.sh
+                            nice -n 15 update_icon_scheme "$mode_flag"
+                            post_process "" "" "$imgpath" "$colors_lock_flag"
+                        ) </dev/null >/dev/null 2>&1 &
+                    else
+                        (
+                            nice -n 10 "$SCRIPT_DIR"/applycolor.sh
+                            nice -n 10 update_icon_scheme "$mode_flag"
+                            post_process "" "" "$imgpath" "$colors_lock_flag"
+                        ) </dev/null >/dev/null 2>&1 &
+                    fi
                 fi
                 [[ -n "$mpv_start_pid" ]] && wait "$mpv_start_pid" || true
                 return
@@ -616,12 +625,20 @@ switch() {
             --state-dir "$STATE_DIR" --matugen-config "$MATUGEN_DIR/config.toml" 2>/dev/null || true
     fi
 
-    if [[ -z "$colors_lock_flag" ]]; then
-        "$SCRIPT_DIR"/applycolor.sh
-        update_icon_scheme "$mode_flag"
+    if [[ -z "$colors_lock_flag" && -n "$skip_mpv_flag" ]]; then
+        (
+            sleep 1.1
+            nice -n 15 "$SCRIPT_DIR"/applycolor.sh
+            nice -n 15 update_icon_scheme "$mode_flag"
+            post_process "" "" "$imgpath" "$colors_lock_flag"
+        ) </dev/null >/dev/null 2>&1 &
+    else
+        if [[ -z "$colors_lock_flag" ]]; then
+            "$SCRIPT_DIR"/applycolor.sh
+            update_icon_scheme "$mode_flag"
+        fi
+        post_process "" "" "$imgpath" "$colors_lock_flag"
     fi
-
-    post_process "" "" "$imgpath" "$colors_lock_flag"
     [[ -n "$mpv_start_pid" ]] && wait "$mpv_start_pid" || true
 }
 

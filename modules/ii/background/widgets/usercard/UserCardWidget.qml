@@ -329,6 +329,7 @@ AbstractBackgroundWidget {
                         tintOpacity: 0.55
                         trackX: root.x
                         trackY: root.y
+                        trackScale: root.scale
                     }
                 }
 

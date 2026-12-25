@@ -5,6 +5,7 @@ import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Io
 import Qt.labs.folderlistmodel
+import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -439,7 +440,7 @@ ContentPage {
                     sourceSize.width: 960
                     sourceSize.height: 600
                     fillMode: Image.PreserveAspectCrop
-                    source: Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
+                    source: (GlobalStates.settingsOpen || isVideoWallpaper) ? Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath) : ""
                     cache: !isVideoWallpaper
                     layer.enabled: true
                     layer.effect: OpacityMask {

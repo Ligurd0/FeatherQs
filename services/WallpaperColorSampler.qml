@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import qs.modules.common
 import qs.modules.common.functions
+import qs.services
 
 /**
  * Samples wallpaper images into low-res RGB grids (32x18) matching
@@ -121,6 +122,7 @@ Singleton {
 
     function _drainQueue() {
         if (!root._cacheReady || samplerProc.running || root._queue.length === 0) return;
+        if (LiveWallpaper.waitingForTransition || LiveWallpaper.dualLiveHandoffActive || Wallpapers.staticTransitionActive) return;
         const next = root._queue.shift();
         if (Object.prototype.hasOwnProperty.call(root._grids, next.key)) {
             delete root._inFlight[next.key];
@@ -194,6 +196,29 @@ Singleton {
         interval: 180
         repeat: false
         onTriggered: root._enqueuePending()
+    }
+
+    Connections {
+        target: LiveWallpaper
+        function onWaitingForTransitionChanged() {
+            if (!LiveWallpaper.waitingForTransition && !LiveWallpaper.dualLiveHandoffActive && root._queue.length > 0) {
+                root._drainQueue();
+            }
+        }
+        function onDualLiveHandoffActiveChanged() {
+            if (!LiveWallpaper.waitingForTransition && !LiveWallpaper.dualLiveHandoffActive && root._queue.length > 0) {
+                root._drainQueue();
+            }
+        }
+    }
+
+    Connections {
+        target: Wallpapers
+        function onStaticTransitionActiveChanged() {
+            if (!Wallpapers.staticTransitionActive && root._queue.length > 0) {
+                root._drainQueue();
+            }
+        }
     }
 
     FileView {
