@@ -477,6 +477,7 @@ Singleton {
         "hyprland:Repeat delay (ms)": hyprSpin(() => root.hypr.input.repeatDelay, v => root.hypr.input.repeatDelay = v, "input:repeat_delay", 100, 1000, 10),
         "hyprland:Repeat rate": hyprSpin(() => root.hypr.input.repeatRate, v => root.hypr.input.repeatRate = v, "input:repeat_rate", 10, 100, 1),
         "hyprland:Scroll factor": hyprSpin(() => root.hypr.input.touchpad.scrollFactor, v => root.hypr.input.touchpad.scrollFactor = v, "input:touchpad:scroll_factor", 1, 30, 1, 10),
+        "hyprland:Input/Touchpad/Pointer sensitivity": hyprSpin(() => root.hypr.input.touchpad.sensitivity, v => root.hypr.input.touchpad.sensitivity = v, "device:touchpad:sensitivity", -10, 10, 1, 10),
         "hyprland:Window Rounding": hyprSpin(() => root.hypr.decoration.rounding, v => root.hypr.decoration.rounding = v, "decoration:rounding", 0, 30, 1),
         "hyprland:Blur Size": hyprSpin(() => root.hypr.decoration.blur.size, v => root.hypr.decoration.blur.size = v, "decoration:blur:size", 1, 20, 1),
         "hyprland:Blur Passes": hyprSpin(() => root.hypr.decoration.blur.passes, v => root.hypr.decoration.blur.passes = v, "decoration:blur:passes", 1, 6, 1),

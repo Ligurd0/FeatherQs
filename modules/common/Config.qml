@@ -225,6 +225,7 @@ Singleton {
                     property int repeatRate: 35
                     property int followMouse: 1
                     property JsonObject touchpad: JsonObject {
+                        property real sensitivity: 0
                         property bool naturalScroll: false
                         property bool disableWhileTyping: true
                         property bool clickfingerBehavior: false

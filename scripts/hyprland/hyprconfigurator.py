@@ -1,8 +1,14 @@
 #!/usr/bin/env -S /bin/sh -c "source $(eval echo $ILLOGICAL_IMPULSE_VIRTUAL_ENV)/bin/activate&&exec python -E \"$0\" \"$@\""
 import argparse
+import glob
+import json
 import os
 import re
+import subprocess
 import tempfile
+
+TOUCHPAD_SENSITIVITY_KEY = "device:touchpad:sensitivity"
+TOUCHPAD_SENSITIVITY_MARKER = "-- featherqs:touchpad-sensitivity"
 
 BOOL_KEYS = {
     "decoration:blur:enabled",
@@ -143,6 +149,83 @@ def write_atomic(path, content):
         raise e
 
 
+def detect_touchpad_devices():
+    try:
+        res = subprocess.run(
+            ["hyprctl", "devices", "-j"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        if res.returncode != 0:
+            return []
+        data = json.loads(res.stdout)
+    except Exception:
+        return []
+
+    mice = [
+        d["name"]
+        for d in data.get("mice", [])
+        if isinstance(d, dict) and d.get("name")
+    ]
+    if not mice:
+        return []
+
+    udev_norms = []
+    for event_dir in sorted(glob.glob("/sys/class/input/event*")):
+        dev_path = os.path.join(event_dir, "dev")
+        name_path = os.path.join(event_dir, "device", "name")
+        try:
+            with open(dev_path) as f:
+                maj_min = f.read().strip()
+            udev_path = f"/run/udev/data/c{maj_min}"
+            with open(udev_path) as f:
+                udev_data = f.read()
+            if "E:ID_INPUT_TOUCHPAD=1" not in udev_data:
+                continue
+            with open(name_path) as f:
+                raw_name = f.read().strip()
+        except OSError:
+            continue
+        if raw_name:
+            norm = re.sub(r"\s+", "-", raw_name.lower())
+            if norm not in udev_norms:
+                udev_norms.append(norm)
+
+    matched = []
+    for m in mice:
+        if any(
+            m == norm or re.fullmatch(re.escape(norm) + r"(-\d+)?", m)
+            for norm in udev_norms
+        ):
+            if m not in matched:
+                matched.append(m)
+
+    if not matched:
+        for m in mice:
+            ml = m.lower()
+            if "touchpad" in ml or "trackpad" in ml:
+                if m not in matched:
+                    matched.append(m)
+
+    return matched
+
+
+def format_sensitivity(value):
+    num = float(value)
+    if abs(num) < 1e-9:
+        return "0"
+    return f"{num:g}"
+
+
+def to_touchpad_device_lines(value, devices):
+    val_str = format_sensitivity(value)
+    return [
+        f"hl.device({{ name = {json.dumps(dev)}, sensitivity = {val_str} }}) {TOUCHPAD_SENSITIVITY_MARKER}\n"
+        for dev in devices
+    ]
+
+
 def edit_lua(file_path, set_pairs, reset_keys):
     try:
         with open(file_path) as f:
@@ -150,15 +233,31 @@ def edit_lua(file_path, set_pairs, reset_keys):
     except FileNotFoundError:
         lines = []
 
-    set_dict   = dict(set_pairs)
-    reset_set  = set(reset_keys)
-    all_keys   = list(set_dict) + list(reset_set)
-    markers    = {k: make_marker(k) for k in all_keys}
+    set_dict = dict(set_pairs)
+    reset_set = set(reset_keys)
 
-    new_lines  = []
+    tp_set_val = set_dict.pop(TOUCHPAD_SENSITIVITY_KEY, None)
+    tp_reset = TOUCHPAD_SENSITIVITY_KEY in reset_set
+    reset_set.discard(TOUCHPAD_SENSITIVITY_KEY)
+
+    tp_devices = []
+    tp_should_strip = tp_reset
+    if tp_set_val is not None:
+        tp_devices = detect_touchpad_devices()
+        if tp_devices:
+            tp_should_strip = True
+        else:
+            print(f"Warning: no touchpad device detected for {TOUCHPAD_SENSITIVITY_KEY}")
+
+    all_keys = list(set_dict) + list(reset_set)
+    markers = {k: make_marker(k) for k in all_keys}
+
+    new_lines = []
     found_keys = set()
 
     for line in lines:
+        if tp_should_strip and TOUCHPAD_SENSITIVITY_MARKER in line:
+            continue
         matched = None
         for k in all_keys:
             if markers[k] in line:
@@ -177,6 +276,15 @@ def edit_lua(file_path, set_pairs, reset_keys):
         if k not in found_keys:
             new_lines.append(to_lua_line(k, v))
             print(f"Added:   {to_lua_line(k, v).strip()}")
+
+    if tp_reset:
+        print(f"Removed: {TOUCHPAD_SENSITIVITY_KEY}")
+    elif tp_devices:
+        if new_lines and not new_lines[-1].endswith("\n"):
+            new_lines[-1] += "\n"
+        for tp_line in to_touchpad_device_lines(tp_set_val, tp_devices):
+            new_lines.append(tp_line)
+            print(f"Set:     {tp_line.strip()}")
 
     write_atomic(file_path, "".join(new_lines))
 

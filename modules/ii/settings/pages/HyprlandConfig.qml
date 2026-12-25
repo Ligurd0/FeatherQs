@@ -40,6 +40,7 @@ ContentPage {
             "input:touchpad:disable_while_typing":  h.input.touchpad.disableWhileTyping ? 1 : 0,
             "input:touchpad:clickfinger_behavior":  h.input.touchpad.clickfingerBehavior ? 1 : 0,
             "input:touchpad:scroll_factor":         h.input.touchpad.scrollFactor,
+            "device:touchpad:sensitivity":          h.input.touchpad.sensitivity,
             "misc:focus_on_activate":               h.misc.focusOnActivate ? 1 : 0
         }, HyprlandConfig.borderColorEntries()))
     }
@@ -598,6 +599,19 @@ ContentPage {
                 ContentSubsection {
                     title: Translation.tr("Touchpad")
                     GroupedList {
+                        ConfigSpinBox {
+                            icon: "speed"
+                            text: Translation.tr("Pointer sensitivity")
+                            from: -10; to: 10; stepSize: 1
+                            value: Math.round(Config.options.hyprland.input.touchpad.sensitivity * 10)
+                            onValueModified: {
+                                const newVal = value / 10.0
+                                if (Math.abs(newVal - Config.options.hyprland.input.touchpad.sensitivity) < 1e-6) return
+                                Config.options.hyprland.input.touchpad.sensitivity = newVal
+                                HyprlandConfig.set("device:touchpad:sensitivity", newVal)
+                            }
+                        }
+
                         ConfigSwitch {
                             buttonIcon: "swap_vert"
                             text: Translation.tr("Natural scroll")

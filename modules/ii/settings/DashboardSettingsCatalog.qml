@@ -713,6 +713,7 @@ QtObject {
         },
         {
             page: Translation.tr("Hyprland"), title: Translation.tr("Touchpad"), icon: "touchpad_mouse", when: "hyprland", cards: [
+                { type: "spin", key: "hyprland:Input/Touchpad/Pointer sensitivity", title: Translation.tr("Pointer sensitivity"), icon: "speed" },
                 { type: "toggle", key: "hyprland:Natural scroll", title: Translation.tr("Natural scroll"), icon: "swap_vert" },
                 { type: "toggle", key: "hyprland:Disable while typing", title: Translation.tr("Disable while typing"), icon: "keyboard_off" },
                 { type: "toggle", key: "hyprland:Clickfinger behavior", title: Translation.tr("Clickfinger behavior"), icon: "touch_app" },
