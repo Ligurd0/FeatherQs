@@ -311,7 +311,9 @@ QtObject {
             page: Translation.tr("Bar"), title: Translation.tr("Battery"), icon: "battery_android_full", requires: "batteryIndicator", cards: [
                 { type: "batterystyle", key: "bar:Battery/Style", title: Translation.tr("Battery style"), icon: "style", kw: "battery bar ring icon number percentage ios macos windows android" },
                 { type: "toggle", key: "bar:Battery/Show percentage", title: Translation.tr("Show percentage"), icon: "percent" },
-                { type: "toggle", key: "bar:Battery/Show charging", title: Translation.tr("Charging bolt"), icon: "bolt" }
+                { type: "toggle", key: "bar:Battery/Show charging", title: Translation.tr("Charging bolt"), icon: "bolt" },
+                { type: "toggle", key: "bar:Battery/Show capacity", title: Translation.tr("Real capacity instead of cycles"), icon: "battery_saver", kw: "battery capacity cycles health wh popup" },
+                { type: "toggle", key: "bar:Battery/Accurate time", title: Translation.tr("Accurate charge/discharge time"), tip: Translation.tr("Use average values to estimate charge/discharge time"), icon: "timelapse", kw: "battery accurate time charge discharge average estimate" }
             ]
         },
         {

@@ -16,6 +16,12 @@ StyledPopup {
 
     readonly property bool healthKnown: Battery.health > 0
 
+    readonly property string capacitySublabel: Battery.energyCapacity > 0
+        ? (Battery.energyFullDesign > 0
+            ? `${Battery.energyCapacity.toFixed(1)} / ${Battery.energyFullDesign.toFixed(1)} Wh`
+            : `${Battery.energyCapacity.toFixed(1)} Wh`)
+        : Translation.tr("N/A")
+
     readonly property bool _popupVisible: root.shouldShow
     property bool _fastClaimed: false
 
@@ -40,7 +46,7 @@ StyledPopup {
 
     readonly property bool showTime: !(Battery.chargeState == 4
         || (Battery.isCharging ? Battery.timeToFull : Battery.timeToEmpty) <= 0
-        || Battery.energyRate <= 0.01)
+        || ((Battery.useAccurateTime && Battery.averageEnergyRate > 0.01) ? false : Battery.energyRate <= 0.01))
 
     ColumnLayout {
         spacing: 10
@@ -107,9 +113,11 @@ StyledPopup {
                 iconShape: MaterialShape.Shape.Clover4Leaf
                 value: root.healthKnown ? Battery.health / 100 : 0
                 valueText: root.healthKnown ? "" : "—"
-                sublabel: Battery.chargeCycles > 0
-                    ? `${Battery.chargeCycles} ${Translation.tr("cycles")}`
-                    : Translation.tr("N/A")
+                sublabel: Config.options.bar.battery.showCapacityInsteadOfCycles
+                    ? root.capacitySublabel
+                    : (Battery.chargeCycles > 0
+                        ? `${Battery.chargeCycles} ${Translation.tr("cycles")}`
+                        : Translation.tr("N/A"))
                 sublabelColor: Appearance.colors.colOnSurfaceVariant
                 cardWidth: 160
             }

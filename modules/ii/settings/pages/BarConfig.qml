@@ -833,7 +833,7 @@ ContentPage {
             visible: page.isUsed("batteryIndicator")
 
             contentPage: page
-            estimatedHeight: 200
+            estimatedHeight: 320
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -868,6 +868,19 @@ ContentPage {
                         text: Translation.tr("Charging bolt")
                         checked: Config.options.bar.battery.showCharging
                         onCheckedChanged: { Config.options.bar.battery.showCharging = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "battery_saver"
+                        text: Translation.tr("Real capacity instead of cycles")
+                        checked: Config.options.bar.battery.showCapacityInsteadOfCycles
+                        onCheckedChanged: { Config.options.bar.battery.showCapacityInsteadOfCycles = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "timelapse"
+                        text: Translation.tr("Accurate charge/discharge time")
+                        description: Translation.tr("Use average values to estimate charge/discharge time")
+                        checked: Config.options.bar.battery.accurateTimeEstimation
+                        onCheckedChanged: { Config.options.bar.battery.accurateTimeEstimation = checked }
                     }
                 }
                 }

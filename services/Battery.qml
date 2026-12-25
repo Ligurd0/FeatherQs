@@ -13,6 +13,7 @@ Singleton {
     property bool available: UPower.displayDevice.isLaptopBattery
     property var chargeState: UPower.displayDevice.state
     property bool isCharging: chargeState == UPowerDeviceState.Charging
+    property bool isDischarging: chargeState == UPowerDeviceState.Discharging
     property bool isPluggedIn: isCharging || chargeState == UPowerDeviceState.PendingCharge
     property real percentage: UPower.displayDevice?.percentage ?? 1
     readonly property bool allowAutomaticSuspend: Config.options.battery.automaticSuspend
@@ -37,9 +38,232 @@ Singleton {
 
     readonly property bool _sleeping: (SleepTransition.isDimmed ?? false) || (SleepTransition.awaitingResume ?? false)
 
-    property real energyRate: root.liveEnergyRate >= 0 ? root.liveEnergyRate : UPower.displayDevice.changeRate
-    property real timeToEmpty: UPower.displayDevice.timeToEmpty
-    property real timeToFull: UPower.displayDevice.timeToFull
+    readonly property bool useAccurateTime: Config.options?.bar?.battery?.accurateTimeEstimation ?? false
+    property real averageEnergyRate: 0
+    property real _accurateTimeToEmpty: 0
+    property real _accurateTimeToFull: 0
+
+    // O(1) continuous-time estimator state (mutated in place to avoid allocations)
+    property var _est: ({
+        activeMode: 0, // 0: none, 1: discharging, 2: charging
+        modeStartMs: 0,
+        disLastMs: 0, disLastW: 0, disEmaW: 0, disCumWs: 0, disCumSec: 0, disAnchorWh: -1, disAnchorSec: 0,
+        chgLastMs: 0, chgLastW: 0, chgEmaW: 0, chgCumWs: 0, chgCumSec: 0, chgAnchorWh: -1, chgAnchorSec: 0
+    })
+
+    property real energyRate: root.liveEnergyRate >= 0 ? root.liveEnergyRate : (UPower.displayDevice.changeRate ?? 0)
+    property real timeToEmpty: (root.useAccurateTime && root._accurateTimeToEmpty > 0)
+        ? root._accurateTimeToEmpty
+        : (UPower.displayDevice.timeToEmpty ?? 0)
+    property real timeToFull: (root.useAccurateTime && root._accurateTimeToFull > 0)
+        ? root._accurateTimeToFull
+        : (UPower.displayDevice.timeToFull ?? 0)
+
+    function _resetDis() {
+        const s = root._est;
+        s.disLastMs = 0;
+        s.disLastW = 0;
+        s.disEmaW = 0;
+        s.disCumWs = 0;
+        s.disCumSec = 0;
+        s.disAnchorWh = -1;
+        s.disAnchorSec = 0;
+        if (root.isDischarging) {
+            root._accurateTimeToEmpty = 0;
+            root.averageEnergyRate = 0;
+        }
+    }
+
+    function _resetChg() {
+        const s = root._est;
+        s.chgLastMs = 0;
+        s.chgLastW = 0;
+        s.chgEmaW = 0;
+        s.chgCumWs = 0;
+        s.chgCumSec = 0;
+        s.chgAnchorWh = -1;
+        s.chgAnchorSec = 0;
+        if (root.isCharging) {
+            root._accurateTimeToFull = 0;
+            root.averageEnergyRate = 0;
+        }
+    }
+
+    function _recomputeAccurateTimes() {
+        if (!root.available) return;
+        const e = root._est;
+        const eFull = root.energyCapacity;
+        const eNow = root.energyNow;
+        const soc = eFull > 0 ? Math.max(0, Math.min(1, eNow / eFull)) : Math.max(0, Math.min(1, root.percentage));
+
+        if (root.chargeState == UPowerDeviceState.FullyCharged) {
+            root.averageEnergyRate = 0;
+            root._accurateTimeToEmpty = 0;
+            root._accurateTimeToFull = 0;
+            return;
+        }
+
+        if (root.isDischarging && e.disEmaW > 0.05) {
+            const pCum = e.disCumSec > 0 ? (e.disCumWs / e.disCumSec) : e.disEmaW;
+            let pLong = pCum;
+            if (e.disAnchorWh >= 0 && e.disAnchorSec >= 180) {
+                const dWh = e.disAnchorWh - eNow;
+                if (dWh >= 0.15) {
+                    const pGauge = (dWh * 3600) / e.disAnchorSec;
+                    if (pGauge >= 0.25 * pCum && pGauge <= 4.0 * pCum) {
+                        pLong = 0.5 * pCum + 0.5 * pGauge;
+                    }
+                }
+            }
+            const pEff = 0.60 * e.disEmaW + 0.40 * pLong;
+            root.averageEnergyRate = pEff;
+            root._accurateTimeToEmpty = (pEff > 0.05 && eNow > 0) ? ((eNow / pEff) * 3600) : 0;
+            return;
+        }
+
+        if (root.isCharging && e.chgEmaW > 0.05) {
+            const sK = 0.80;
+            const c = 0.18;
+            const pCum = e.chgCumSec > 0 ? (e.chgCumWs / e.chgCumSec) : e.chgEmaW;
+            let pLong = pCum;
+            if (e.chgAnchorWh >= 0 && e.chgAnchorSec >= 180) {
+                const dWh = eNow - e.chgAnchorWh;
+                if (dWh >= 0.15) {
+                    const pGauge = (dWh * 3600) / e.chgAnchorSec;
+                    if (pGauge >= 0.25 * pCum && pGauge <= 4.0 * pCum) {
+                        pLong = 0.5 * pCum + 0.5 * pGauge;
+                    }
+                }
+            }
+            const wLong = (soc <= sK) ? 0.40 : 0.40 * Math.max(0, 1 - (soc - sK) / 0.12);
+            const pEff = (1 - wLong) * e.chgEmaW + wLong * pLong;
+            root.averageEnergyRate = pEff;
+
+            if (pEff > 0.05 && eFull > 0 && eNow < eFull) {
+                let eEff;
+                if (soc < sK) {
+                    const kappa0 = Math.log(1 / c) / (1 - c);
+                    eEff = (sK - soc) * eFull + kappa0 * (1 - sK) * eFull;
+                } else {
+                    const r = c / (c + (1 - c) * ((1 - soc) / (1 - sK)));
+                    const kappa = (1 - r < 1e-6) ? 1.0 : (Math.log(1 / r) / (1 - r));
+                    eEff = Math.max(0, eFull - eNow) * kappa;
+                }
+                root._accurateTimeToFull = (eEff / pEff) * 3600;
+            } else {
+                root._accurateTimeToFull = 0;
+            }
+            return;
+        }
+
+        root.averageEnergyRate = 0;
+    }
+
+    function _recordPowerSample(watts) {
+        if (!root.available || isNaN(watts) || watts <= 0.05) return;
+        const now = Date.now();
+        const e = root._est;
+
+        if (root.chargeState == UPowerDeviceState.FullyCharged) {
+            e.activeMode = 0;
+            e.modeStartMs = 0;
+            root._resetDis();
+            root._resetChg();
+            return;
+        }
+
+        const mode = root.isCharging ? 2 : (root.isDischarging ? 1 : 0);
+        if (mode === 0) return;
+
+        if (e.activeMode !== mode) {
+            e.activeMode = mode;
+            e.modeStartMs = now;
+        } else if (now - e.modeStartMs >= 60000) {
+            if (mode === 1 && e.chgLastMs > 0) root._resetChg();
+            if (mode === 2 && e.disLastMs > 0) root._resetDis();
+        }
+
+        const eNow = root.energyNow;
+        if (mode === 1) {
+            if (e.disLastMs === 0) {
+                e.disLastMs = now;
+                e.disLastW = watts;
+                e.disEmaW = watts;
+                e.disAnchorWh = eNow;
+                e.disAnchorSec = 0;
+            } else {
+                const dt = (now - e.disLastMs) / 1000.0;
+                if (dt < 0.2) return;
+                if (dt > 90.0) {
+                    // Sleep/suspend gap: re-anchor without integrating idle sleep time
+                    e.disLastMs = now;
+                    e.disLastW = watts;
+                    e.disAnchorWh = eNow;
+                    e.disAnchorSec = 0;
+                } else {
+                    const pMid = 0.5 * (e.disLastW + watts);
+                    e.disCumWs += pMid * dt;
+                    e.disCumSec += dt;
+                    const alpha = 1.0 - Math.exp(-dt / 180.0);
+                    e.disEmaW += alpha * (pMid - e.disEmaW);
+                    e.disLastMs = now;
+                    e.disLastW = watts;
+                    if (e.disAnchorWh < 0) {
+                        e.disAnchorWh = eNow;
+                        e.disAnchorSec = 0;
+                    } else {
+                        e.disAnchorSec += dt;
+                    }
+                }
+            }
+        } else {
+            const soc = root.energyCapacity > 0
+                ? Math.max(0, Math.min(1, eNow / root.energyCapacity))
+                : Math.max(0, Math.min(1, root.percentage));
+            if (e.chgLastMs === 0) {
+                e.chgLastMs = now;
+                e.chgLastW = watts;
+                e.chgEmaW = watts;
+                e.chgAnchorWh = eNow;
+                e.chgAnchorSec = 0;
+            } else {
+                const dt = (now - e.chgLastMs) / 1000.0;
+                if (dt < 0.2) return;
+                if (dt > 90.0) {
+                    // Sleep/suspend gap: re-anchor without integrating idle sleep time
+                    e.chgLastMs = now;
+                    e.chgLastW = watts;
+                    e.chgAnchorWh = eNow;
+                    e.chgAnchorSec = 0;
+                } else {
+                    const pMid = 0.5 * (e.chgLastW + watts);
+                    e.chgCumWs += pMid * dt;
+                    e.chgCumSec += dt;
+                    const tau = soc < 0.80 ? 150.0 : 75.0;
+                    const alpha = 1.0 - Math.exp(-dt / tau);
+                    e.chgEmaW += alpha * (pMid - e.chgEmaW);
+                    e.chgLastMs = now;
+                    e.chgLastW = watts;
+                    if (e.chgAnchorWh < 0) {
+                        e.chgAnchorWh = eNow;
+                        e.chgAnchorSec = 0;
+                    } else {
+                        e.chgAnchorSec += dt;
+                    }
+                }
+            }
+        }
+
+        if (root.useAccurateTime) {
+            root._recomputeAccurateTimes();
+        }
+    }
+
+    onUseAccurateTimeChanged: {
+        if (root.useAccurateTime) {
+            root._recomputeAccurateTimes();
+        }
+    }
 
     function refreshPowerNow() {
         if (!root.available || root.sysfsPath === "") return;
@@ -60,7 +284,24 @@ Singleton {
 
     onChargeStateChanged: {
         if (root.available && !root._sleeping) {
+            if (root.chargeState == UPowerDeviceState.FullyCharged) {
+                root._est.activeMode = 0;
+                root._est.modeStartMs = 0;
+                root._resetDis();
+                root._resetChg();
+            }
+            root._recomputeAccurateTimes();
             root.refreshPowerNow();
+        }
+    }
+
+    Connections {
+        target: UPower.displayDevice
+        function onChangeRateChanged() {
+            if (root.sysfsPath === "" && !root._sleeping) {
+                const rate = UPower.displayDevice?.changeRate ?? 0;
+                if (rate > 0) root._recordPowerSample(rate);
+            }
         }
     }
 
@@ -86,7 +327,9 @@ Singleton {
         onLoaded: {
             const v = parseFloat(text().trim());
             if (!isNaN(v) && v >= 0) {
-                root.liveEnergyRate = Math.abs(v) / 1000000.0;
+                const watts = Math.abs(v) / 1000000.0;
+                root.liveEnergyRate = watts;
+                root._recordPowerSample(watts);
             }
         }
         onLoadFailed: {
@@ -120,7 +363,9 @@ Singleton {
             if (!isNaN(v) && v >= 0) {
                 root._liveVoltageUv = v;
                 if (root._liveCurrentUa >= 0) {
-                    root.liveEnergyRate = (root._liveCurrentUa * root._liveVoltageUv) / 1e12;
+                    const watts = (root._liveCurrentUa * root._liveVoltageUv) / 1e12;
+                    root.liveEnergyRate = watts;
+                    root._recordPowerSample(watts);
                 }
             }
         }
@@ -163,6 +408,40 @@ Singleton {
         }
         return -1
     })()
+
+    property real energyCapacity: (function() {
+        const devList = UPower.devices.values;
+        for (let i = 0; i < devList.length; ++i) {
+            const dev = devList[i];
+            if (dev.isLaptopBattery && dev.energyCapacity > 0) {
+                return dev.energyCapacity;
+            }
+        }
+        return UPower.displayDevice?.energyCapacity ?? 0;
+    })()
+
+    property real energyNow: (function() {
+        const disp = UPower.displayDevice?.energy;
+        if (disp !== undefined && disp > 0) return disp;
+        const devList = UPower.devices.values;
+        for (let i = 0; i < devList.length; ++i) {
+            const dev = devList[i];
+            if (dev.isLaptopBattery && dev.energy >= 0) {
+                return dev.energy;
+            }
+        }
+        return root.energyCapacity > 0 ? root.percentage * root.energyCapacity : 0;
+    })()
+
+    onEnergyNowChanged: {
+        if (root.useAccurateTime) {
+            root._recomputeAccurateTimes();
+        }
+    }
+
+    property real energyFullDesign: (energyCapacity > 0 && health >= 1)
+        ? (energyCapacity / (health / 100))
+        : 0
 
     onIsLowAndNotChargingChanged: {
         if (!root.available || !isLowAndNotCharging) return;

@@ -611,6 +611,8 @@ Singleton {
                     property string style: "bar"
                     property bool showPercentage: true
                     property bool showCharging: true
+                    property bool showCapacityInsteadOfCycles: false
+                    property bool accurateTimeEstimation: false
                 }
                 property JsonObject utilButtons: JsonObject {
                     property bool showScreenSnip: true

@@ -383,6 +383,8 @@ Singleton {
         ]),
         "bar:Battery/Show percentage": root.optionSwitch("bar.battery.showPercentage"),
         "bar:Battery/Show charging": root.optionSwitch("bar.battery.showCharging"),
+        "bar:Battery/Show capacity": root.optionSwitch("bar.battery.showCapacityInsteadOfCycles"),
+        "bar:Battery/Accurate time": root.optionSwitch("bar.battery.accurateTimeEstimation"),
         "interface:Dock/Magnify": root.optionSwitch("dock.magnify"),
         "interface:Dock/Magnification": root.optionScaledSpin("dock.magnification", 110, 220, 10, 100),
         "bar:Resources/Style": root.optionSelect("bar.resources.style", [
