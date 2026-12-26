@@ -15,13 +15,31 @@ DashboardCard {
     property var override: null
     readonly property var control: override ?? SettingsQuickControls.controls[controlKey] ?? null
     readonly property real current: control ? control.get() : 0
+    readonly property bool atMin: control ? (current <= (control.from ?? -Infinity)) : false
+    readonly property bool atMax: control ? (current >= (control.to ?? Infinity)) : false
+    property real _nudgeDir: -1
 
     tint: Appearance.colors.colPrimaryContainer
+
+    SequentialAnimation {
+        id: valueNudgeAnim
+        NumberAnimation { target: valueNudge; property: "x"; to: 5 * root._nudgeDir; duration: 45; easing.type: Easing.OutQuad }
+        NumberAnimation { target: valueNudge; property: "x"; to: -3.5 * root._nudgeDir; duration: 55; easing.type: Easing.InOutQuad }
+        NumberAnimation { target: valueNudge; property: "x"; to: 2 * root._nudgeDir; duration: 50; easing.type: Easing.InOutQuad }
+        NumberAnimation { target: valueNudge; property: "x"; to: 0; duration: 55; easing.type: Easing.OutQuad }
+    }
 
     function step(direction) {
         if (!control) return;
         const stepSize = control.stepSize ?? 1;
         const next = Math.max(control.from ?? -Infinity, Math.min(control.to ?? Infinity, current + direction * stepSize));
+        if (next === current) {
+            if (root.visible) {
+                root._nudgeDir = direction < 0 ? -1 : 1;
+                valueNudgeAnim.restart();
+            }
+            return;
+        }
         Qt.callLater(() => control.set(next));
     }
 
@@ -86,6 +104,11 @@ DashboardCard {
                                 text: modelData === 1 ? "add" : "remove"
                                 iconSize: 22
                                 color: Appearance.colors.colOnPrimaryContainer
+                                opacity: (modelData < 0 ? root.atMin : root.atMax) ? 0.35 : 1.0
+                                Behavior on opacity {
+                                    enabled: root.visible
+                                    NumberAnimation { duration: Appearance.animation.elementMoveFast.duration }
+                                }
                             }
                         }
                     }
@@ -102,5 +125,6 @@ DashboardCard {
         font.pixelSize: 28
         font.weight: Font.Light
         color: Appearance.colors.colOnPrimaryContainer
+        transform: Translate { id: valueNudge; x: 0 }
     }
 }

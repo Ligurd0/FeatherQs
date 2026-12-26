@@ -16,7 +16,18 @@ RippleButton {
     implicitHeight: contentItem.implicitHeight + 8 
     font.pixelSize: Appearance.font.pixelSize.small
     
-    onClicked: checked = !checked
+    function _notifySection() {
+        let p = root.parent;
+        while (p) {
+            if (typeof p.notifySettingChanged === "function") { p.notifySettingChanged(); return; }
+            p = p.parent;
+        }
+    }
+
+    onClicked: {
+        checked = !checked;
+        root._notifySection();
+    }
 
     contentItem: RowLayout {
         spacing: 10

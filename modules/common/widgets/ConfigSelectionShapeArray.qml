@@ -17,6 +17,14 @@ Flow {
 
     signal selected(var newValue)
 
+    function _notifySection() {
+        let p = root.parent;
+        while (p) {
+            if (typeof p.notifySettingChanged === "function") { p.notifySettingChanged(); return; }
+            p = p.parent;
+        }
+    }
+
     function _updateLineCorners() {
         const count = shapeRepeater.count;
         if (count === 0) return;
@@ -82,7 +90,10 @@ Flow {
                 }
             }
 
-            onClicked: root.selected(shapeButton.modelData)
+            onClicked: {
+                root.selected(shapeButton.modelData);
+                root._notifySection();
+            }
         }
     }
 }

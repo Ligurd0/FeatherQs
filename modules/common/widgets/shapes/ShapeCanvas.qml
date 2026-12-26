@@ -23,10 +23,16 @@ Item {
     }
 
     onSvgPathChanged: {
-        if (root.svgPath.length > 0) {
+        if (root.svgPath.length > 0 && root.progress >= 1) {
             Qt.callLater(() => {
-                if (root && root.svgPath.length > 0) root.painted();
+                if (root && root.svgPath.length > 0 && root.progress >= 1) root.painted();
             });
+        }
+    }
+
+    onProgressChanged: {
+        if (root.progress >= 1 && root.morph !== null) {
+            root.morph = null;
         }
     }
 
@@ -64,7 +70,7 @@ Item {
         if (!root.roundedPolygon) return "";
         const scale = root.polygonIsNormalized ? 100 : 1;
         if (root.morph && root.progress < 1) {
-            return MaterialShapes.cubicsToSvgPath(root.morph.asCubics(root.progress), scale);
+            return root.morph.toSvgPath(root.progress, scale);
         }
         return MaterialShapes.getSvgPath(root.roundedPolygon, scale);
     }
@@ -72,7 +78,7 @@ Item {
     onRoundedPolygonChanged: {
         if (!root.roundedPolygon)
             return;
-        if (!root.prevRoundedPolygon || root.prevRoundedPolygon === root.roundedPolygon) {
+        if (!root.prevRoundedPolygon || root.prevRoundedPolygon === root.roundedPolygon || !root.visible) {
             root.prevRoundedPolygon = root.roundedPolygon;
             root.morph = null;
             morphBehavior.enabled = false;
@@ -80,7 +86,7 @@ Item {
             morphBehavior.enabled = true;
             return;
         }
-        root.morph = new Morph.Morph(root.prevRoundedPolygon, root.roundedPolygon);
+        root.morph = Morph.getCached(root.prevRoundedPolygon, root.roundedPolygon);
         morphBehavior.enabled = false;
         root.progress = 0;
         morphBehavior.enabled = true;

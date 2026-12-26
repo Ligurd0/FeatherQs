@@ -238,7 +238,7 @@ Slider {
         id: handle
 
         implicitWidth: root.handleWidth
-        implicitHeight: root.handleHeight
+        implicitHeight: root.pressed ? (root.handleHeight + 4) : root.handleHeight
         x: root.leftPadding + (root.visualPosition * root.effectiveDraggingWidth) - (root.handleWidth / 2)
         anchors.verticalCenter: parent.verticalCenter
         radius: Appearance.rounding.full
@@ -250,6 +250,14 @@ Slider {
                 duration: Appearance.animation.elementMoveFast.duration
                 easing.type: Appearance.animation.elementMoveFast.type
                 easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            }
+        }
+        Behavior on implicitHeight {
+            enabled: root.visible
+            NumberAnimation {
+                duration: Appearance.animation.elementMoveSmall.duration
+                easing.type: Appearance.animation.elementMoveSmall.type
+                easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
             }
         }
 

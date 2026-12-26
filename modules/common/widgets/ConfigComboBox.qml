@@ -23,6 +23,14 @@ RowLayout {
 
     signal selected(var newValue)
 
+    function _notifySection() {
+        let p = root.parent;
+        while (p) {
+            if (typeof p.notifySettingChanged === "function") { p.notifySettingChanged(); return; }
+            p = p.parent;
+        }
+    }
+
     spacing: 10
 
     OptionalMaterialSymbol {
@@ -78,6 +86,7 @@ RowLayout {
 
             onActivated: index => {
                 root.selected(model[index].value);
+                root._notifySection();
             }
         }
     }
@@ -97,6 +106,7 @@ RowLayout {
 
             onActivated: index => {
                 root.selected(model[index].value);
+                root._notifySection();
             }
         }
     }

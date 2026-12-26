@@ -5,8 +5,11 @@ import QtQuick.Controls
 Switch {
     id: root
     property real scale: 0.75
+    property bool _ready: false
     implicitHeight: 30 * root.scale
     implicitWidth: 52 * root.scale
+
+    Component.onCompleted: Qt.callLater(() => { root._ready = true; })
 
     property color activeColor: Appearance?.colors.colPrimaryContainer ?? "#cbc4cb"
     property color inactiveColor: Appearance?.m3colors.m3surfaceBright ?? "#3a3939"
@@ -46,8 +49,42 @@ Switch {
             : thumbSize
         height: thumbSize
         radius: Appearance.rounding.full
+        scale: (root.checked || root.pressed || root.down) ? 1.0 : 0.84
 
         color: Appearance.colors.colPrimary
+
+        Behavior on scale {
+            enabled: root._ready && root.visible
+            NumberAnimation {
+                duration: Appearance.animation.elementMoveSmall.duration
+                easing.type: Appearance.animation.elementMoveSmall.type
+                easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+            }
+        }
+
+        MaterialSymbol {
+            anchors.centerIn: parent
+            text: "check"
+            iconSize: Math.max(10, Math.round(15 * root.scale))
+            fill: 1
+            color: Appearance.colors.colOnPrimary
+            opacity: root.checked ? 1.0 : 0.0
+            scale: root.checked ? 1.0 : 0.4
+            visible: opacity > 0.01
+
+            Behavior on opacity {
+                enabled: root._ready && root.visible
+                NumberAnimation { duration: 140 }
+            }
+            Behavior on scale {
+                enabled: root._ready && root.visible
+                NumberAnimation {
+                    duration: Appearance.animation.elementMoveSmall.duration
+                    easing.type: Appearance.animation.elementMoveSmall.type
+                    easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+                }
+            }
+        }
 
         Rectangle {
             z: -1

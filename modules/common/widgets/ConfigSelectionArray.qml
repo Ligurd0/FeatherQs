@@ -31,6 +31,14 @@ Item {
 
     signal selected(var newValue)
 
+    function _notifySection() {
+        let p = root.parent;
+        while (p) {
+            if (typeof p.notifySettingChanged === "function") { p.notifySettingChanged(); return; }
+            p = p.parent;
+        }
+    }
+
     opacity: root.enabled ? 1 : 0.4
     Layout.fillWidth: true
 
@@ -198,6 +206,7 @@ Item {
                 toggled: root.currentValue == modelData.value
                 onClicked: {
                     root.selected(modelData.value);
+                    root._notifySection();
                 }
             }
         }

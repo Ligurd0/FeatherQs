@@ -17,6 +17,8 @@ Item {
     readonly property alias flickableItem: flickable
     property bool pageVisible: true
     property int activeCollapseCount: 0
+    property var lastInteractedSection: null
+    property double lastCollapseMs: 0
 
     // Quantized viewport window for lazy ContentSection virtualization.
     // Quantization to 120px avoids re-evaluating section visibility every scroll pixel.

@@ -33,7 +33,7 @@ Singleton {
     readonly property var labelledTypes: [
         "ConfigSwitch", "ConfigSpinBox", "ConfigTextArea", "ConfigSelectionArray",
         "ConfigComboBox", "ConfigSlider", "ConfigSelectionShapeArray", "ConfigRow",
-        "ColorSelectionArray", "ContentSubsection"
+        "ColorSelectionArray", "ContentSubsection", "OcrLanguageConstructor"
     ]
 
     function parsePage(source) {

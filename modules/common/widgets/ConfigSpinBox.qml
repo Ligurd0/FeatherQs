@@ -12,6 +12,14 @@ RowLayout {
     property alias from: spinBoxWidget.from
     property alias to: spinBoxWidget.to
     signal valueModified()
+
+    function _notifySection() {
+        let p = root.parent;
+        while (p) {
+            if (typeof p.notifySettingChanged === "function") { p.notifySettingChanged(); return; }
+            p = p.parent;
+        }
+    }
     spacing: 10
 
     RowLayout {
@@ -36,6 +44,9 @@ RowLayout {
         id: spinBoxWidget
         Layout.fillWidth: false
         value: root.value
-        onValueModified: root.valueModified()
+        onValueModified: {
+            root.valueModified();
+            root._notifySection();
+        }
     }
 }

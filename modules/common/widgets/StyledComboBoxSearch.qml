@@ -60,11 +60,21 @@ ComboBox {
     background: Rectangle {
         anchors.fill: parent
         anchors.rightMargin: root.splitIndicator ? root.indicator.width + 2 : 0
-        topLeftRadius: root.buttonRadius
-        bottomLeftRadius: root.buttonRadius
-        topRightRadius: root.splitIndicator ? Appearance.rounding.unsharpenmore : root.buttonRadius
+        property real openRadius: root.popup.visible ? Appearance.rounding.small : root.buttonRadius
+        topLeftRadius: openRadius
+        bottomLeftRadius: openRadius
+        topRightRadius: root.splitIndicator ? Appearance.rounding.unsharpenmore : openRadius
         bottomRightRadius: topRightRadius
         color: (root.down && !root.popup.visible) ? root.colBackgroundActive : root.hovered ? root.colBackgroundHover : root.colBackground
+
+        Behavior on openRadius {
+            enabled: root.visible
+            NumberAnimation {
+                duration: Appearance.animation.elementMoveSmall.duration
+                easing.type: Appearance.animation.elementMoveSmall.type
+                easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+            }
+        }
 
         Behavior on color {
             ColorAnimation {
@@ -109,10 +119,11 @@ ComboBox {
 
             rotation: root.popup.visible ? 180 : 0
             Behavior on rotation {
+                enabled: root.visible
                 NumberAnimation {
-                    duration: Appearance.animation.elementMoveFast.duration
-                    easing.type: Appearance.animation.elementMoveFast.type
-                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                    duration: Appearance.animation.elementMoveSmall.duration
+                    easing.type: Appearance.animation.elementMoveSmall.type
+                    easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
                 }
             }
         }
@@ -185,7 +196,7 @@ ComboBox {
             background: Rectangle {
                 anchors.fill: parent
                 anchors.bottomMargin: 2
-                radius: Appearance.rounding.small
+                radius: itemDelegate.selected ? (height / 2) : Appearance.rounding.small
                 color: itemDelegate.color
                 Behavior on color {
                     ColorAnimation {
@@ -245,6 +256,7 @@ ComboBox {
             320
         )
         padding: 8
+        transformOrigin: root.popupAbove ? Item.Bottom : Item.Top
 
         onVisibleChanged: {
             if (visible) {
@@ -260,19 +272,41 @@ ComboBox {
         }
 
         enter: Transition {
-            PropertyAnimation {
-                properties: "opacity"; to: 1
-                duration: Appearance.animation.elementMoveFast.duration
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            ParallelAnimation {
+                NumberAnimation {
+                    property: "opacity"
+                    from: 0
+                    to: 1
+                    duration: Appearance.animation.elementMoveFast.duration
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                }
+                NumberAnimation {
+                    property: "scale"
+                    from: 0.95
+                    to: 1.0
+                    duration: 210
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.expressiveDropExpand
+                }
             }
         }
         exit: Transition {
-            PropertyAnimation {
-                properties: "opacity"; to: 0
-                duration: Appearance.animation.elementMoveFast.duration
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            ParallelAnimation {
+                NumberAnimation {
+                    property: "opacity"
+                    to: 0
+                    duration: 140
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.expressiveSmoothExit
+                }
+                NumberAnimation {
+                    property: "scale"
+                    to: 0.97
+                    duration: 140
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.expressiveSmoothExit
+                }
             }
         }
 

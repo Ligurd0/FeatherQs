@@ -12,6 +12,7 @@ Singleton {
     property bool ready: false
     property int readWriteDelay: 50 // milliseconds
     property bool blockWrites: false
+    signal optionsUpdated()
 
     function setNestedValue(nestedKey, value) {
         let keys = nestedKey.split(".");
@@ -67,7 +68,10 @@ Singleton {
         watchChanges: true
         blockWrites: root.blockWrites
         onFileChanged: fileReloadTimer.restart()
-        onAdapterUpdated: fileWriteTimer.restart()
+        onAdapterUpdated: {
+            fileWriteTimer.restart();
+            root.optionsUpdated();
+        }
         onLoaded: root.ready = true
         onLoadFailed: error => {
             if (error == FileViewError.FileNotFound) {
@@ -862,6 +866,12 @@ Singleton {
                 }
                 property JsonObject annotation: JsonObject {
                     property bool useSatty: false
+                }
+                property JsonObject ocr: JsonObject {
+                    property bool autoDetect: false
+                    property bool useInterfaceLanguage: false
+                    property list<string> languages: ["ru", "en"]
+                    property string language: "ru_en" // synced serialized spec for legacy compatibility
                 }
             }
 

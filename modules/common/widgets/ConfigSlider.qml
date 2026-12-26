@@ -17,6 +17,14 @@ RowLayout {
     property alias stepSize: slider.stepSize
     readonly property alias pressed: slider.pressed
     signal moved()
+
+    function _notifySection() {
+        let p = root.parent;
+        while (p) {
+            if (typeof p.notifySettingChanged === "function") { p.notifySettingChanged(); return; }
+            p = p.parent;
+        }
+    }
     property bool usePercentTooltip: true
     property real from: slider.from
     property real to: slider.to
@@ -54,6 +62,9 @@ RowLayout {
         value: root.value
         from: root.from
         to: root.to
-        onMoved: root.moved()
+        onMoved: {
+            root.moved();
+            root._notifySection();
+        }
     }
 }

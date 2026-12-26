@@ -35,6 +35,18 @@ PanelWindow {
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
     property var phase: RegionSelection.Phase.Select
     signal dismiss()
+    signal runTrackedTask(int snipAction, var command, var targetScreen)
+
+    onActionChanged: {
+        if (root.action === RegionSelection.SnipAction.CharRecognition) {
+            ScreenshotAction.prewarmOcr();
+        }
+    }
+    Component.onCompleted: {
+        if (root.action === RegionSelection.SnipAction.CharRecognition) {
+            ScreenshotAction.prewarmOcr();
+        }
+    }
 
     // Styles
     property string screenshotDir: Directories.screenshotTemp
@@ -312,7 +324,9 @@ PanelWindow {
         // Validity check
         if (root.regionWidth <= 0 || root.regionHeight <= 0) {
             console.warn("[Region Selector] Invalid region size, skipping snip.");
+            Quickshell.execDetached(["rm", "-f", root.screenshotPath]);
             root.dismiss();
+            return;
         }
 
         // Clamp region to screen bounds
@@ -340,6 +354,16 @@ PanelWindow {
             Config.options.screenRecord.systemAudio, //
             Config.options.screenRecord.microphone
         )
+        const isTrackedAsyncAction = (
+            root.action === RegionSelection.SnipAction.CharRecognition
+            || root.action === RegionSelection.SnipAction.Search
+            || root.action === RegionSelection.SnipAction.QrCode
+        );
+        if (isTrackedAsyncAction) {
+            root.runTrackedTask(root.action, command, root.screen);
+            root.dismiss();
+            return;
+        }
         Quickshell.execDetached(command);
         if (root.action == RegionSelection.SnipAction.Record || root.action == RegionSelection.SnipAction.RecordWithSound) {
             const isFullScreenRegion = root.isScreenMode
@@ -398,6 +422,7 @@ PanelWindow {
             root.draggingY = mouse.y;
             root.dragging = true;
             root.mouseButton = mouse.button;
+            root.points = root.isCircleSelection ? [Qt.point(mouse.x, mouse.y)] : [];
         }
         onReleased: (mouse) => {
             if (root.isScreenMode) {
@@ -413,16 +438,35 @@ PanelWindow {
             }
             // Circle dragging?
             else if (root.selectionMode === RegionSelection.SelectionMode.Circle) {
-                const padding = Config.options.regionSelector.circle.padding + Config.options.regionSelector.circle.strokeWidth / 2;
-                const dragPoints = (root.points.length > 0) ? root.points : [{ x: mouseArea.mouseX, y: mouseArea.mouseY }];
-                const maxX = Math.max(...dragPoints.map(p => p.x));
-                const minX = Math.min(...dragPoints.map(p => p.x));
-                const maxY = Math.max(...dragPoints.map(p => p.y));
-                const minY = Math.min(...dragPoints.map(p => p.y));
-                root.regionX = minX - padding;
-                root.regionY = minY - padding;
-                root.regionWidth = maxX - minX + padding * 2;
-                root.regionHeight = maxY - minY + padding * 2;
+                let minX = root.dragStartX, maxX = root.dragStartX;
+                let minY = root.dragStartY, maxY = root.dragStartY;
+                for (let i = 0; i < root.points.length; ++i) {
+                    const px = root.points[i].x;
+                    const py = root.points[i].y;
+                    if (px < minX) minX = px;
+                    if (px > maxX) maxX = px;
+                    if (py < minY) minY = py;
+                    if (py > maxY) maxY = py;
+                }
+                if (mouse.x < minX) minX = mouse.x;
+                if (mouse.x > maxX) maxX = mouse.x;
+                if (mouse.y < minY) minY = mouse.y;
+                if (mouse.y > maxY) maxY = mouse.y;
+
+                if ((maxX - minX) < 6 && (maxY - minY) < 6) {
+                    if (root.targetedRegionValid()) {
+                        root.setRegionToTargeted();
+                    } else {
+                        root.regionWidth = 0;
+                        root.regionHeight = 0;
+                    }
+                } else {
+                    const padding = Config.options.regionSelector.circle.padding + Config.options.regionSelector.circle.strokeWidth / 2;
+                    root.regionX = minX - padding;
+                    root.regionY = minY - padding;
+                    root.regionWidth = maxX - minX + padding * 2;
+                    root.regionHeight = maxY - minY + padding * 2;
+                }
             }
             root.snip();
         }
@@ -433,7 +477,15 @@ PanelWindow {
             root.draggingY = mouse.y;
             root.dragDiffX = mouse.x - root.dragStartX;
             root.dragDiffY = mouse.y - root.dragStartY;
-            root.points.push({ x: mouse.x, y: mouse.y });
+            if (root.isCircleSelection) {
+                const n = root.points.length;
+                const last = n > 0 ? root.points[n - 1] : null;
+                const pdx = last ? (mouse.x - last.x) : 999;
+                const pdy = last ? (mouse.y - last.y) : 999;
+                if (pdx * pdx + pdy * pdy >= 4) {
+                    root.points.push(Qt.point(mouse.x, mouse.y));
+                }
+            }
         }
         
         Loader {

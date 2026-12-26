@@ -34,6 +34,61 @@ ColumnLayout {
     property real flashPop: 0
     property real flashTint: 0
 
+    readonly property var _morphShapes: [
+        MaterialShape.Shape.Cookie4Sided,
+        MaterialShape.Shape.Clover4Leaf,
+        MaterialShape.Shape.PuffyDiamond,
+        MaterialShape.Shape.Cookie6Sided,
+        MaterialShape.Shape.Pentagon,
+        MaterialShape.Shape.Gem,
+        MaterialShape.Shape.SoftBurst,
+        MaterialShape.Shape.Flower
+    ]
+    readonly property var _collapsedShape: root.shape === MaterialShape.Shape.Circle
+        ? MaterialShape.Shape.Cookie4Sided
+        : MaterialShape.Shape.Circle
+    property var _activeShape: root.shape
+    property bool _hasChangedShape: false
+    property int _morphIndex: 0
+    property real _badgePopScale: 1.0
+    property real _headerPressScale: headerMouseArea.pressed ? 0.92 : 1.0
+    property double _lastMorphMs: 0
+
+    Behavior on _headerPressScale {
+        enabled: root._initialized && root.visible
+        NumberAnimation {
+            duration: Appearance.animation.clickBounce.duration
+            easing.type: Appearance.animation.clickBounce.type
+            easing.bezierCurve: Appearance.animation.clickBounce.bezierCurve
+        }
+    }
+
+    onShapeChanged: {
+        if (!root._hasChangedShape) {
+            root._activeShape = root.shape
+        }
+    }
+
+    function notifySettingChanged() {
+        if (!root._initialized || !root.visible || root._visualCollapsed) return
+        const now = Date.now()
+        if (now - root._lastMorphMs < 360) return
+        root._lastMorphMs = now
+        const ring = root._morphShapes
+        let nextShape = root._activeShape
+        for (let step = 0; step < ring.length; step++) {
+            const candidate = ring[(root._morphIndex + step) % ring.length]
+            if (candidate !== root._activeShape && candidate !== root._collapsedShape) {
+                nextShape = candidate
+                root._morphIndex = (root._morphIndex + step + 1) % ring.length
+                break
+            }
+        }
+        root._hasChangedShape = true
+        root._activeShape = nextShape
+        badgeExpandPop.restart()
+    }
+
     function _findContentPage() {
         if (root.contentPage) return root.contentPage
         let p = root.parent
@@ -163,6 +218,7 @@ ColumnLayout {
             root._animHeight = fromH
             root._setCollapseAnimating(true)
             root._visualCollapsed = true
+            if (root.visible) badgeCollapsePop.restart()
             root._runHeightAnim(fromH, 0)
         } else {
             const wasUnloaded = root._useLazy && !sectionLoader.item
@@ -170,6 +226,7 @@ ColumnLayout {
             root._animHeight = fromH
             root._setCollapseAnimating(true)
             root._visualCollapsed = false
+            if (root.visible) badgeExpandPop.restart()
             if (wasUnloaded) {
                 root._isMaterialized = true
                 Qt.callLater(() => {
@@ -191,14 +248,63 @@ ColumnLayout {
     }
 
     Component.onCompleted: {
-        if (root._useLazy) {
-            root._resolvedPage = root._findContentPage()
-        }
+        root._resolvedPage = root._findContentPage()
         Qt.callLater(() => {
             if (!root || !root._alive) return
             root._initialized = true
             if (root._useLazy && typeof root._updateMaterialized === "function") root._updateMaterialized()
         })
+    }
+
+    Connections {
+        target: Config
+        enabled: root._initialized && root.visible && !root._visualCollapsed
+        function onOptionsUpdated() {
+            const page = root._resolvedPage
+            if (page && page.lastInteractedSection === root && (Date.now() - page.lastCollapseMs) >= 200) {
+                root.notifySettingChanged()
+            }
+        }
+    }
+
+    SequentialAnimation {
+        id: badgeExpandPop
+        NumberAnimation {
+            target: root
+            property: "_badgePopScale"
+            to: 1.13
+            duration: 115
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+        }
+        NumberAnimation {
+            target: root
+            property: "_badgePopScale"
+            to: 1.0
+            duration: 190
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial
+        }
+    }
+
+    SequentialAnimation {
+        id: badgeCollapsePop
+        NumberAnimation {
+            target: root
+            property: "_badgePopScale"
+            to: 0.90
+            duration: 100
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+        }
+        NumberAnimation {
+            target: root
+            property: "_badgePopScale"
+            to: 1.0
+            duration: 170
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial
+        }
     }
 
     Connections {
@@ -245,6 +351,7 @@ ColumnLayout {
 
     function toggleCollapsed() {
         if (!root.collapsible) return
+        if (root._resolvedPage) root._resolvedPage.lastCollapseMs = Date.now()
         let list = Config.options.settings.collapsedSections.slice()
         const idx = list.indexOf(root.sectionId)
         if (idx === -1) list.push(root.sectionId)
@@ -268,11 +375,12 @@ ColumnLayout {
             spacing: 6
 
             MaterialShapeWrappedMaterialSymbol {
+                id: sectionBadge
                 text: root.icon
                 iconSize: Appearance.font.pixelSize.large + 1
-                wrappedShape: root.shape
+                wrappedShape: root._visualCollapsed ? root._collapsedShape : root._activeShape
                 color: bgColor
-                scale: 1 + 0.3 * root.flashPop
+                scale: (1 + 0.3 * root.flashPop) * root._badgePopScale * root._headerPressScale
             }
             StyledText {
                 text: root.title
@@ -329,14 +437,24 @@ ColumnLayout {
                 iconSize: Appearance.font.pixelSize.larger
                 color: Appearance.colors.colOnSecondaryContainer
                 opacity: root._visualCollapsed ? 0.7 : 0
+                rotation: root._visualCollapsed ? 0 : 180
                 Behavior on opacity {
                     enabled: root._initialized
                     NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                }
+                Behavior on rotation {
+                    enabled: root._initialized && root.visible
+                    NumberAnimation {
+                        duration: Appearance.animation.elementMoveSmall.duration
+                        easing.type: Appearance.animation.elementMoveSmall.type
+                        easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+                    }
                 }
             }
         }
 
         MouseArea {
+            id: headerMouseArea
             anchors.fill: parent
             enabled: root.collapsible
             cursorShape: root.collapsible ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -348,6 +466,14 @@ ColumnLayout {
         id: bodyWrapper
         Layout.fillWidth: true
         clip: root._visualCollapsed || root._collapseAnimating
+
+        HoverHandler {
+            onHoveredChanged: {
+                if (hovered && root._resolvedPage) {
+                    root._resolvedPage.lastInteractedSection = root
+                }
+            }
+        }
         readonly property real _rawContentHeight: root._useLazy
             ? (sectionLoader.item
                 ? sectionLoader.item.implicitHeight

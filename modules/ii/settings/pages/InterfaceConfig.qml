@@ -1268,7 +1268,7 @@ ContentPage {
             title: Translation.tr("Region selector (screen snipping/Google Lens)")
 
             contentPage: page
-            estimatedHeight: 560
+            estimatedHeight: 960
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -1300,6 +1300,13 @@ ContentPage {
                                 Config.options.regionSelector.targetRegions.content = checked;
                             }
                         }
+                    }
+                }
+
+                ContentSubsection {
+                    title: Translation.tr("Text recognition (OCR)")
+                    OcrLanguageConstructor {
+                        text: Translation.tr("Recognition languages")
                     }
                 }
 

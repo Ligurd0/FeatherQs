@@ -22,8 +22,17 @@ ComboBox {
     Layout.fillWidth: true
 
     background: Rectangle {
-        radius: root.buttonRadius
+        radius: root.popup.visible ? Appearance.rounding.small : root.buttonRadius
         color: root.glassActive ? ((root.down && !root.popup.visible) || root.hovered ? ColorUtils.transparentize(root.colBackgroundHover, 0.6) : "transparent") : (root.down && !root.popup.visible) ? root.colBackgroundActive : root.hovered ? root.colBackgroundHover : root.colBackground
+
+        Behavior on radius {
+            enabled: root.visible
+            NumberAnimation {
+                duration: Appearance.animation.elementMoveSmall.duration
+                easing.type: Appearance.animation.elementMoveSmall.type
+                easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+            }
+        }
 
         Loader {
             anchors.fill: parent
@@ -58,10 +67,11 @@ ComboBox {
 
         rotation: root.popup.visible ? 180 : 0
         Behavior on rotation {
+            enabled: root.visible
             NumberAnimation {
-                duration: Appearance.animation.elementMoveFast.duration
-                easing.type: Appearance.animation.elementMoveFast.type
-                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                duration: Appearance.animation.elementMoveSmall.duration
+                easing.type: Appearance.animation.elementMoveSmall.type
+                easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
             }
         }
     }
@@ -126,7 +136,7 @@ ComboBox {
 
         background: Rectangle {
             anchors.fill: parent
-            radius: Appearance.rounding.small
+            radius: root.currentIndex === itemDelegate.index ? (height / 2) : Appearance.rounding.small
             color: itemDelegate.color
 
             Behavior on color {
@@ -181,28 +191,49 @@ ComboBox {
     }
 
     popup: Popup {
-        y: root.height + 4
+        y: root.popupAbove ? -height - 4 : root.height + 4
         width: root.width
         height: Math.min(listView.contentHeight + topPadding + bottomPadding, 300)
         padding: 8
+        transformOrigin: Item.Top
 
         enter: Transition {
-            PropertyAnimation {
-                properties: "opacity"
-                to: 1
-                duration: Appearance.animation.elementMoveFast.duration
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            ParallelAnimation {
+                NumberAnimation {
+                    property: "opacity"
+                    from: 0
+                    to: 1
+                    duration: Appearance.animation.elementMoveFast.duration
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+                }
+                NumberAnimation {
+                    property: "scale"
+                    from: 0.95
+                    to: 1.0
+                    duration: 210
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.expressiveDropExpand
+                }
             }
         }
 
         exit: Transition {
-            PropertyAnimation {
-                properties: "opacity"
-                to: 0
-                duration: Appearance.animation.elementMoveFast.duration
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+            ParallelAnimation {
+                NumberAnimation {
+                    property: "opacity"
+                    to: 0
+                    duration: 140
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.expressiveSmoothExit
+                }
+                NumberAnimation {
+                    property: "scale"
+                    to: 0.97
+                    duration: 140
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.expressiveSmoothExit
+                }
             }
         }
 

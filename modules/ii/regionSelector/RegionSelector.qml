@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import qs
 import qs.modules.common
+import qs.modules.common.utils
 import qs.services
 import QtQuick
 import Quickshell
@@ -16,6 +17,11 @@ Scope {
 
     property var action: RegionSelection.SnipAction.Copy
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
+
+    SnipTaskIndicator {
+        id: snipTaskIndicator
+        prewarm: GlobalStates.regionSelectorOpen
+    }
     
     Variants {
         model: Quickshell.screens
@@ -27,6 +33,9 @@ Scope {
             sourceComponent: RegionSelection {
                 screen: regionSelectorLoader.modelData
                 onDismiss: root.dismiss()
+                onRunTrackedTask: (snipAction, command, targetScreen) => {
+                    snipTaskIndicator.startTask(snipAction, command, targetScreen)
+                }
                 action: root.action
                 selectionMode: root.selectionMode
             }
@@ -61,6 +70,7 @@ Scope {
     }
 
     function ocr() {
+        ScreenshotAction.prewarmOcr()
         root.action = RegionSelection.SnipAction.CharRecognition
         root.selectionMode = RegionSelection.SelectionMode.RectCorners
         GlobalStates.regionSelectorOpen = true

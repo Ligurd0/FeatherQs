@@ -6,9 +6,68 @@
 .import "feature-mapping.js" as FeatureMapping
 .import "utils.js" as Utils
 
+const _morphCache = new WeakMap()
+
+function getCached(start, end) {
+    if (!start || !end) return new Morph(start, end)
+    let inner = _morphCache.get(start)
+    if (!inner) {
+        inner = new WeakMap()
+        _morphCache.set(start, inner)
+    }
+    let cached = inner.get(end)
+    if (!cached) {
+        cached = new Morph(start, end)
+        inner.set(end, cached)
+    }
+    return cached
+}
+
 class Morph {
     constructor(start, end) {
         this.morphMatch = this.match(start, end)
+        const n = this.morphMatch.length
+        this._n = n
+        this._a = new Float64Array(n * 8)
+        this._b = new Float64Array(n * 8)
+        this._parts = new Array(n + 2)
+        for (let i = 0; i < n; i++) {
+            const base = i * 8
+            const pa = this.morphMatch[i].a.points
+            const pb = this.morphMatch[i].b.points
+            for (let j = 0; j < 8; j++) {
+                this._a[base + j] = pa[j]
+                this._b[base + j] = pb[j]
+            }
+        }
+    }
+
+    toSvgPath(progress, scale = 100) {
+        const n = this._n
+        if (n === 0) return ""
+        const a = this._a
+        const b = this._b
+        const parts = this._parts
+        const inv = 1 - progress
+        const s100 = scale * 100
+
+        const x0 = Math.round((a[0] * inv + b[0] * progress) * s100) / 100
+        const y0 = Math.round((a[1] * inv + b[1] * progress) * s100) / 100
+        parts[0] = "M " + x0 + " " + y0
+
+        const last = n - 1
+        for (let i = 0; i < n; i++) {
+            const base = i * 8
+            const c0x = Math.round((a[base + 2] * inv + b[base + 2] * progress) * s100) / 100
+            const c0y = Math.round((a[base + 3] * inv + b[base + 3] * progress) * s100) / 100
+            const c1x = Math.round((a[base + 4] * inv + b[base + 4] * progress) * s100) / 100
+            const c1y = Math.round((a[base + 5] * inv + b[base + 5] * progress) * s100) / 100
+            const ax = i === last ? x0 : Math.round((a[base + 6] * inv + b[base + 6] * progress) * s100) / 100
+            const ay = i === last ? y0 : Math.round((a[base + 7] * inv + b[base + 7] * progress) * s100) / 100
+            parts[i + 1] = "C " + c0x + " " + c0y + " " + c1x + " " + c1y + " " + ax + " " + ay
+        }
+        parts[n + 1] = "Z"
+        return parts.join(" ")
     }
 
     asCubics(progress) {

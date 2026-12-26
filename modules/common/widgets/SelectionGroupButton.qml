@@ -24,6 +24,16 @@ GroupButton {
     horizontalPadding: 12
     verticalPadding: 8 
 
+    scale: root.down ? 0.95 : 1.0
+    Behavior on scale {
+        enabled: root.visible
+        NumberAnimation {
+            duration: Appearance.animation.clickBounce.duration
+            easing.type: Appearance.animation.clickBounce.type
+            easing.bezierCurve: Appearance.animation.clickBounce.bezierCurve
+        }
+    }
+
     colBackground: Appearance.colors.colSecondaryContainer
     colBackgroundHover: Appearance.colors.colSecondaryContainerHover
     colBackgroundActive: Appearance.colors.colSecondaryContainerActive
