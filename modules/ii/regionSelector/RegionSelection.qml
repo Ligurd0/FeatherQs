@@ -50,7 +50,7 @@ PanelWindow {
     property color imageFillColor: ColorUtils.transparentize(imageBorderColor, 0.85)
     property color onBorderColor: "#ff000000"
     property real targetRegionOpacity: Config.options.regionSelector.targetRegions.opacity
-    property bool contentRegionOpacity: Config.options.regionSelector.targetRegions.contentRegionOpacity
+    property real contentRegionOpacity: Config.options.regionSelector.targetRegions.contentRegionOpacity
 
     // Vars for indicators
     readonly property var windows: [...HyprlandData.windowList].sort((a, b) => {
@@ -59,7 +59,7 @@ PanelWindow {
         return a.floating ? -1 : 1;
     })
     readonly property var layers: HyprlandData.layers
-    readonly property real falsePositivePreventionRatio: 0.5
+    readonly property real falsePositivePreventionRatio: 0.85
 
     // Screen & interaction vars
     readonly property var monitor: WM.monitorFor(screen)
@@ -146,7 +146,7 @@ PanelWindow {
 
     function updateTargetedRegion(x, y) {
         // Image regions
-        const clickedRegion = root.isScreenMode ? null : root.imageRegions.find(region => {
+        const clickedRegion = (!root.enableContentRegions || root.isScreenMode) ? null : root.imageRegions.find(region => {
             return region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
         });
         if (clickedRegion) {
@@ -192,6 +192,21 @@ PanelWindow {
     property real regionX: Math.min(dragStartX, draggingX)
     property real regionY: Math.min(dragStartY, draggingY)
 
+    property bool screenshotReady: false
+    property bool contentDetectionStarted: false
+    function maybeStartContentDetection() {
+        if (root.screenshotReady && !root.contentDetectionStarted && root.enableContentRegions && root.phase === RegionSelection.Phase.Select) {
+            root.contentDetectionStarted = true;
+            imageDetectionProcess.running = true;
+        }
+    }
+    onEnableContentRegionsChanged: root.maybeStartContentDetection()
+    onPhaseChanged: {
+        if (root.phase !== RegionSelection.Phase.Select && imageDetectionProcess.running) {
+            imageDetectionProcess.running = false;
+        }
+    }
+
     // Screenshot stuff
     TempScreenshotProcess {
         id: screenshotProc
@@ -200,7 +215,10 @@ PanelWindow {
         screenshotDir: root.screenshotDir
         screenshotPath: root.screenshotPath
         onExited: (exitCode, exitStatus) => {
-            if (root.enableContentRegions) imageDetectionProcess.running = true;
+            if (exitCode === 0) {
+                root.screenshotReady = true;
+                root.maybeStartContentDetection();
+            }
             root.preparationDone = !checkRecordingProc.running;
         }
     }
@@ -237,18 +255,31 @@ PanelWindow {
 
     Process {
         id: imageDetectionProcess
-        command: ["bash", "-c", `${Directories.scriptPath}/images/find-regions-venv.sh ` 
-            + `--hyprctl ` 
-            + `--image '${StringUtils.shellSingleQuoteEscape(root.screenshotPath)}' ` 
-            + `--max-width ${Math.round(root.screen.width * root.falsePositivePreventionRatio)} ` 
-            + `--max-height ${Math.round(root.screen.height * root.falsePositivePreventionRatio)} `]
+        command: [
+            `${Directories.scriptPath}/images/find-regions-venv.sh`,
+            "--hyprctl",
+            "--image", root.screenshotPath,
+            "--screen-width", `${Math.round(root.screen.width)}`,
+            "--screen-height", `${Math.round(root.screen.height)}`,
+            "--max-width", `${Math.round(root.screen.width * root.falsePositivePreventionRatio)}`,
+            "--max-height", `${Math.round(root.screen.height * root.falsePositivePreventionRatio)}`
+        ]
         stdout: StdioCollector {
             id: imageDimensionCollector
             onStreamFinished: {
-                imageRegions = RegionFunctions.filterImageRegions(
-                    JSON.parse(imageDimensionCollector.text),
-                    root.windowRegions
-                );
+                const raw = imageDimensionCollector.text.trim();
+                if (!raw) return;
+                try {
+                    root.imageRegions = RegionFunctions.filterImageRegions(
+                        JSON.parse(raw),
+                        root.enableWindowRegions ? root.windowRegions : []
+                    );
+                    if (!root.dragging && mouseArea.containsMouse) {
+                        root.updateTargetedRegion(mouseArea.mouseX, mouseArea.mouseY);
+                    }
+                } catch (e) {
+                    console.warn("[Region Selector] Failed to parse content regions:", e);
+                }
             }
         }
     }
