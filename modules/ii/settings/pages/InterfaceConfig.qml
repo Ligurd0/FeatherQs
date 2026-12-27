@@ -1268,7 +1268,7 @@ ContentPage {
             title: Translation.tr("Region selector (screen snipping/Google Lens)")
 
             contentPage: page
-            estimatedHeight: 1210
+            estimatedHeight: 1280
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -1361,6 +1361,15 @@ ContentPage {
                     title: Translation.tr("Google Lens")
                         
                     GroupedList {
+                        ConfigSwitch {
+                            buttonIcon: "feature_search"
+                            text: Translation.tr("Circle to Search mode")
+                            description: Translation.tr("Combines text recognition, Screen Translator, and Google Lens")
+                            checked: Config.options.search.imageSearch.enableCircleToSearch
+                            onCheckedChanged: {
+                                Config.options.search.imageSearch.enableCircleToSearch = checked;
+                            }
+                        }
                         ConfigSelectionArray {
                             text: Translation.tr("Selection Type")
                             icon: "ink_selection"

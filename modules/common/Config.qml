@@ -920,6 +920,7 @@ Singleton {
                 property JsonObject imageSearch: JsonObject {
                     property string imageSearchEngineBaseUrl: "https://lens.google.com/uploadbyurl?url="
                     property bool useCircleSelection: false
+                    property bool enableCircleToSearch: true
                 }
                 property JsonObject omni: JsonObject {
                     property bool enableFileSearch: false // Opt-in: "/" path & file search

@@ -291,6 +291,7 @@ Singleton {
                 { displayName: Translation.tr("Circle to Search"),      icon: "gesture",       value: "circle" }
             ]
         ),
+        "interface:Circle to Search mode": root.optionSwitch("search.imageSearch.enableCircleToSearch"),
 
         "bar:Show Background": root.optionSwitch("bar.showBackground"),
         "bar:Overlap windows when center-only": root.optionSwitch("bar.centerOnlyReserveFrame"),

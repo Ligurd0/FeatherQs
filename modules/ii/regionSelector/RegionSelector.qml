@@ -60,6 +60,16 @@ Scope {
     }
 
     function search() {
+        if (Config.options?.search?.imageSearch?.enableCircleToSearch ?? true) {
+            if (GlobalStates.circleToSearchOpen) {
+                GlobalStates.circleToSearchOpen = false
+                return;
+            }
+            GlobalStates.regionSelectorOpen = false
+            GlobalStates.screenTranslatorOpen = false
+            GlobalStates.circleToSearchOpen = true
+            return;
+        }
         root.action = RegionSelection.SnipAction.Search
         if (Config.options.search.imageSearch.useCircleSelection) {
             root.selectionMode = RegionSelection.SelectionMode.Circle

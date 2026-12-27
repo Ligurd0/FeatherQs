@@ -92,12 +92,14 @@ def find_regions(
     min_size=50,
     sigma=0.6,
     resize_factor=0.1,
+    image=None,
 ):
     del quality, k, min_size, sigma, resize_factor  # Legacy CLI compatibility
 
     cv2.setNumThreads(2)
 
-    image = cv2.imread(image_path)
+    if image is None:
+        image = cv2.imread(image_path)
     if image is None:
         print(f'Error: Could not load image {image_path}', file=sys.stderr)
         sys.exit(1)

@@ -6,6 +6,7 @@ import gc
 import json
 import os
 import re
+import select
 import socket
 import subprocess
 import sys
@@ -13,9 +14,10 @@ import time
 import unicodedata
 
 RUNTIME_DIR = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', 'quickshell')
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 LOCK_PATH = os.path.join(RUNTIME_DIR, 'ocr-daemon.lock')
 SOCK_PATH = os.path.join(RUNTIME_DIR, 'ocr-daemon.sock')
-DEFAULT_IDLE_TIMEOUT = float(os.environ.get('OCR_IDLE_TIMEOUT', '120'))
+DEFAULT_IDLE_TIMEOUT = float(os.environ.get('OCR_IDLE_TIMEOUT', '60'))
 DEFAULT_LANG = 'ru,en'
 DEFAULT_LANGS = ('ru', 'en')
 OPENVINO_CACHE_DIR = os.path.join(
@@ -635,20 +637,59 @@ def _attach_dual_script_decoder(text_rec, np, mask_kind, extra_cyr=frozenset()):
     if len(lat_map) <= 1 or len(pri_map) <= 1:
         return False
 
-    def _ctc_collapse(indices, probs):
+    def _ctc_collapse(indices, probs, return_cols=False):
         out_chars = []
         confs = []
+        cols = []
         prev = -1
-        for idx, pr in zip(indices, probs):
+        for t, (idx, pr) in enumerate(zip(indices, probs)):
             idx = int(idx)
             if idx != 0 and idx != prev:
                 out_chars.append(char_list[idx])
                 confs.append(float(pr))
+                if return_cols:
+                    cols.append(t)
             prev = idx
-        return ''.join(out_chars), (float(np.mean(confs)) if confs else 0.0)
+        mean_c = float(np.mean(confs)) if confs else 0.0
+        if return_cols:
+            return ''.join(out_chars), mean_c, cols
+        return ''.join(out_chars), mean_c
 
-    def _dual_script_decode_batch(preds_3d):
+    def _build_dual_script_word_meta(text, cols, steps, wh_ratio, max_wh_ratio):
+        if not text or not cols or len(cols) != len(text):
+            return None
+        spans = []
+        cur_chars = []
+        cur_cols = []
+        cur_is_cjk = None
+        for i, ch in enumerate(text):
+            c = int(cols[i])
+            if ch.isspace():
+                if cur_chars:
+                    spans.append((''.join(cur_chars), cur_cols[0], cur_cols[-1]))
+                    cur_chars = []
+                    cur_cols = []
+                    cur_is_cjk = None
+                continue
+            ch_cjk = _is_cjk_or_kana_char(ch)
+            if cur_chars and (ch_cjk or cur_is_cjk):
+                spans.append((''.join(cur_chars), cur_cols[0], cur_cols[-1]))
+                cur_chars = []
+                cur_cols = []
+            cur_chars.append(ch)
+            cur_cols.append(c)
+            cur_is_cjk = ch_cjk
+        if cur_chars:
+            spans.append((''.join(cur_chars), cur_cols[0], cur_cols[-1]))
+        ratio = (float(wh_ratio) / float(max_wh_ratio)) if (max_wh_ratio and max_wh_ratio > 0 and wh_ratio) else 1.0
+        line_txt_len = float(steps) * ratio
+        if line_txt_len <= 0:
+            line_txt_len = float(steps)
+        return {'spans': spans, 'line_txt_len': line_txt_len}
+
+    def _dual_script_decode_batch(preds_3d, return_word_box=False, wh_ratio_list=None, max_wh_ratio=1.0):
         results = []
+        word_metas = [] if return_word_box else None
         for b in range(preds_3d.shape[0]):
             probs = preds_3d[b]
             steps = probs.shape[0]
@@ -793,14 +834,22 @@ def _attach_dual_script_decoder(text_rec, np, mask_kind, extra_cyr=frozenset()):
                     chosen_idx[t0:t1] = lat_idx[t0:t1]
                     chosen_prob[t0:t1] = lat_prob[t0:t1]
 
-            results.append(_ctc_collapse(chosen_idx, chosen_prob))
-        return results
+            if return_word_box:
+                txt, conf, cols = _ctc_collapse(chosen_idx, chosen_prob, return_cols=True)
+                results.append((txt, conf))
+                wh_ratio = wh_ratio_list[b] if (wh_ratio_list is not None and b < len(wh_ratio_list)) else 1.0
+                word_metas.append(_build_dual_script_word_meta(txt, cols, steps, wh_ratio, max_wh_ratio))
+            else:
+                results.append(_ctc_collapse(chosen_idx, chosen_prob))
+        return results, (word_metas if return_word_box else [None] * len(results))
 
     orig_session = text_rec.session
     text_rec.session.infer_argmax = lambda batch: orig_session(batch)
-    text_rec.postprocess_op = lambda preds, return_word_box=False, **kw: (
-        _dual_script_decode_batch(preds),
-        [None] * len(preds),
+    text_rec.postprocess_op = lambda preds, return_word_box=False, **kw: _dual_script_decode_batch(
+        preds,
+        return_word_box=return_word_box,
+        wh_ratio_list=kw.get('wh_ratio_list'),
+        max_wh_ratio=kw.get('max_wh_ratio', 1.0),
     )
     return True
 
@@ -808,19 +857,31 @@ def _attach_dual_script_decoder(text_rec, np, mask_kind, extra_cyr=frozenset()):
 def _attach_crop_enhancer(engine, cv2, np):
     orig_crop_regions = engine.crop_text_regions
     engine._last_line_crops = []
+    engine._last_crop_pads = []
 
     def _padded_crop_regions(img, boxes):
+        crop_pads = []
         if boxes is not None and len(boxes) > 0:
             img_h, img_w = img.shape[:2]
             boxes = boxes.copy()
             for i in range(len(boxes)):
                 b = boxes[i]
+                orig_x0 = float(np.min(b[:, 0]))
+                orig_x1 = float(np.max(b[:, 0]))
+                orig_bw = max(1.0, orig_x1 - orig_x0)
                 bh = max(float(np.max(b[:, 1]) - np.min(b[:, 1])), 1.0)
                 pad_x = max(3.0, bh * 0.16)
                 b[0, 0] = max(0.0, b[0, 0] - pad_x)
                 b[3, 0] = max(0.0, b[3, 0] - pad_x)
                 b[1, 0] = min(float(img_w), b[1, 0] + pad_x)
                 b[2, 0] = min(float(img_w), b[2, 0] + pad_x)
+                # Store scale-invariant relative padding fractions so RapidOCR internal max_side_len resize never skews word coords
+                pad_x0 = float(np.min(b[:, 0]))
+                pad_x1 = float(np.max(b[:, 0]))
+                crop_pads.append((
+                    max(0.0, (orig_x0 - pad_x0) / orig_bw),
+                    max(0.0, (pad_x1 - orig_x1) / orig_bw),
+                ))
         crops = orig_crop_regions(img, boxes)
         out = []
         for c in crops:
@@ -830,6 +891,7 @@ def _attach_crop_enhancer(engine, cv2, np):
                 c = cv2.resize(c, (nw, 48), interpolation=cv2.INTER_CUBIC)
             out.append(c)
         engine._last_line_crops = list(out)
+        engine._last_crop_pads = crop_pads
         return out
 
     engine.crop_text_regions = _padded_crop_regions
@@ -915,6 +977,10 @@ def _is_line_confidently_resolved(cands, w=0, h=0):
     for c in cands:
         if c['text'] and c['score'] >= 0.80 and _count_exclusive_anchors(c['text'], frozenset(('cyr',))) >= 1:
             return True
+    if v6 and v6['score'] >= 0.85 and _count_exclusive_anchors(v6['text'], frozenset(('cjk',))) >= 1:
+        return True
+    if v6 and v6['score'] >= 0.82 and _count_exclusive_anchors(v6['text'], frozenset(('lat_diacritic',))) >= 1:
+        return True
     if pri and v6:
         pri_has_alpha = any(ch.isalpha() for ch in pri['text'])
         v6_has_alpha = any(ch.isalpha() for ch in v6['text'])
@@ -931,15 +997,34 @@ def _is_line_confidently_resolved(cands, w=0, h=0):
             and any(('A' <= ch <= 'Z') or ('a' <= ch <= 'z') for ch in pri['text'])
         ):
             return True
-    if v6 and v6['score'] >= 0.92 and _count_exclusive_anchors(v6['text'], frozenset(('cjk',))) >= 2:
-        return True
+        if (
+            v6['score'] >= 0.76
+            and pri['score'] >= 0.50
+            and all(ord(ch) < 128 for ch in v6['text'])
+            and sum(1 for ch in v6['text'] if ('A' <= ch <= 'Z') or ('a' <= ch <= 'z')) >= 2
+            and any(('A' <= ch <= 'Z') or ('a' <= ch <= 'z') for ch in pri['text'])
+        ):
+            return True
+        if (
+            pri['text']
+            and v6['text']
+            and pri['text'].lower() == v6['text'].lower()
+            and max(pri['score'], v6['score']) >= 0.50
+        ):
+            return True
+    if pri and pri['text'] and not any(ch.isalnum() for ch in pri['text']) and pri['score'] >= 0.50:
+        if not v6 or not v6['text'] or not any(ch.isalnum() for ch in v6['text']):
+            return True
     if pri and w > 0 and h > 0:
         if pri['text'] and w <= h * 2.2 and not any(ch.isalpha() for ch in pri['text']) and pri['score'] >= 0.78:
             return True
-        if w <= h * 1.9 and h <= 56:
+        if w <= h * 1.85 and h <= 56:
             best_c = max(cands, key=lambda c: c['score'])
             bt = best_c['text']
-            if bt and len(bt) <= 2 and best_c['score'] >= 0.72 and (all(ord(ch) < 128 for ch in bt) or bt in _ICON_SYMBOLS):
+            if bt and len(bt) <= 2 and best_c['score'] >= 0.52 and (
+                all(ord(ch) < 128 or ch in _ICON_SYMBOLS or ch in '□оО' for ch in bt)
+                or not any(ch.isalnum() for ch in bt)
+            ):
                 return True
         if w <= h * 1.35 and h <= 48 and max(c['score'] for c in cands) >= 0.45:
             return True
@@ -951,61 +1036,77 @@ def _should_skip_secondary_v6(txt, score, w, h, primary_spec):
         return False
     if not txt:
         return False
-    if _count_exclusive_anchors(txt, frozenset(('cyr',))) >= 1 and score >= 0.84:
+    if _count_exclusive_anchors(txt, frozenset(('cyr',))) >= 1 and score >= 0.82:
         return True
     has_alpha = any(ch.isalpha() for ch in txt)
-    if not has_alpha and w <= h * 2.2 and score >= 0.80:
+    if not has_alpha and score >= 0.82:
         return True
+    if not has_alpha and w <= h * 1.75 and h <= 56 and len(txt) <= 2 and score >= 0.56:
+        return True
+    is_ascii = all(ord(ch) < 128 for ch in txt)
+    if is_ascii and any(ch.isdigit() for ch in txt) and score >= 0.90:
+        return True
+    if has_alpha and is_ascii and not _SUSPICIOUS_GERMAN_B_RE.search(txt):
+        if score >= 0.945:
+            return True
+        if score >= 0.91 and _FAST_EN_SKIP_RE.search(txt):
+            return True
     if w <= h * 1.45 and h <= 50 and len(txt) <= 1 and score >= 0.70:
-        return True
-    if (
-        has_alpha
-        and all(ord(ch) < 128 for ch in txt)
-        and score >= 0.96
-        and not _SUSPICIOUS_GERMAN_B_RE.search(txt)
-        and _FAST_EN_SKIP_RE.search(txt)
-    ):
         return True
     return False
 
 
-def _rec_width_aware(engine, crops_list, text_rec_input_cls):
+def _rec_width_aware(engine, crops_list, text_rec_input_cls, return_word_box=False):
     if not crops_list:
-        return [], []
+        return ([], [], []) if return_word_box else ([], [])
     if len(crops_list) == 1:
-        r = engine.text_rec(text_rec_input_cls(img=crops_list, return_word_box=False))
+        r = engine.text_rec(text_rec_input_cls(img=crops_list, return_word_box=return_word_box))
         rt = list(getattr(r, 'txts', None) or [])
         rs = list(getattr(r, 'scores', None) or [])
-        return [str(rt[0]).strip() if rt else ''], [float(rs[0]) if rs else 0.0]
+        t_out = [str(rt[0]).strip() if rt else '']
+        s_out = [float(rs[0]) if rs else 0.0]
+        if return_word_box:
+            rw = list(getattr(r, 'word_results', None) or [])
+            return t_out, s_out, [rw[0] if rw else None]
+        return t_out, s_out
 
     narrow_idx = [i for i, c in enumerate(crops_list) if c.shape[1] <= c.shape[0] * 10]
     wide_idx = [i for i, c in enumerate(crops_list) if c.shape[1] > c.shape[0] * 10]
     txts = [''] * len(crops_list)
     scores = [0.0] * len(crops_list)
+    words = [None] * len(crops_list) if return_word_box else None
     orig_batch = getattr(engine.text_rec, 'rec_batch_num', 4)
     try:
         if narrow_idx:
             engine.text_rec.rec_batch_num = 4
-            r = engine.text_rec(text_rec_input_cls(img=[crops_list[i] for i in narrow_idx], return_word_box=False))
+            r = engine.text_rec(text_rec_input_cls(img=[crops_list[i] for i in narrow_idx], return_word_box=return_word_box))
             rt = list(getattr(r, 'txts', None) or [])
             rs = list(getattr(r, 'scores', None) or [])
+            rw = list(getattr(r, 'word_results', None) or []) if return_word_box else None
             for pos, orig in enumerate(narrow_idx):
                 if pos < len(rt):
                     txts[orig] = str(rt[pos]).strip()
                 if pos < len(rs):
                     scores[orig] = float(rs[pos])
+                if return_word_box and rw is not None and pos < len(rw):
+                    words[orig] = rw[pos]
         if wide_idx:
             engine.text_rec.rec_batch_num = 1
-            r = engine.text_rec(text_rec_input_cls(img=[crops_list[i] for i in wide_idx], return_word_box=False))
+            r = engine.text_rec(text_rec_input_cls(img=[crops_list[i] for i in wide_idx], return_word_box=return_word_box))
             rt = list(getattr(r, 'txts', None) or [])
             rs = list(getattr(r, 'scores', None) or [])
+            rw = list(getattr(r, 'word_results', None) or []) if return_word_box else None
             for pos, orig in enumerate(wide_idx):
                 if pos < len(rt):
                     txts[orig] = str(rt[pos]).strip()
                 if pos < len(rs):
                     scores[orig] = float(rs[pos])
+                if return_word_box and rw is not None and pos < len(rw):
+                    words[orig] = rw[pos]
     finally:
         engine.text_rec.rec_batch_num = orig_batch
+    if return_word_box:
+        return txts, scores, words
     return txts, scores
 
 
@@ -1121,22 +1222,25 @@ def _get_sec_engine(entry):
     return entry['engine']
 
 
-def _run_rec_batch(engine, crops_list, text_rec_input_cls, use_ov):
+def _run_rec_batch(engine, crops_list, text_rec_input_cls, use_ov, return_word_box=False):
     if not crops_list:
-        return [], []
+        return ([], [], []) if return_word_box else ([], [])
     if not use_ov:
-        return _rec_width_aware(engine, crops_list, text_rec_input_cls)
-    r = engine.text_rec(text_rec_input_cls(img=crops_list, return_word_box=False))
+        return _rec_width_aware(engine, crops_list, text_rec_input_cls, return_word_box=return_word_box)
+    r = engine.text_rec(text_rec_input_cls(img=crops_list, return_word_box=return_word_box))
     rt = list(getattr(r, 'txts', None) or [])
     rs = list(getattr(r, 'scores', None) or [])
     n = len(crops_list)
-    return (
-        [str(rt[i]).strip() if i < len(rt) else '' for i in range(n)],
-        [float(rs[i]) if i < len(rs) else 0.0 for i in range(n)],
-    )
+    txts = [str(rt[i]).strip() if i < len(rt) else '' for i in range(n)]
+    scores = [float(rs[i]) if i < len(rs) else 0.0 for i in range(n)]
+    if return_word_box:
+        rw = list(getattr(r, 'word_results', None) or [])
+        words = [rw[i] if i < len(rw) else None for i in range(n)]
+        return txts, scores, words
+    return txts, scores
 
 
-def _run_ocr_raw(bundle, image_path, crop_str=None):
+def _run_ocr_raw(bundle, image_path, crop_str=None, include_words=False):
     engine = bundle['engine']
     primary_spec = bundle['primary_spec']
     secondaries = bundle['secondaries']
@@ -1218,9 +1322,12 @@ def _run_ocr_raw(bundle, image_path, crop_str=None):
     padded = cv2.copyMakeBorder(work, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
 
     engine._last_line_crops = []
+    engine._last_crop_pads = []
     used_det_fallback = False
+    word_metas = []
+    crop_pads = []
 
-    if not secondaries:
+    if not secondaries and not include_words:
         result = engine(padded, use_det=True, use_cls=False, use_rec=True)
         txts = list(getattr(result, 'txts', None) or [])
         scores = list(getattr(result, 'scores', None) or [1.0] * len(txts))
@@ -1231,6 +1338,7 @@ def _run_ocr_raw(bundle, image_path, crop_str=None):
         det_out = engine(padded, use_det=True, use_cls=False, use_rec=False)
         det_boxes = getattr(det_out, 'boxes', None)
         crops = list(getattr(engine, '_last_line_crops', []) or [])
+        raw_pads = list(getattr(engine, '_last_crop_pads', []) or [])
         normal_secs = [entry for entry in secondaries if not entry['spec'].get('low_conf_only')]
         low_conf_secs = [entry for entry in secondaries if entry['spec'].get('low_conf_only')]
 
@@ -1240,65 +1348,86 @@ def _run_ocr_raw(bundle, image_path, crop_str=None):
             keep_det = [i for i, c in enumerate(crops) if c.shape[0] >= 10 and c.shape[1] >= 12]
             det_boxes = [det_boxes[i] for i in keep_det]
             crops = [crops[i] for i in keep_det]
+            raw_pads = [raw_pads[i] if i < len(raw_pads) else None for i in keep_det]
             n = len(crops)
             if n == 0:
                 boxes = None
                 txts = []
                 scores = []
                 cyr_post_flags = []
+                word_metas = []
+                crop_pads = []
             else:
-                txts, scores = _run_rec_batch(engine, crops, TextRecInput, use_ov)
+                if include_words:
+                    txts, scores, word_metas = _run_rec_batch(engine, crops, TextRecInput, use_ov, return_word_box=True)
+                else:
+                    txts, scores = _run_rec_batch(engine, crops, TextRecInput, use_ov)
+                    word_metas = [None] * n
                 cyr_post_flags = [primary_spec['cyr_post']] * n
+                crop_pads = raw_pads
 
-                pri_anchors = primary_spec['anchor_kinds']
-                idxs = [
-                    i for i in range(n)
-                    if not (
-                        (pri_anchors and txts[i] and _count_exclusive_anchors(txts[i], pri_anchors) >= 1 and scores[i] >= 0.88)
-                        or (normal_secs and _should_skip_secondary_v6(txts[i], scores[i], crops[i].shape[1], crops[i].shape[0], primary_spec))
-                    )
-                ]
-                if idxs:
-                    per_line_cands = {
-                        i: [{'text': txts[i], 'score': scores[i], 'spec': primary_spec}]
-                        for i in idxs
-                    }
-                    if normal_secs:
-                        batch_crops = [crops[i] for i in idxs]
-                        for sec_entry in normal_secs:
-                            sec_engine = _get_sec_engine(sec_entry)
-                            sec_spec = sec_entry['spec']
-                            t_list, s_list = _run_rec_batch(sec_engine, batch_crops, TextRecInput, use_ov)
-                            for pos, orig_idx in enumerate(idxs):
-                                if pos < len(t_list):
-                                    per_line_cands[orig_idx].append({
-                                        'text': t_list[pos],
-                                        'score': s_list[pos] if pos < len(s_list) else 0.0,
-                                        'spec': sec_spec,
-                                    })
-                    if low_conf_secs:
-                        low_idxs = [
-                            i for i in idxs
-                            if not _is_line_confidently_resolved(per_line_cands[i], crops[i].shape[1], crops[i].shape[0])
-                        ]
-                        if low_idxs:
-                            low_crops = [crops[i] for i in low_idxs]
-                            for sec_entry in low_conf_secs:
+                if secondaries:
+                    pri_anchors = primary_spec['anchor_kinds']
+                    idxs = [
+                        i for i in range(n)
+                        if not (
+                            (pri_anchors and txts[i] and _count_exclusive_anchors(txts[i], pri_anchors) >= 1 and scores[i] >= 0.88)
+                            or (normal_secs and _should_skip_secondary_v6(txts[i], scores[i], crops[i].shape[1], crops[i].shape[0], primary_spec))
+                        )
+                    ]
+                    if idxs:
+                        per_line_cands = {
+                            i: [{'text': txts[i], 'score': scores[i], 'spec': primary_spec, 'word_meta': word_metas[i]}]
+                            for i in idxs
+                        }
+                        if normal_secs:
+                            batch_crops = [crops[i] for i in idxs]
+                            for sec_entry in normal_secs:
                                 sec_engine = _get_sec_engine(sec_entry)
                                 sec_spec = sec_entry['spec']
-                                t_list, s_list = _run_rec_batch(sec_engine, low_crops, TextRecInput, use_ov)
-                                for pos, orig_idx in enumerate(low_idxs):
+                                if include_words:
+                                    t_list, s_list, w_list = _run_rec_batch(sec_engine, batch_crops, TextRecInput, use_ov, return_word_box=True)
+                                else:
+                                    t_list, s_list = _run_rec_batch(sec_engine, batch_crops, TextRecInput, use_ov)
+                                    w_list = None
+                                for pos, orig_idx in enumerate(idxs):
                                     if pos < len(t_list):
                                         per_line_cands[orig_idx].append({
                                             'text': t_list[pos],
                                             'score': s_list[pos] if pos < len(s_list) else 0.0,
                                             'spec': sec_spec,
+                                            'word_meta': w_list[pos] if (w_list is not None and pos < len(w_list)) else None,
                                         })
-                    for orig_idx in idxs:
-                        winner = _pick_best_candidate(per_line_cands[orig_idx])
-                        txts[orig_idx] = winner['text']
-                        scores[orig_idx] = winner['score']
-                        cyr_post_flags[orig_idx] = winner['spec']['cyr_post']
+                        if low_conf_secs:
+                            low_idxs = [
+                                i for i in idxs
+                                if not _is_line_confidently_resolved(per_line_cands[i], crops[i].shape[1], crops[i].shape[0])
+                            ]
+                            if low_idxs:
+                                low_crops = [crops[i] for i in low_idxs]
+                                for sec_entry in low_conf_secs:
+                                    sec_engine = _get_sec_engine(sec_entry)
+                                    sec_spec = sec_entry['spec']
+                                    if include_words:
+                                        t_list, s_list, w_list = _run_rec_batch(sec_engine, low_crops, TextRecInput, use_ov, return_word_box=True)
+                                    else:
+                                        t_list, s_list = _run_rec_batch(sec_engine, low_crops, TextRecInput, use_ov)
+                                        w_list = None
+                                    for pos, orig_idx in enumerate(low_idxs):
+                                        if pos < len(t_list):
+                                            per_line_cands[orig_idx].append({
+                                                'text': t_list[pos],
+                                                'score': s_list[pos] if pos < len(s_list) else 0.0,
+                                                'spec': sec_spec,
+                                                'word_meta': w_list[pos] if (w_list is not None and pos < len(w_list)) else None,
+                                            })
+                        for orig_idx in idxs:
+                            winner = _pick_best_candidate(per_line_cands[orig_idx])
+                            txts[orig_idx] = winner['text']
+                            scores[orig_idx] = winner['score']
+                            cyr_post_flags[orig_idx] = winner['spec']['cyr_post']
+                            if include_words:
+                                word_metas[orig_idx] = winner.get('word_meta')
 
                 keep = [i for i in range(n) if txts[i] and scores[i] >= 0.45]
                 if keep:
@@ -1306,16 +1435,22 @@ def _run_ocr_raw(bundle, image_path, crop_str=None):
                     txts = [txts[i] for i in keep]
                     scores = [scores[i] for i in keep]
                     cyr_post_flags = [cyr_post_flags[i] for i in keep]
+                    word_metas = [word_metas[i] for i in keep]
+                    crop_pads = [crop_pads[i] for i in keep]
                 else:
                     boxes = None
                     txts = []
                     scores = []
                     cyr_post_flags = []
+                    word_metas = []
+                    crop_pads = []
         else:
             boxes = None
             txts = []
             scores = []
             cyr_post_flags = []
+            word_metas = []
+            crop_pads = []
 
     # Fallback for tiny single-line words/badges missed by the detector
     if not txts and ch <= 96 and cw >= ch:
@@ -1351,6 +1486,8 @@ def _run_ocr_raw(bundle, image_path, crop_str=None):
             txts[0] = winner['text']
             scores[0] = winner['score']
             cyr_post_flags[0] = winner['spec']['cyr_post']
+        word_metas = [None] * len(txts)
+        crop_pads = [None] * len(txts)
 
     return {
         'img': img,
@@ -1368,6 +1505,8 @@ def _run_ocr_raw(bundle, image_path, crop_str=None):
         'txts': txts,
         'scores': scores,
         'cyr_post_flags': cyr_post_flags,
+        'word_metas': word_metas,
+        'crop_pads': crop_pads,
     }
 
 
@@ -1470,8 +1609,142 @@ def _join_paragraph_lines(lines):
     return ''.join(parts).strip()
 
 
+_BULLET_PREFIX_RE = re.compile(r'^(?:[-–—•·*▪▸►◦‣●○■□]\s+|\d{1,3}[.)]\s+)')
+_LEADING_ICON_RE = re.compile(r'^([□■▪▸►◦○●①②③④⑤⑥⑦⑧⑨←→↑↓•·日口])\s+([A-Za-zА-Яа-яЁё0-9._-])')
+_LEADING_TEXT_START_RE = re.compile(r'^[A-Za-zА-Яа-яЁё._-]')
+_STAT_LINE_RE = re.compile(r'^\d[\d,.]*\s+\S')
+_ICON_ONLY_CHARS = frozenset('□■▪▸►◦○●①②③④⑤⑥⑦⑧⑨←→↑↓•·^|\\/≈©®™×÷+-:;')
+
+
+def _has_vertical_separator_or_bg_change(img_bgr, prev, item, np_module):
+    if img_bgr is None or np_module is None:
+        return False
+    h_img, w_img = img_bgr.shape[:2]
+    oy0 = max(0, min(h_img - 1, int(round(max(prev['y0'], item['y0'])))))
+    oy1 = max(oy0 + 1, min(h_img, int(round(min(prev['y1'], item['y1'])))))
+    if oy1 - oy0 < 6:
+        return True
+
+    px0 = max(0, min(w_img - 1, int(round(prev['x0']))))
+    px1 = max(px0 + 1, min(w_img, int(round(prev['x1']))))
+    py0 = max(0, min(h_img - 1, int(round(prev['y0']))))
+    py1 = max(py0, min(h_img - 1, int(round(prev['y1'] - 1))))
+
+    ix0 = max(0, min(w_img - 1, int(round(item['x0']))))
+    ix1 = max(ix0 + 1, min(w_img, int(round(item['x1']))))
+    iy0 = max(0, min(h_img - 1, int(round(item['y0']))))
+    iy1 = max(iy0, min(h_img - 1, int(round(item['y1'] - 1))))
+
+    p_border = np_module.concatenate(
+        (img_bgr[py0, px0:px1:2], img_bgr[py1, px0:px1:2]), axis=0
+    ).astype(np_module.float32)
+    i_border = np_module.concatenate(
+        (img_bgr[iy0, ix0:ix1:2], img_bgr[iy1, ix0:ix1:2]), axis=0
+    ).astype(np_module.float32)
+    p_bg = np_module.median(p_border, axis=0)
+    i_bg = np_module.median(i_border, axis=0)
+    if float(np_module.max(np_module.abs(p_bg - i_bg))) > 18.0:
+        return True
+
+    gx0 = max(0, min(w_img - 1, int(round(prev['x1'])) - 2))
+    gx1 = max(gx0 + 1, min(w_img, int(round(item['x0'])) + 2))
+    if gx1 <= gx0:
+        return False
+    local_bg_i16 = (0.5 * (p_bg + i_bg)).astype(np_module.int16)
+    band = img_bgr[oy0:oy1:2, gx0:gx1].astype(np_module.int16)
+    max_abs = np_module.max(np_module.abs(band - local_bg_i16), axis=2)
+    if np_module.any(np_module.mean(max_abs > 16, axis=0) >= 0.55):
+        return True
+    return False
+
+
+def _strip_leading_icon_item(item):
+    text = item['text']
+    m = _LEADING_ICON_RE.match(text)
+    if not m:
+        return item
+    stripped = text[m.start(2):].strip()
+    if not stripped:
+        return item
+    orig_len = max(1, len(text))
+    strip_len = max(1, len(text) - len(stripped))
+    w = max(1.0, item['x1'] - item['x0'])
+    shift = min(w * 0.35, max(item['h'] * 0.95, (strip_len / orig_len) * w))
+    if item['x0'] + shift >= item['x1'] - 2.0:
+        return item
+    updated = dict(item)
+    updated['text'] = stripped
+    updated['x0'] = item['x0'] + shift
+    return updated
+
+
+def _has_separator_or_bg_change(img_bgr, last, seg, np_module):
+    if img_bgr is None or np_module is None:
+        return False
+    h_img, w_img = img_bgr.shape[:2]
+    ox0 = max(0, min(w_img - 1, int(round(max(last['x0'], seg['x0'])))))
+    ox1 = max(ox0 + 1, min(w_img, int(round(min(last['x1'], seg['x1'])))))
+    if ox1 - ox0 < 12:
+        return False
+
+    ty = max(0, min(h_img - 1, int(round(last['y0']))))
+    by = max(0, min(h_img - 1, int(round(seg['y1'] - 1))))
+    top_bg = np_module.median(img_bgr[ty, ox0:ox1:2].astype(np_module.float32), axis=0)
+    bot_bg = np_module.median(img_bgr[by, ox0:ox1:2].astype(np_module.float32), axis=0)
+    if float(np_module.mean(np_module.abs(top_bg - bot_bg))) > 24.0:
+        return True
+
+    gy0 = max(0, min(h_img - 1, int(round(last['y1'])) - 2))
+    gy1 = max(gy0 + 1, min(h_img, int(round(seg['y0'])) + 2))
+    if gy1 <= gy0:
+        return False
+    local_bg = 0.5 * (top_bg + bot_bg)
+    band = img_bgr[gy0:gy1, ox0:ox1:2].astype(np_module.float32)
+    diff = np_module.mean(np_module.abs(band - local_bg), axis=2)
+    contrast_fracs = np_module.mean(diff >= 10.0, axis=1)
+    row_stds = np_module.mean(np_module.std(band, axis=1), axis=1)
+    if np_module.any((contrast_fracs >= 0.65) & (row_stds < 18.0)):
+        return True
+
+    # Foreground color jump (keeps gray captions separate from blue links, etc.)
+    lx0 = max(0, min(w_img - 1, int(round(last['x0']))))
+    ly0 = max(0, min(h_img - 1, int(round(last['y0']))))
+    lx1 = max(lx0 + 1, min(w_img, int(round(last['x1']))))
+    ly1 = max(ly0 + 1, min(h_img, int(round(last['y1']))))
+    sx0 = max(0, min(w_img - 1, int(round(seg['x0']))))
+    sy0 = max(0, min(h_img - 1, int(round(seg['y0']))))
+    sx1 = max(sx0 + 1, min(w_img, int(round(seg['x1']))))
+    sy1 = max(sy0 + 1, min(h_img, int(round(seg['y1']))))
+    l_crop = img_bgr[ly0:ly1:2, lx0:lx1:2].astype(np_module.int16)
+    s_crop = img_bgr[sy0:sy1:2, sx0:sx1:2].astype(np_module.int16)
+    l_fg_px = l_crop[np_module.max(np_module.abs(l_crop - top_bg.astype(np_module.int16)), axis=2) > 32]
+    s_fg_px = s_crop[np_module.max(np_module.abs(s_crop - bot_bg.astype(np_module.int16)), axis=2) > 32]
+    if len(l_fg_px) >= 6 and len(s_fg_px) >= 6:
+        fg_last = np_module.median(l_fg_px, axis=0)
+        fg_seg = np_module.median(s_fg_px, axis=0)
+        if float(np_module.max(np_module.abs(fg_last - fg_seg))) > 55.0:
+            return True
+    return False
+
+
 def _build_screen_line_segment(items):
     items.sort(key=lambda it: it['x0'])
+    if len(items) >= 2:
+        first = items[0]
+        ft = first['text'].strip()
+        fw = max(1.0, first['x1'] - first['x0'])
+        fh = max(1.0, first['h'])
+        nxt = items[1]
+        gap_to_next = nxt['x0'] - first['x1']
+        if (
+            len(ft) == 1
+            and (not ft.isalnum() or ft in '日口□■▪◦○●QO09')
+            and fw <= 1.5 * fh
+            and gap_to_next >= 0.22 * fh
+            and _LEADING_TEXT_START_RE.match(nxt['text'].strip())
+        ):
+            items = items[1:]
+    items = [_strip_leading_icon_item(it) for it in items]
     x0 = min(it['x0'] for it in items)
     y0 = min(it['y0'] for it in items)
     x1 = max(it['x1'] for it in items)
@@ -1498,7 +1771,7 @@ def _build_screen_line_segment(items):
     }
 
 
-def _group_screen_paragraphs(raw_items):
+def _group_screen_paragraphs(raw_items, img_bgr=None, np_module=None):
     items = []
     for raw in raw_items:
         text = str(raw.get('text', '')).strip()
@@ -1511,12 +1784,22 @@ def _group_screen_paragraphs(raw_items):
         y1 = float(raw['y1'])
         if x1 <= x0 or y1 <= y0:
             continue
+        h = max(1.0, y1 - y0)
+        w = max(1.0, x1 - x0)
+        if y0 <= 2.5 and h < 22.0 and score < 0.72:
+            continue
+        if not any(ch.isalnum() for ch in text):
+            continue
+        if len(text) <= 2 and score < 0.72:
+            continue
+        if len(text) == 1 and (score < 0.85 or (text.isdigit() and w <= 1.8 * h)):
+            continue
         items.append({
             'x0': x0,
             'y0': y0,
             'x1': x1,
             'y1': y1,
-            'h': max(1.0, y1 - y0),
+            'h': h,
             'yc': 0.5 * (y0 + y1),
             'text': text,
         })
@@ -1532,7 +1815,7 @@ def _group_screen_paragraphs(raw_items):
         for row in reversed(rows):
             min_h = min(item['h'], row['h'])
             overlap = min(item['y1'], row['y1']) - max(item['y0'], row['y0'])
-            if overlap > 0.45 * min_h or abs(item['yc'] - row['yc']) <= 0.35 * min_h:
+            if overlap >= 0.58 * min_h and abs(item['yc'] - row['yc']) <= 0.28 * min_h:
                 row['items'].append(item)
                 n = len(row['items'])
                 row['y0'] = min(row['y0'], item['y0'])
@@ -1559,15 +1842,22 @@ def _group_screen_paragraphs(raw_items):
             min_h = min(prev['h'], item['h'])
             max_h = max(prev['h'], item['h'])
             gap = item['x0'] - prev['x1']
-            if (max_h / min_h <= 1.35) and (-0.25 * min_h <= gap <= 1.35 * min_h):
+            overlap_y = min(prev['y1'], item['y1']) - max(prev['y0'], item['y0'])
+            same_line = (
+                (max_h / min_h <= 1.35)
+                and overlap_y >= 0.55 * min_h
+                and abs(prev['yc'] - item['yc']) <= 0.28 * min_h
+                and (-0.25 * min_h <= gap <= 0.85 * min_h)
+            )
+            if same_line and not _has_vertical_separator_or_bg_change(img_bgr, prev, item, np_module):
                 cur.append(item)
             else:
                 seg = _build_screen_line_segment(cur)
-                if seg['text']:
+                if seg['text'] and any(ch.isalnum() for ch in seg['text']):
                     segments.append(seg)
                 cur = [item]
         seg = _build_screen_line_segment(cur)
-        if seg['text']:
+        if seg['text'] and any(ch.isalnum() for ch in seg['text']):
             segments.append(seg)
 
     segments.sort(key=lambda s: (s['y0'], s['x0']))
@@ -1576,26 +1866,44 @@ def _group_screen_paragraphs(raw_items):
     for seg in segments:
         seg_horiz = seg['w'] >= seg['h'] * 0.85
         merged = False
-        if seg_horiz:
+        if seg_horiz and not _BULLET_PREFIX_RE.match(seg['text']):
             for para in reversed(paragraphs):
                 if not para['horizontal']:
                     continue
                 last = para['last_line']
+                last_txt = last['text'].rstrip()
+                seg_txt = seg['text'].strip()
+                if last_txt.endswith(':'):
+                    continue
+                if ' ' not in last_txt:
+                    continue
+                if ' ' not in seg_txt and ('.' in seg_txt or seg['w'] < 0.55 * last['w']):
+                    continue
+                if _STAT_LINE_RE.match(last_txt) and _STAT_LINE_RE.match(seg_txt):
+                    continue
+                if last_txt.endswith(('.', '!', '?')) and (' ' not in seg_txt or len(seg_txt.split()) <= 2):
+                    continue
+                if len(last_txt.split()) <= 4 and not last_txt.endswith((',', ';')) and seg['w'] > last['w'] * 1.28:
+                    continue
                 min_h = min(last['h'], seg['h'])
                 max_h = max(last['h'], seg['h'])
                 if max_h > 1.30 * min_h:
                     continue
                 v_gap = seg['y0'] - last['y1']
-                if not (-0.25 * min_h <= v_gap <= 0.42 * min_h):
+                if not (-0.25 * min_h <= v_gap <= 0.40 * min_h):
                     continue
                 h_overlap = min(last['x1'], seg['x1']) - max(last['x0'], seg['x0'])
                 if h_overlap <= 0.25 * min(last['w'], seg['w']):
                     continue
-                if not (abs(seg['x0'] - last['x0']) <= 1.6 * min_h or abs(seg['cx'] - last['cx']) <= 1.2 * min_h):
+                left_aligned = abs(seg['x0'] - last['x0']) <= 1.5 * min_h
+                center_aligned = (
+                    not _BULLET_PREFIX_RE.match(last_txt)
+                    and abs(seg['cx'] - last['cx']) <= 1.0 * min_h
+                    and abs(seg['w'] - last['w']) <= 0.45 * max(seg['w'], last['w'])
+                )
+                if not (left_aligned or center_aligned):
                     continue
-                last_prose = (' ' in last['text']) or (len(last['text']) >= 16)
-                seg_prose = (' ' in seg['text']) or (len(seg['text']) >= 16)
-                if not (last_prose or seg_prose):
+                if _has_separator_or_bg_change(img_bgr, last, seg, np_module):
                     continue
 
                 para['lines'].append(seg)
@@ -1631,6 +1939,11 @@ def _group_screen_paragraphs(raw_items):
             'y1': para['y1'],
             'text': text,
             'horizontal': bool(is_horiz),
+            'lineCount': len(para['lines']),
+            'lines': [
+                {'x0': ln['x0'], 'y0': ln['y0'], 'x1': ln['x1'], 'y1': ln['y1'], 'text': ln['text']}
+                for ln in para['lines']
+            ],
         })
     return out
 
@@ -1679,21 +1992,753 @@ def _sample_box_colors(img_bgr, x0, y0, x1, y1, np_module):
     return _to_hex_rgb(bg_i), _to_hex_rgb(fg_i)
 
 
+def _char_width_weight(ch):
+    if _is_cjk_or_kana_char(ch):
+        return 1.6
+    if ch in 'MWmwЖШЩЮФжшщюф@%#':
+        return 1.3
+    if ch in 'ilItjf1!.,;:\'"|()[]{}':
+        return 0.55
+    return 1.0
+
+
+def _split_text_tokens_fallback(text):
+    tokens = []
+    cur = []
+    for ch in text:
+        if ch.isspace():
+            if cur:
+                tokens.append((''.join(cur), True))
+                cur = []
+            continue
+        if _is_cjk_or_kana_char(ch):
+            if cur:
+                tokens.append((''.join(cur), False))
+                cur = []
+            tokens.append((ch, False))
+            continue
+        cur.append(ch)
+    if cur:
+        tokens.append((''.join(cur), False))
+    return [t for t, _ in tokens if t]
+
+
+def _extract_line_words(text, word_meta, bx0, bx1, px0, px1, cyr_post, is_vertical=False):
+    if bx1 <= bx0 or not text:
+        return []
+
+    spans = []
+    line_txt_len = 0.0
+    if not is_vertical and word_meta is not None:
+        if isinstance(word_meta, dict) and 'spans' in word_meta:
+            spans = word_meta['spans'] or []
+            line_txt_len = float(word_meta.get('line_txt_len') or 0.0)
+        elif hasattr(word_meta, 'words') and hasattr(word_meta, 'word_cols'):
+            w_list = word_meta.words or []
+            c_list = word_meta.word_cols or []
+            flat_cols = [int(c) for cols in c_list if cols for c in cols]
+            flat_chars = [ch for ch in text if not ch.isspace()]
+            if flat_cols and len(flat_cols) == len(flat_chars):
+                tokens = _split_text_tokens_fallback(text)
+                pos = 0
+                for tok in tokens:
+                    tlen = len(tok)
+                    if pos + tlen <= len(flat_cols):
+                        spans.append((tok, flat_cols[pos], flat_cols[pos + tlen - 1]))
+                        pos += tlen
+            if not spans:
+                for wc, cols in zip(w_list, c_list):
+                    if wc and cols:
+                        spans.append((''.join(wc), int(cols[0]), int(cols[-1])))
+            line_txt_len = float(getattr(word_meta, 'line_txt_len', 0.0) or 0.0)
+
+    out = []
+    if spans and line_txt_len > 0.0 and px1 > px0:
+        char_count = sum(len(s[0]) for s in spans)
+        first_c = spans[0][1]
+        last_c = spans[-1][2]
+        step = (last_c - first_c) / max(1, char_count - 1) if char_count > 1 else 1.0
+        step = max(0.5, min(4.0, step))
+        span_w = px1 - px0
+        for raw_w, c0, c1 in spans:
+            w_txt = _postprocess_text(str(raw_w).strip(), cyr_post=cyr_post)
+            if not w_txt:
+                continue
+            wx0 = px0 + max(0.0, (c0 - 0.55 * step) / line_txt_len) * span_w
+            wx1 = px0 + min(1.0, (c1 + 0.55 * step) / line_txt_len) * span_w
+            wx0 = max(bx0, min(bx1, wx0))
+            wx1 = max(wx0 + 1.0, min(bx1, wx1))
+            if wx1 <= wx0:
+                wx0 = max(bx0, bx1 - 1.0)
+                wx1 = bx1
+            out.append({'t': w_txt, 'x0': wx0, 'x1': wx1})
+
+    # Guard against collapsed CTC word spans (fall back to clean proportional widths across [bx0, bx1])
+    if len(out) >= 2:
+        slivers = sum(1 for w in out if len(w['t']) >= 2 and (w['x1'] - w['x0']) <= 2.2)
+        coverage = out[-1]['x1'] - out[0]['x0']
+        if slivers >= 2 or coverage < 0.58 * (bx1 - bx0):
+            out = []
+
+    if not out:
+        tokens = _split_text_tokens_fallback(text)
+        if not tokens:
+            return []
+        if is_vertical:
+            return [{'t': text, 'x0': bx0, 'x1': bx1}]
+        total_w = 0.0
+        token_weights = []
+        for idx, tok in enumerate(tokens):
+            tw = sum(_char_width_weight(ch) for ch in tok)
+            token_weights.append(tw)
+            total_w += tw
+            if idx + 1 < len(tokens):
+                next_tok = tokens[idx + 1]
+                if not (_is_cjk_or_kana_char(tok[-1]) and _is_cjk_or_kana_char(next_tok[0])):
+                    total_w += 0.45
+        if total_w <= 0.0:
+            total_w = 1.0
+        cur = 0.0
+        box_w = bx1 - bx0
+        for idx, (tok, tw) in enumerate(zip(tokens, token_weights)):
+            wx0 = bx0 + (cur / total_w) * box_w
+            cur += tw
+            wx1 = bx0 + (cur / total_w) * box_w
+            out.append({'t': tok, 'x0': wx0, 'x1': max(wx0 + 1.0, wx1)})
+            if idx + 1 < len(tokens):
+                next_tok = tokens[idx + 1]
+                if not (_is_cjk_or_kana_char(tok[-1]) and _is_cjk_or_kana_char(next_tok[0])):
+                    cur += 0.45
+
+    for i in range(1, len(out)):
+        prev_w = out[i - 1]
+        cur_w = out[i]
+        if prev_w['x1'] > cur_w['x0']:
+            mid = 0.5 * (prev_w['x1'] + cur_w['x0'])
+            prev_w['x1'] = max(prev_w['x0'] + 0.5, mid)
+            cur_w['x0'] = min(cur_w['x1'] - 0.5, mid)
+    return out
+
+
+def _write_json_atomic(path, obj):
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+    tmp_path = f'{path}.tmp.{os.getpid()}'
+    with open(tmp_path, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp_path, path)
+
+
+def _is_client_disconnected(conn):
+    if conn is None:
+        return False
+    try:
+        readable, _, _ = select.select([conn], [], [], 0.0)
+        if not readable:
+            return False
+        data = conn.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+        return data == b''
+    except BlockingIOError:
+        return False
+    except (OSError, ValueError):
+        return True
+
+
+def _analyze_paragraph_style(img_bgr, para, all_paras, np_module):
+    px0 = float(para['x0'])
+    py0 = float(para['y0'])
+    px1 = float(para['x1'])
+    py1 = float(para['y1'])
+    base_w = max(1.0, px1 - px0)
+    if img_bgr is None or np_module is None:
+        return {
+            'x0': px0, 'y0': py0, 'x1': px1, 'y1': py1,
+            'bg': '#202020', 'fg': '#ffffff',
+            'bgUniform': True, 'fontSize': 0.0, 'bold': False,
+            'align': 'left', 'maxWidth': base_w,
+        }
+
+    h_img, w_img = img_bgr.shape[:2]
+    lines = para.get('lines') or [{'x0': px0, 'y0': py0, 'x1': px1, 'y1': py1, 'text': para.get('text', '')}]
+    line_stats = []
+    trimmed_x0 = px0
+    is_single_horiz = (len(lines) == 1 and para.get('horizontal', True))
+    for ln in lines:
+        ix0 = max(0, min(w_img - 1, int(round(ln['x0']))))
+        iy0 = max(0, min(h_img - 1, int(round(ln['y0']))))
+        ix1 = max(ix0 + 1, min(w_img, int(round(ln['x1']))))
+        iy1 = max(iy0 + 1, min(h_img, int(round(ln['y1']))))
+        crop = img_bgr[iy0:iy1, ix0:ix1].astype(np_module.int16)
+        ch, cw = crop.shape[:2]
+        if ch == 0 or cw == 0:
+            continue
+
+        ltext = str(ln.get('text') or '')
+        border = np_module.concatenate((crop[0, :], crop[ch - 1, :], crop[:, 0], crop[:, cw - 1]), axis=0)
+        bg = np_module.median(border, axis=0)
+        bg_i = bg.astype(np_module.int32)
+        border_diff = np_module.mean(np_module.abs(border - bg), axis=1)
+        bg_mad = float(np_module.percentile(border_diff, 80))
+        bg_uniform = bg_mad < 10.0
+
+        diff = crop.astype(np_module.int32) - bg_i
+        dist2 = (diff * diff).sum(axis=2)
+        use_sub = (ch * cw > 2500)
+        dist2_sub = dist2[::2, ::2] if use_sub else dist2
+        p98_sq = float(np_module.percentile(dist2_sub, 98))
+
+        # Pixel-based leading UI icon trim (preserves folder/file/tab/sidebar icons cleanly)
+        if is_single_horiz and cw >= 30 and ch >= 8:
+            ltext_stripped = ltext.strip()
+            first_word = ltext_stripped.split()[0] if ltext_stripped else ''
+            if len(first_word) >= 3 and not any(0x3040 <= ord(c) <= 0xD7AF for c in first_word):
+                icon_mask = dist2 >= max(676.0, p98_sq * 0.14)
+                col_has = icon_mask.sum(axis=0) >= 2
+                padded_c = np_module.pad(col_has.astype(np_module.int8), (1, 1), constant_values=0)
+                starts = np_module.where((padded_c[1:] - padded_c[:-1]) == 1)[0]
+                ends = np_module.where((padded_c[1:] - padded_c[:-1]) == -1)[0]
+                if len(starts) >= 2:
+                    merged = [[int(starts[0]), int(ends[0])]]
+                    for s, e in zip(starts[1:], ends[1:]):
+                        if int(s) - merged[-1][1] <= 3:
+                            merged[-1][1] = int(e)
+                        else:
+                            merged.append([int(s), int(e)])
+                    if len(merged) >= 2:
+                        b0_s, b0_e = merged[0]
+                        b1_s = merged[1][0]
+                        blob_w = b0_e - b0_s
+                        gap_w = b1_s - b0_e
+                        row_has = icon_mask.sum(axis=1) >= 2
+                        raw_ink_rows = np_module.where(row_has)[0]
+                        raw_ink_h = float(raw_ink_rows[-1] - raw_ink_rows[0] + 1) if len(raw_ink_rows) > 0 else float(ch) * 0.6
+                        if (
+                            b0_s <= max(10, int(cw * 0.12))
+                            and 0.50 * raw_ink_h <= blob_w <= 1.65 * raw_ink_h
+                            and gap_w >= max(6, 0.35 * raw_ink_h)
+                            and (cw - b1_s) >= max(20, blob_w * 0.9)
+                        ):
+                            trim_x = max(0, b1_s - 2)
+                            trimmed_x0 = float(ix0 + trim_x)
+                            crop = crop[:, trim_x:]
+                            dist2 = dist2[:, trim_x:]
+                            ch, cw = crop.shape[:2]
+                            use_sub = (ch * cw > 2500)
+                            dist2_sub = dist2[::2, ::2] if use_sub else dist2
+                            p98_sq = float(np_module.percentile(dist2_sub, 98))
+
+        fg_thr_sq = max(676.0, p98_sq * 0.1764)  # 26^2, 0.42^2
+        strong_thr_sq = max(676.0, p98_sq * 0.5184)  # 26^2, 0.72^2
+        mask = dist2 >= fg_thr_sq
+
+        crop_sub = crop[::2, ::2] if use_sub else crop
+        strong = crop_sub[dist2_sub >= strong_thr_sq]
+        if len(strong) == 0:
+            strong = crop[dist2 >= strong_thr_sq]
+        if len(strong) == 0:
+            fg = np_module.array([255, 255, 255], dtype=np_module.int32)
+        else:
+            fg = np_module.median(strong, axis=0).astype(np_module.int32)
+        cd = fg - bg_i
+        if float((cd * cd).sum()) < 75.0 * 75.0:
+            lum = 0.299 * bg_i[2] + 0.587 * bg_i[1] + 0.114 * bg_i[0]
+            fg = np_module.array([255, 255, 255] if lum < 135 else [18, 18, 18], dtype=np_module.int32)
+
+        row_counts = mask.sum(axis=1)
+        min_row_px = max(2, int(round(cw * 0.008)))
+        ink_rows = np_module.where(row_counts >= min_row_px)[0]
+        if len(ink_rows) >= 3:
+            # Strip solid bottom underline rows so underlined links keep accurate ink_h and stroke ratio
+            end_idx = len(ink_rows)
+            check_limit = max(0, end_idx - 3)
+            while end_idx > check_limit and end_idx > 3:
+                r = int(ink_rows[end_idx - 1])
+                if row_counts[r] >= 0.55 * cw:
+                    end_idx -= 1
+                else:
+                    break
+            kept_rows = ink_rows[:end_idx]
+            ink_top = int(kept_rows[0])
+            ink_bot = int(kept_rows[-1])
+            ink_h = float(ink_bot - ink_top + 1)
+            sub = mask[ink_top:ink_bot + 1, :]
+        else:
+            ink_top, ink_bot, ink_h = 0, ch - 1, float(ch) * 0.65
+            sub = mask
+
+        has_cjk_kr = any(0x3040 <= ord(c) <= 0xD7AF for c in ltext)
+        has_desc = any(c in 'gjpqy,;()[]{}рруфдцщ' for c in ltext)
+        has_asc = any(c.isupper() or c in 'bdfhklt0123456789бёйЙ()[]/' for c in ltext)
+        if has_cjk_kr:
+            est_px = ink_h / 0.88
+        elif has_asc and has_desc:
+            est_px = ink_h / 0.96
+        elif has_asc:
+            est_px = ink_h / 0.75
+        else:
+            est_px = min(ink_h / 0.56, ink_h * 1.48, float(ch) * 0.82)
+        est_px = max(6.0, min(float(ch) * 0.85, est_px))
+
+        padded_m = np_module.pad(sub.astype(np_module.int8), ((0, 0), (1, 1)), constant_values=0)
+        num_runs = int(((padded_m[:, 1:] - padded_m[:, :-1]) == 1).sum())
+        ink_area = int(sub.sum())
+        avg_stroke = ink_area / max(1, num_runs)
+        is_bold = (ink_h >= 15.0) and (avg_stroke >= 2.6) and ((avg_stroke / max(1.0, ink_h)) >= 0.175)
+
+        line_stats.append({
+            'bg': bg, 'fg': fg, 'bg_uniform': bg_uniform,
+            'est_px': est_px, 'bold': is_bold,
+            'ink_h': ink_h, 'ink_y0': iy0 + ink_top, 'ink_y1': iy0 + ink_bot + 1,
+        })
+
+    if not line_stats:
+        return {
+            'x0': px0, 'y0': py0, 'x1': px1, 'y1': py1,
+            'bg': '#202020', 'fg': '#ffffff',
+            'bgUniform': True, 'fontSize': 0.0, 'bold': False,
+            'align': 'left', 'maxWidth': base_w,
+        }
+
+    bg_med = np_module.median(np_module.asarray([ls['bg'] for ls in line_stats]), axis=0)
+    fg_med = np_module.median(np_module.asarray([ls['fg'] for ls in line_stats]), axis=0)
+    bg_uniform = all(ls['bg_uniform'] for ls in line_stats)
+    font_size = float(np_module.median([ls['est_px'] for ls in line_stats]))
+    bold = sum(1 for ls in line_stats if ls['bold']) * 2 >= len(line_stats)
+
+    out_x0, out_y0, out_x1, out_y1 = trimmed_x0, py0, px1, py1
+    base_w = max(1.0, out_x1 - out_x0)
+    align = 'left'
+    max_width = base_w
+
+    if len(line_stats) == 1 and para.get('horizontal', True):
+        ls = line_stats[0]
+        ink_h = ls['ink_h']
+        ink_y0 = float(ls['ink_y0'])
+        ink_y1 = float(ls['ink_y1'])
+        pad_y = max(4.0, ink_h * 0.28)
+        out_y0 = max(py0, min(ink_y0 - 2.0, ink_y0 - pad_y))
+        out_y1 = min(py1, max(ink_y1 + 2.0, ink_y1 + pad_y))
+
+        if bg_uniform:
+            by0 = max(0, min(h_img - 1, int(round(ink_y0))))
+            by1 = max(by0 + 1, min(h_img, int(round(ink_y1))))
+            scan_cap = min(450, int(w_img * 0.35))
+            ix0_edge = max(0, min(w_img - 1, int(round(out_x0))))
+            ix1_edge = max(ix0_edge + 1, min(w_img, int(round(out_x1))))
+
+            # Pre-clamp scan limits against overlapping sibling paragraphs before slicing pixels
+            max_left_scan = float(min(scan_cap, ix0_edge))
+            max_right_scan = float(min(scan_cap, w_img - ix1_edge))
+            for other in all_paras:
+                if other is para:
+                    continue
+                if other['y1'] <= out_y0 + 2.0 or other['y0'] >= out_y1 - 2.0:
+                    continue
+                if other['x1'] <= out_x0:
+                    max_left_scan = min(max_left_scan, max(0.0, (out_x0 - other['x1']) - 8.0))
+                elif other['x0'] >= out_x1:
+                    max_right_scan = min(max_right_scan, max(0.0, (other['x0'] - out_x1) - 8.0))
+
+            bg_bgr_i16 = bg_med.astype(np_module.int16)
+
+            # Scan left along vertical ink band (BGR int16 max-channel diff, zero sort)
+            left_span = int(max_left_scan)
+            free_left = max_left_scan
+            if left_span > 0:
+                left_start = max(0, ix0_edge - left_span)
+                l_strip = img_bgr[by0:by1:2, left_start:ix0_edge].astype(np_module.int16)
+                l_max = np_module.max(np_module.abs(l_strip - bg_bgr_i16), axis=2)
+                l_hit = np_module.where(np_module.mean(l_max > 18, axis=0) >= 0.15)[0]
+                if len(l_hit) > 0:
+                    free_left = float((l_strip.shape[1] - 1) - int(l_hit[-1]))
+
+            # Scan right along vertical ink band (BGR int16 max-channel diff, zero sort)
+            right_span = int(max_right_scan)
+            free_right = max_right_scan
+            if right_span > 0:
+                right_end = min(w_img, ix1_edge + right_span)
+                r_strip = img_bgr[by0:by1:2, ix1_edge:right_end].astype(np_module.int16)
+                r_max = np_module.max(np_module.abs(r_strip - bg_bgr_i16), axis=2)
+                r_hit = np_module.where(np_module.mean(r_max > 18, axis=0) >= 0.15)[0]
+                if len(r_hit) > 0:
+                    free_right = float(int(r_hit[0]))
+
+            if (
+                8.0 <= free_left <= 160.0
+                and 8.0 <= free_right <= 160.0
+                and abs(free_left - free_right) <= max(14.0, 0.35 * max(free_left, free_right))
+            ):
+                align = 'center'
+                max_width = base_w + 2.0 * max(0.0, min(free_left, free_right) - 6.0)
+            else:
+                align = 'left'
+                max_width = base_w + min(max(0.0, free_right - 8.0), max(base_w * 2.2, 260.0))
+
+    return {
+        'x0': out_x0, 'y0': out_y0, 'x1': out_x1, 'y1': out_y1,
+        'bg': _to_hex_rgb(bg_med[::-1]),
+        'fg': _to_hex_rgb(fg_med[::-1]),
+        'bgUniform': bool(bg_uniform),
+        'fontSize': font_size,
+        'bold': bool(bold),
+        'align': align,
+        'maxWidth': max(base_w, max_width),
+    }
+
+
+def _run_ocr_cts(bundle, image_path, screen_width=0, screen_height=0, cache_ocr=None, detect_regions=False, cancel_check=None):
+    raw = _run_ocr_raw(bundle, image_path, crop_str=None, include_words=True)
+    np_module = bundle['np']
+    orig_w = raw['orig_w']
+    orig_h = raw['orig_h']
+    sx = (float(screen_width) / orig_w) if (screen_width and screen_width > 0 and orig_w > 0) else 1.0
+    sy = (float(screen_height) / orig_h) if (screen_height and screen_height > 0 and orig_h > 0) else 1.0
+
+    # 1. Screen Translator paragraphs & sampled styles
+    items = _extract_box_items(raw, np_module)
+    img_bgr = raw['img']
+    raw_paragraphs = _group_screen_paragraphs(items, img_bgr=img_bgr, np_module=np_module)
+    scaled_paragraphs = []
+    for para in raw_paragraphs:
+        st = _analyze_paragraph_style(img_bgr, para, raw_paragraphs, np_module)
+        lx0 = round(float(st['x0']) * sx, 1)
+        ly0 = round(float(st['y0']) * sy, 1)
+        lx1 = round(float(st['x1']) * sx, 1)
+        ly1 = round(float(st['y1']) * sy, 1)
+        scaled_paragraphs.append({
+            'text': para['text'],
+            'horizontal': bool(para.get('horizontal', True)),
+            'backgroundColor': st['bg'],
+            'textColor': st['fg'],
+            'bgUniform': st['bgUniform'],
+            'fontSize': round(float(st['fontSize']) * sy, 1),
+            'bold': st['bold'],
+            'align': st['align'],
+            'maxWidth': round(float(st['maxWidth']) * sx, 1),
+            'lineCount': int(para.get('lineCount', 1)),
+            'boundingBox': {
+                'vertices': [
+                    {'x': lx0, 'y': ly0},
+                    {'x': lx1, 'y': ly0},
+                    {'x': lx1, 'y': ly1},
+                    {'x': lx0, 'y': ly1},
+                ],
+            },
+        })
+
+    if cache_ocr and os.path.exists(image_path) and not (cancel_check and cancel_check()):
+        try:
+            _write_json_atomic(cache_ocr, scaled_paragraphs)
+        except OSError:
+            pass
+
+    # 2. Word-accurate selectable lines in reading order
+    line_entries = []
+    boxes = raw['boxes']
+    txts = raw['txts']
+    scores = raw['scores']
+    flags = raw['cyr_post_flags']
+    word_metas = raw.get('word_metas') or []
+    crop_pads = raw.get('crop_pads') or []
+    cx0 = raw['crop_x0']
+    cy0 = raw['crop_y0']
+    wsx = raw['work_scale_x']
+    wsy = raw['work_scale_y']
+    pad = raw['pad']
+
+    if boxes is not None and len(boxes) == len(txts):
+        for i, (box, txt, sc, fl) in enumerate(zip(boxes, txts, scores, flags)):
+            if float(sc) < 0.48:
+                continue
+            text = _postprocess_text(str(txt).strip(), cyr_post=fl)
+            if not text:
+                continue
+            arr = np_module.asarray(box, dtype=np_module.float32)
+            if arr.ndim != 2 or arr.shape[0] < 4:
+                continue
+            xs = np_module.clip(cx0 + (arr[:, 0] - pad) / wsx, 0.0, float(orig_w))
+            ys = np_module.clip(cy0 + (arr[:, 1] - pad) / wsy, 0.0, float(orig_h))
+            bx0 = float(np_module.min(xs))
+            by0 = float(np_module.min(ys))
+            bx1 = float(np_module.max(xs))
+            by1 = float(np_module.max(ys))
+            if bx1 <= bx0 or by1 <= by0:
+                continue
+            cp = crop_pads[i] if i < len(crop_pads) else None
+            if cp is not None:
+                bw = bx1 - bx0
+                px0 = float(max(0.0, bx0 - cp[0] * bw))
+                px1 = float(min(float(orig_w), bx1 + cp[1] * bw))
+            else:
+                px0, px1 = bx0, bx1
+            wm = word_metas[i] if i < len(word_metas) else None
+            is_vert = (by1 - by0) > (bx1 - bx0) * 1.3
+            words = _extract_line_words(text, wm, bx0, bx1, px0, px1, fl, is_vertical=is_vert)
+            if not words:
+                continue
+            line_entries.append({
+                'x0': bx0 * sx,
+                'y0': by0 * sy,
+                'x1': bx1 * sx,
+                'y1': by1 * sy,
+                'h': max(1.0, (by1 - by0) * sy),
+                'yc': 0.5 * (by0 + by1) * sy,
+                'score': float(sc),
+                'raw_text': text,
+                'words': [
+                    {'t': w['t'], 'x0': round(w['x0'] * sx, 1), 'x1': round(w['x1'] * sx, 1), 'sep': ''}
+                    for w in words
+                ],
+            })
+
+    line_entries.sort(key=lambda it: (it['yc'], it['x0']))
+    raw_rows = []
+    for item in line_entries:
+        placed = False
+        for row in reversed(raw_rows):
+            overlap = min(item['y1'], row['y1']) - max(item['y0'], row['y0'])
+            if overlap > 0.38 * min(item['h'], row['h']) or abs(item['yc'] - row['yc']) <= 0.45 * row['h']:
+                # Never merge two vertically stacked lines whose horizontal spans overlap
+                iw = max(1.0, item['x1'] - item['x0'])
+                x_collides = any(
+                    (min(item['x1'], ex['x1']) - max(item['x0'], ex['x0'])) > 0.25 * min(iw, max(1.0, ex['x1'] - ex['x0']))
+                    for ex in row['items']
+                )
+                if x_collides:
+                    continue
+                row['items'].append(item)
+                n = len(row['items'])
+                row['y0'] = min(row['y0'], item['y0'])
+                row['y1'] = max(row['y1'], item['y1'])
+                row['yc'] = (row['yc'] * (n - 1) + item['yc']) / n
+                row['h'] = max(1.0, sum(it['h'] for it in row['items']) / n)
+                placed = True
+                break
+        if not placed:
+            raw_rows.append({
+                'items': [item],
+                'y0': item['y0'],
+                'y1': item['y1'],
+                'yc': item['yc'],
+                'h': item['h'],
+            })
+
+    # Filter isolated UI icons/logos misread as text (←, Q, :, □, 0, $\ }, low-conf logo glyphs)
+    _SINGLE_ICON_LOOKALIKES = frozenset('QO0oXx□+-×•:;')
+    filtered_rows = []
+    for row in raw_rows:
+        r_items = sorted(row['items'], key=lambda it: it['x0'])
+        kept = []
+        row_h = row['h']
+        for idx, item in enumerate(r_items):
+            has_neighbor = False
+            for j, other in enumerate(r_items):
+                if j == idx:
+                    continue
+                h_gap = max(other['x0'] - item['x1'], item['x0'] - other['x1'], 0.0)
+                if h_gap <= 2.6 * row_h:
+                    has_neighbor = True
+                    break
+            raw_t = item['raw_text'].strip()
+            sc = item['score']
+            w_item = item['x1'] - item['x0']
+            h_item = item['h']
+            if not has_neighbor:
+                if not any(ch.isalnum() for ch in raw_t):
+                    continue
+                if len(raw_t) == 1 and w_item <= 1.85 * h_item and (raw_t in _SINGLE_ICON_LOOKALIKES or sc < 0.78):
+                    continue
+                if len(raw_t) <= 2 and sc < 0.72:
+                    continue
+                if sc < 0.66 and any(c.isdigit() for c in raw_t) and any(c.isalpha() for c in raw_t):
+                    continue
+            kept.append(item)
+        if kept:
+            row['items'] = kept
+            filtered_rows.append(row)
+
+    # Split horizontal rows only on genuine column gutters (> max(90, 4.5 * min_h))
+    segments = []
+    for row in filtered_rows:
+        row_items = sorted(row['items'], key=lambda it: it['x0'])
+        cur_group = [row_items[0]]
+
+        def _flush_segment(grp):
+            merged_words = []
+            for gi, it in enumerate(grp):
+                ws = it['words']
+                for wi in range(len(ws) - 1):
+                    pt = ws[wi]['t']
+                    nt = ws[wi + 1]['t']
+                    ws[wi]['sep'] = '' if (pt and nt and _is_cjk_or_kana_char(pt[-1]) and _is_cjk_or_kana_char(nt[0])) else ' '
+                if gi + 1 < len(grp):
+                    nxt = grp[gi + 1]
+                    gap_x = nxt['x0'] - it['x1']
+                    ws[-1]['sep'] = _join_line_chunks(ws[-1]['t'], nxt['words'][0]['t'], gap_x, row['h'])
+                else:
+                    ws[-1]['sep'] = ''
+                merged_words.extend(ws)
+            sx0 = min(it['x0'] for it in grp)
+            sy0 = min(it['y0'] for it in grp)
+            sx1 = max(it['x1'] for it in grp)
+            sy1 = max(it['y1'] for it in grp)
+            segments.append({
+                'x0': sx0,
+                'y0': sy0,
+                'x1': sx1,
+                'y1': sy1,
+                'w': max(1.0, sx1 - sx0),
+                'h': max(1.0, sy1 - sy0),
+                'words': merged_words,
+            })
+
+        for item in row_items[1:]:
+            prev = cur_group[-1]
+            min_h = min(prev['h'], item['h'])
+            gap = item['x0'] - prev['x1']
+            if gap > max(90.0, 4.5 * min_h):
+                _flush_segment(cur_group)
+                cur_group = [item]
+            else:
+                cur_group.append(item)
+        _flush_segment(cur_group)
+
+    # Group horizontally aligned, vertically consecutive segments into column-coherent blocks
+    segments.sort(key=lambda s: (s['y0'], s['x0']))
+    blocks = []
+    for seg_idx, seg in enumerate(segments):
+        best_block = None
+        best_score = float('inf')
+        for blk in blocks:
+            last = blk['segments'][-1]
+            min_h = min(last['h'], seg['h'])
+            max_h = max(last['h'], seg['h'])
+            if max_h > 1.45 * min_h:
+                continue
+            v_gap = seg['y0'] - last['y1']
+            if not (-0.3 * min_h <= v_gap <= 1.25 * min_h):
+                continue
+            h_overlap = min(last['x1'], seg['x1']) - max(last['x0'], seg['x0'])
+            aligned = h_overlap > 0.15 * min(last['w'], seg['w']) or abs(seg['x0'] - last['x0']) <= 2.0 * min_h
+            if not aligned:
+                continue
+            # Ensure no other segment sits horizontally between last and seg in the vertical gap
+            blocked = False
+            band_x0 = min(last['x0'], seg['x0'])
+            band_x1 = max(last['x1'], seg['x1'])
+            for other_idx, other in enumerate(segments):
+                if other_idx == seg_idx or other is last:
+                    continue
+                if other['y1'] <= last['y0'] or other['y0'] >= seg['y1']:
+                    continue
+                if other['x1'] > band_x0 and other['x0'] < band_x1:
+                    if other['y0'] >= last['y1'] - 2.0 and other['y1'] <= seg['y0'] + 2.0:
+                        blocked = True
+                        break
+            if blocked:
+                continue
+            score = abs(seg['x0'] - last['x0']) + max(0.0, v_gap) * 2.0
+            if score < best_score:
+                best_score = score
+                best_block = blk
+
+        if best_block is not None:
+            best_block['segments'].append(seg)
+            best_block['x0'] = min(best_block['x0'], seg['x0'])
+            best_block['y0'] = min(best_block['y0'], seg['y0'])
+            best_block['x1'] = max(best_block['x1'], seg['x1'])
+            best_block['y1'] = max(best_block['y1'], seg['y1'])
+        else:
+            blocks.append({
+                'segments': [seg],
+                'x0': seg['x0'],
+                'y0': seg['y0'],
+                'x1': seg['x1'],
+                'y1': seg['y1'],
+            })
+
+    blocks.sort(key=lambda b: (int(b['y0'] // 48), b['x0']))
+    lines_out = []
+    global_row = 0
+    for b_idx, blk in enumerate(blocks):
+        blk['segments'].sort(key=lambda s: (s['y0'], s['x0']))
+        for s_idx, seg in enumerate(blk['segments']):
+            ws = seg['words']
+            if s_idx + 1 < len(blk['segments']):
+                ws[-1]['sep'] = '\n'
+            elif b_idx + 1 < len(blocks):
+                ws[-1]['sep'] = '\n\n'
+            else:
+                ws[-1]['sep'] = ''
+            lines_out.append({
+                'x0': round(seg['x0'], 1),
+                'y0': round(seg['y0'], 1),
+                'x1': round(seg['x1'], 1),
+                'y1': round(seg['y1'], 1),
+                'row': global_row,
+                'block': b_idx,
+                'words': ws,
+            })
+            global_row += 1
+
+    # 3. Content regions directly from the already-decoded numpy image
+    regions = []
+    if detect_regions and img_bgr is not None and not (cancel_check and cancel_check()):
+        try:
+            if SCRIPT_DIR not in sys.path:
+                sys.path.insert(0, SCRIPT_DIR)
+            from find_regions import find_regions as _find_regions
+
+            sw = int(round(screen_width)) if screen_width and screen_width > 0 else orig_w
+            sh = int(round(screen_height)) if screen_height and screen_height > 0 else orig_h
+            found, _ = _find_regions(
+                None,
+                image=img_bgr,
+                screen_width=sw,
+                screen_height=sh,
+                max_width=int(round(sw * 0.85)),
+                max_height=int(round(sh * 0.85)),
+            )
+            regions = [{'at': [r['x'], r['y']], 'size': [r['width'], r['height']]} for r in found]
+        except Exception:
+            regions = []
+
+    return {
+        'width': orig_w,
+        'height': orig_h,
+        'lines': lines_out,
+        'paragraphs': scaled_paragraphs,
+        'regions': regions,
+    }
+
+
 def _run_ocr_screen(bundle, image_path, crop_str=None):
     raw = _run_ocr_raw(bundle, image_path, crop_str)
     np_module = bundle['np']
     items = _extract_box_items(raw, np_module)
-    paragraphs = _group_screen_paragraphs(items)
     img_bgr = raw['img']
+    paragraphs = _group_screen_paragraphs(items, img_bgr=img_bgr, np_module=np_module)
+    out = []
     for para in paragraphs:
-        bg_hex, fg_hex = _sample_box_colors(img_bgr, para['x0'], para['y0'], para['x1'], para['y1'], np_module)
-        para['x0'] = round(para['x0'], 1)
-        para['y0'] = round(para['y0'], 1)
-        para['x1'] = round(para['x1'], 1)
-        para['y1'] = round(para['y1'], 1)
-        para['backgroundColor'] = bg_hex
-        para['textColor'] = fg_hex
-    return {'ver': 5, 'width': raw['orig_w'], 'height': raw['orig_h'], 'paragraphs': paragraphs}
+        st = _analyze_paragraph_style(img_bgr, para, paragraphs, np_module)
+        out.append({
+            'x0': round(float(st['x0']), 1),
+            'y0': round(float(st['y0']), 1),
+            'x1': round(float(st['x1']), 1),
+            'y1': round(float(st['y1']), 1),
+            'text': para['text'],
+            'horizontal': bool(para.get('horizontal', True)),
+            'backgroundColor': st['bg'],
+            'textColor': st['fg'],
+            'bgUniform': st['bgUniform'],
+            'fontSize': round(float(st['fontSize']), 1),
+            'bold': st['bold'],
+            'align': st['align'],
+            'maxWidth': round(float(st['maxWidth']), 1),
+            'lineCount': int(para.get('lineCount', 1)),
+        })
+    return {'ver': 5, 'width': raw['orig_w'], 'height': raw['orig_h'], 'paragraphs': out}
 
 
 def run_ocr_screen_direct(image_path, lang='auto_screen'):
@@ -1841,6 +2886,28 @@ def _serve(idle_timeout, initial_lang):
                         resp = {'ok': True, **screen_data}
                     except Exception as exc:
                         resp = {'ok': False, 'error': str(exc)}
+                elif cmd == 'ocr_cts':
+                    if _is_client_disconnected(conn):
+                        continue
+                    try:
+                        req_lang, _, _ = _parse_lang_spec(req.get('lang') or current_lang)
+                        if req_lang != current_lang:
+                            bundle = None
+                            gc.collect()
+                            bundle = _create_bundle(req_lang)
+                            current_lang = req_lang
+                        cts_data = _run_ocr_cts(
+                            bundle,
+                            req['image'],
+                            screen_width=int(req.get('screen_width') or 0),
+                            screen_height=int(req.get('screen_height') or 0),
+                            cache_ocr=req.get('cache_ocr'),
+                            detect_regions=bool(req.get('detect_regions', False)),
+                            cancel_check=lambda: _is_client_disconnected(conn),
+                        )
+                        resp = {'ok': True, **cts_data}
+                    except Exception as exc:
+                        resp = {'ok': False, 'error': str(exc)}
                 else:
                     resp = {'ok': False, 'error': f'Unknown command: {cmd!r}'}
 
@@ -1896,9 +2963,11 @@ def _prewarm(idle_timeout, lang):
     _spawn_daemon(idle_timeout, lang)
 
 
-def _ocr_via_daemon_or_fallback(image_path, crop_str, idle_timeout, lang, cmd='ocr'):
+def _ocr_via_daemon_or_fallback(image_path, crop_str, idle_timeout, lang, cmd='ocr', extra_payload=None):
     abs_image = os.path.abspath(image_path)
     payload = {'cmd': cmd, 'image': abs_image, 'crop': crop_str, 'lang': lang}
+    if extra_payload:
+        payload.update(extra_payload)
 
     # First attempt: talk directly to warm or currently-starting worker
     try:
@@ -1950,12 +3019,48 @@ def ocr_boxes(image_path, crop_str=None, idle_timeout=DEFAULT_IDLE_TIMEOUT, lang
     return _run_ocr_boxes(bundle, os.path.abspath(image_path), crop_str)
 
 
+def ocr_cts(image_path, idle_timeout=DEFAULT_IDLE_TIMEOUT, lang=DEFAULT_LANG, screen_width=0, screen_height=0, cache_ocr=None, detect_regions=False):
+    canon_lang, _, _ = _parse_lang_spec(lang)
+    extra = {
+        'screen_width': int(screen_width or 0),
+        'screen_height': int(screen_height or 0),
+        'cache_ocr': cache_ocr,
+        'detect_regions': bool(detect_regions),
+    }
+    resp = _ocr_via_daemon_or_fallback(image_path, None, idle_timeout, canon_lang, cmd='ocr_cts', extra_payload=extra)
+    if resp is not None:
+        if resp.get('ok'):
+            return {
+                'width': resp.get('width', 0),
+                'height': resp.get('height', 0),
+                'lines': resp.get('lines', []),
+                'paragraphs': resp.get('paragraphs', []),
+                'regions': resp.get('regions', []),
+            }
+        raise RuntimeError(resp.get('error', 'OCR CTS failed'))
+
+    bundle = _create_bundle(canon_lang)
+    return _run_ocr_cts(
+        bundle,
+        os.path.abspath(image_path),
+        screen_width=screen_width,
+        screen_height=screen_height,
+        cache_ocr=cache_ocr,
+        detect_regions=detect_regions,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description='Local multilingual OCR using RapidOCR (ONNX Runtime).')
     parser.add_argument('-i', '--image', default=None, help='Path to input image')
     parser.add_argument('-c', '--crop', default=None, help='Optional crop box as x,y,w,h in physical pixels')
     parser.add_argument('-l', '--lang', default=DEFAULT_LANG, help='Language spec: auto or comma-separated codes (e.g. ru,en, uk,en, de,fr,pl,en, ru,de,ja,en)')
     parser.add_argument('--boxes-json', action='store_true', help='Output JSON with detected bounding boxes and text')
+    parser.add_argument('--cts-json', action='store_true', help='Output unified Circle to Search JSON (lines/words, paragraphs, optional regions)')
+    parser.add_argument('--screen-width', type=int, default=0, help='Logical screen width for --cts-json coordinate scaling')
+    parser.add_argument('--screen-height', type=int, default=0, help='Logical screen height for --cts-json coordinate scaling')
+    parser.add_argument('--cache-ocr', default=None, help='Save scaled OCR paragraphs JSON for instant Screen Translator reuse')
+    parser.add_argument('--detect-regions', action='store_true', help='Detect content regions in-memory during --cts-json')
     parser.add_argument('--prewarm', action='store_true', help='Start or keep warm the background OCR worker')
     parser.add_argument('--sync', action='store_true', help='Switch language on running OCR worker without spawning one')
     parser.add_argument('--serve', action='store_true', help='Run the idle-timeout OCR worker daemon')
@@ -1986,6 +3091,23 @@ def main():
 
     if not args.image:
         parser.error('--image is required unless --prewarm, --serve, or --stop is given')
+
+    if args.cts_json:
+        try:
+            data = ocr_cts(
+                args.image,
+                idle_timeout=args.idle_timeout,
+                lang=lang,
+                screen_width=args.screen_width,
+                screen_height=args.screen_height,
+                cache_ocr=args.cache_ocr,
+                detect_regions=args.detect_regions,
+            )
+            sys.stdout.write(json.dumps(data, ensure_ascii=False))
+            return
+        except Exception as exc:
+            print(f'Error: {exc}', file=sys.stderr)
+            sys.exit(1)
 
     if args.boxes_json:
         try:

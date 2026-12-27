@@ -1998,5 +1998,14 @@
   "Zoom sensitivity": "Чувствительность масштабирования",
   "Adjusts pinch and wheel zoom speed in Screen Translator": "Регулирует скорость приближения и отдаления жестом и колесом мыши",
   "Pan sensitivity": "Чувствительность сдвига",
-  "Adjusts two-finger touchpad canvas movement speed": "Регулирует скорость перемещения кадра двумя пальцами по тачпаду"
+  "Adjusts two-finger touchpad canvas movement speed": "Регулирует скорость перемещения кадра двумя пальцами по тачпаду",
+  "Circle to Search mode": "Режим Circle to Search",
+  "Combines text recognition, Screen Translator, and Google Lens": "Совмещает в себе распознавание текста, экранный переводчик и Google Lens",
+  "Copy text": "Скопировать",
+  "Search in Google": "Поиск в Google",
+  "Translate screen": "Перевести экран",
+  "Remove screenshot": "Убрать скриншот",
+  "Attach screenshot": "Прикрепить скриншот",
+  "Clipboard image": "Из буфера обмена",
+  "Remove attachment": "Убрать вложение"
 }

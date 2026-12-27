@@ -31,10 +31,14 @@ TRANSLATE_CACHE_PATH = os.path.join(RUNTIME_DIR, 'translate-cache.json')
 
 _GOOGLE_HOST = 'translate.googleapis.com'
 _GOOGLE_PATH = '/translate_a/single'
+_CLIENTS5_HOST = 'clients5.google.com'
+_CLIENTS5_PATH = '/translate_a/t'
 _MYMEMORY_HOST = 'api.mymemory.translated.net'
 
 _GOOGLE_COOLDOWN_SEC = 600.0
 _CACHE_MAX_ENTRIES = 1000
+_BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+_COOLDOWN_LOCK = threading.Lock()
 
 _MARKER = '\u25c6'
 _ALT_MARKER = '\u25c7'
@@ -50,6 +54,14 @@ _MM_MAX_WORKERS = 4
 
 _URL_OR_PATH_RE = re.compile(
     r'^(?:https?://\S+|www\.\S+|\S+@\S+\.\S+|(?:~|\.{1,2})?/\S+)$',
+    re.IGNORECASE,
+)
+_CODE_FILENAME_RE = re.compile(
+    r'^(?:\.(?:gitignore|gitattributes|gitmodules|editorconfig|env)|\.?[A-Za-z0-9_.-]+\.(?:qml|py|js|ts|tsx|jsx|json|md|ini|cfg|conf|toml|yaml|yml|sh|bash|css|html|xml|c|cpp|h|hpp|rs|go|java|kt|lua|txt|log|lock|env))$',
+    re.IGNORECASE,
+)
+_BARE_DOMAIN_RE = re.compile(
+    r'^(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|kr|ru|edu|gov|ac\.[a-z]{2}|co\.[a-z]{2})(?:/\S*)?$',
     re.IGNORECASE,
 )
 
@@ -204,20 +216,35 @@ def _write_json_atomic(path, obj):
     os.replace(tmp_path, path)
 
 
-def _is_google_on_cooldown():
+def _load_google_cooldowns():
+    now = time.time()
     try:
         with open(COOLDOWN_PATH, 'r', encoding='utf-8') as f:
             data = json.load(f)
-        return float(data.get('until') or 0.0) > time.time()
+        if not isinstance(data, dict):
+            return False, False
+        gtx_blocked = float(data.get('gtx_until') or 0.0) > now
+        clients5_blocked = float(data.get('clients5_until') or 0.0) > now
+        return gtx_blocked, clients5_blocked
     except (OSError, ValueError, TypeError):
-        return False
+        return False, False
 
 
-def _set_google_cooldown():
-    try:
-        _write_json_atomic(COOLDOWN_PATH, {'until': time.time() + _GOOGLE_COOLDOWN_SEC})
-    except OSError:
-        pass
+def _set_endpoint_cooldown(key):
+    with _COOLDOWN_LOCK:
+        try:
+            with open(COOLDOWN_PATH, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                data = {}
+        except (OSError, ValueError, TypeError):
+            data = {}
+        data.pop('until', None)
+        data[key] = time.time() + _GOOGLE_COOLDOWN_SEC
+        try:
+            _write_json_atomic(COOLDOWN_PATH, data)
+        except OSError:
+            pass
 
 
 def _load_translate_cache():
@@ -288,7 +315,7 @@ def _should_skip_translation(text, target_lang):
     stripped = text.strip()
     if not stripped:
         return True
-    if ' ' not in stripped and _URL_OR_PATH_RE.match(stripped):
+    if ' ' not in stripped and (_URL_OR_PATH_RE.match(stripped) or _CODE_FILENAME_RE.match(stripped) or _BARE_DOMAIN_RE.match(stripped)):
         return True
 
     letters = [ch for ch in stripped if ch.isalpha()]
@@ -496,7 +523,64 @@ def _build_chunks(strings, target_lang, max_items=_MAX_CHUNK_ITEMS, max_chars=_M
     return chunks
 
 
-def _google_request(pool, query_text, target_lang):
+def _clients5_request(pool, query_text, target_lang):
+    query = urllib.parse.urlencode({
+        'client': 'dict-chrome-ex',
+        'sl': 'auto',
+        'tl': target_lang,
+    })
+    path = f'{_CLIENTS5_PATH}?{query}'
+    body = urllib.parse.urlencode({'q': query_text}).encode('utf-8')
+    headers = {
+        'User-Agent': _BROWSER_UA,
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        'Connection': 'keep-alive',
+    }
+    last_exc = None
+    for attempt in range(2):
+        conn = pool.get(_CLIENTS5_HOST, 6.0)
+        try:
+            conn.request('POST', path, body=body, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read()
+            if resp.status in (302, 403, 429):
+                raise _GoogleRateLimited(f'HTTP {resp.status} from Google clients5')
+            if resp.status != 200:
+                raise RuntimeError(f'HTTP {resp.status} from Google clients5')
+            payload = json.loads(raw.decode('utf-8'))
+            translated = ''
+            detected = ''
+            if isinstance(payload, dict) and 'sentences' in payload:
+                sentences = payload.get('sentences') or []
+                translated = ''.join(str(seg.get('trans') or '') for seg in sentences if isinstance(seg, dict))
+                detected = str(payload.get('src') or '')
+            elif isinstance(payload, list):
+                parts = []
+                for item in payload:
+                    if isinstance(item, list) and item:
+                        parts.append(str(item[0] or ''))
+                        if not detected and len(item) > 1 and isinstance(item[1], str):
+                            detected = item[1]
+                    elif isinstance(item, str):
+                        parts.append(item)
+                translated = ''.join(parts)
+            else:
+                raise ValueError(f'Unexpected clients5 payload type: {type(payload).__name__}')
+            return translated, detected
+        except _GoogleRateLimited:
+            pool.drop(_CLIENTS5_HOST)
+            raise
+        except (http.client.HTTPException, OSError) as exc:
+            last_exc = exc
+            pool.drop(_CLIENTS5_HOST)
+            if attempt == 1:
+                raise RuntimeError(f'Google clients5 request failed: {exc}') from exc
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError(f'Invalid Google clients5 response: {exc}') from exc
+    raise RuntimeError(f'Google clients5 request failed: {last_exc}')
+
+
+def _gtx_request(pool, query_text, target_lang):
     body = urllib.parse.urlencode({
         'client': 'gtx',
         'sl': 'auto',
@@ -505,7 +589,7 @@ def _google_request(pool, query_text, target_lang):
         'q': query_text,
     }).encode('utf-8')
     headers = {
-        'User-Agent': 'Mozilla/5.0',
+        'User-Agent': _BROWSER_UA,
         'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
         'Connection': 'keep-alive',
     }
@@ -535,6 +619,35 @@ def _google_request(pool, query_text, target_lang):
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise RuntimeError(f'Invalid Google Translate response: {exc}') from exc
     raise RuntimeError(f'Google Translate request failed: {last_exc}')
+
+
+def _google_request(pool, query_text, target_lang, state=None):
+    gtx_blocked = state['gtx_blocked'] if state is not None else None
+    clients5_blocked = state['clients5_blocked'] if state is not None else None
+
+    last_exc = None
+    if gtx_blocked is None or not gtx_blocked.is_set():
+        try:
+            return _gtx_request(pool, query_text, target_lang)
+        except _GoogleRateLimited as exc:
+            last_exc = exc
+            if gtx_blocked is not None:
+                gtx_blocked.set()
+            _set_endpoint_cooldown('gtx_until')
+
+    if clients5_blocked is None or not clients5_blocked.is_set():
+        try:
+            return _clients5_request(pool, query_text, target_lang)
+        except _GoogleRateLimited as exc:
+            last_exc = exc
+            if clients5_blocked is not None:
+                clients5_blocked.set()
+            _set_endpoint_cooldown('clients5_until')
+            raise
+
+    if last_exc is not None:
+        raise last_exc
+    raise _GoogleRateLimited('All Google Translate endpoints are on cooldown')
 
 
 def _split_utf8_chunks(text, max_bytes=450):
@@ -714,10 +827,10 @@ def _mymemory_translate_items_parallel(pool, bucket, items, target_lang, on_subc
     return out
 
 
-def _translate_google_chunk(pool, bucket, chunk, target_lang):
+def _translate_google_chunk(pool, bucket, chunk, target_lang, state=None):
     sanitized = [s.replace(_MARKER, _ALT_MARKER) for s in chunk]
     if len(sanitized) == 1:
-        translated, detected = _google_request(pool, sanitized[0], target_lang)
+        translated, detected = _google_request(pool, sanitized[0], target_lang, state=state)
         if _same_lang(detected, target_lang):
             return [chunk[0]]
         cleaned = translated.replace(_INVISIBLE, '').strip()
@@ -726,7 +839,7 @@ def _translate_google_chunk(pool, bucket, chunk, target_lang):
         return [cleaned]
 
     joined = _BATCH_SEP.join(sanitized)
-    translated_all, detected = _google_request(pool, joined, target_lang)
+    translated_all, detected = _google_request(pool, joined, target_lang, state=state)
     parts = [p.replace(_INVISIBLE, '').strip() for p in translated_all.split(_MARKER)]
     if len(parts) == len(chunk):
         if _same_lang(detected, target_lang) and bucket != 'lat_ascii':
@@ -741,8 +854,8 @@ def _translate_google_chunk(pool, bucket, chunk, target_lang):
 
     mid = len(chunk) // 2
     return (
-        _translate_google_chunk(pool, bucket, chunk[:mid], target_lang)
-        + _translate_google_chunk(pool, bucket, chunk[mid:], target_lang)
+        _translate_google_chunk(pool, bucket, chunk[:mid], target_lang, state=state)
+        + _translate_google_chunk(pool, bucket, chunk[mid:], target_lang, state=state)
     )
 
 
@@ -766,8 +879,17 @@ def _translate_missing(missing, target_lang, on_chunk=None):
             on_chunk(chunk_dict, cur_done, total_missing)
 
     pool = _ConnectionPool()
+    gtx_cd, clients5_cd = _load_google_cooldowns()
+    google_state = {
+        'gtx_blocked': threading.Event(),
+        'clients5_blocked': threading.Event(),
+    }
+    if gtx_cd:
+        google_state['gtx_blocked'].set()
+    if clients5_cd:
+        google_state['clients5_blocked'].set()
     google_blocked = threading.Event()
-    if _is_google_on_cooldown():
+    if gtx_cd and clients5_cd:
         google_blocked.set()
 
     succeeded_chunks = 0
@@ -806,12 +928,12 @@ def _translate_missing(missing, target_lang, on_chunk=None):
                 def _run_chunk_or_fallback(b_name, ch):
                     if not google_blocked.is_set():
                         try:
-                            chunk_dict = dict(zip(ch, _translate_google_chunk(pool, b_name, ch, target_lang)))
+                            chunk_dict = dict(zip(ch, _translate_google_chunk(pool, b_name, ch, target_lang, state=google_state)))
                             _emit_patch(chunk_dict)
                             return True
                         except _GoogleRateLimited:
-                            google_blocked.set()
-                            _set_google_cooldown()
+                            if google_state['gtx_blocked'].is_set() and google_state['clients5_blocked'].is_set():
+                                google_blocked.set()
                         except Exception:
                             pass
                     _mymemory_translate_items_parallel(pool, b_name, ch, target_lang, on_subchunk=_emit_patch)
@@ -915,6 +1037,12 @@ def main():
                 'horizontal': bool(para.get('horizontal', True)),
                 'backgroundColor': para.get('backgroundColor', '#202020'),
                 'textColor': para.get('textColor', '#ffffff'),
+                'bgUniform': bool(para.get('bgUniform', True)),
+                'fontSize': round(float(para.get('fontSize', 0.0)) * sy, 1),
+                'bold': bool(para.get('bold', False)),
+                'align': str(para.get('align', 'left')),
+                'maxWidth': round(float(para.get('maxWidth', max(1.0, float(para['x1']) - float(para['x0'])))) * sx, 1),
+                'lineCount': int(para.get('lineCount', 1)),
                 'boundingBox': {
                     'vertices': [
                         {'x': lx0, 'y': ly0},

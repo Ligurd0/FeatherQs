@@ -1781,5 +1781,14 @@
   "Zoom sensitivity": "Zoom sensitivity",
   "Adjusts pinch and wheel zoom speed in Screen Translator": "Adjusts pinch and wheel zoom speed in Screen Translator",
   "Pan sensitivity": "Pan sensitivity",
-  "Adjusts two-finger touchpad canvas movement speed": "Adjusts two-finger touchpad canvas movement speed"
+  "Adjusts two-finger touchpad canvas movement speed": "Adjusts two-finger touchpad canvas movement speed",
+  "Circle to Search mode": "Circle to Search mode",
+  "Combines text recognition, Screen Translator, and Google Lens": "Combines text recognition, Screen Translator, and Google Lens",
+  "Copy text": "Copy",
+  "Search in Google": "Search in Google",
+  "Translate screen": "Translate screen",
+  "Remove screenshot": "Remove screenshot",
+  "Attach screenshot": "Attach screenshot",
+  "Clipboard image": "Clipboard image",
+  "Remove attachment": "Remove attachment"
 }

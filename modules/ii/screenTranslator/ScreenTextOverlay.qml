@@ -38,7 +38,9 @@ Item {
     readonly property bool loading: root.ocrLoading || root.translating
     property string freeStage: "ocr"
     property bool hasOcrCache: false
+    property bool autoStart: true
     property bool initialized: false
+    property bool _activated: false
     property var visionParagraphs: []
     property list<string> translationKeys: []
     property var translation: ({})
@@ -80,6 +82,7 @@ Item {
         }
         freeTranslateProc.pendingRestart = false;
         freeTranslateProc.gotResult = false;
+        freeTranslateProc.gotDone = false;
         freeTranslateProc.usedCache = canUseCache;
         freeTranslateProc.lastStderr = "";
         if (canUseCache) {
@@ -107,15 +110,39 @@ Item {
         freeTranslateProc.running = true;
     }
 
+    function activateWithPreloadedOcr(paragraphs, cacheAvailable = true) {
+        root._activated = true;
+        root.visionParagraphs = Array.isArray(paragraphs) ? paragraphs : [];
+        root.hasOcrCache = Boolean(cacheAvailable && root.ocrCachePath.length > 0);
+        if (root.withoutApi) {
+            if (cacheAvailable && root.visionParagraphs.length === 0) {
+                root.error = false;
+                root.errorMessage = "";
+                root.ocrLoading = false;
+                root.translating = false;
+                root.translation = ({});
+                return;
+            }
+            root.startFreeTranslation(root.hasOcrCache);
+        } else {
+            root.translationKeys = root.visionParagraphs.map(p => p.text);
+            if (gCloudLoader.item) {
+                gCloudLoader.item.retranslate(root.targetLanguage);
+            }
+        }
+    }
+
     Component.onCompleted: {
         root.initialized = true;
-        if (root.withoutApi) {
-            root.startFreeTranslation(false);
+        if (root.autoStart && root.withoutApi) {
+            root._activated = true;
+            root.startFreeTranslation(root.hasOcrCache);
         }
     }
 
     onTargetLanguageChanged: {
         if (!root.initialized) return;
+        if (!root.autoStart && !root._activated) return;
         if (root.withoutApi) {
             root.startFreeTranslation(root.hasOcrCache);
         } else if (gCloudLoader.item) {
@@ -190,6 +217,7 @@ Item {
                 onLinkActivated: (link) => {
                     Qt.openUrlExternally(link)
                     GlobalStates.screenTranslatorOpen = false
+                    GlobalStates.circleToSearchOpen = false
                 }
 
                 PointingHandLinkHover {}
@@ -208,6 +236,7 @@ Item {
     Process {
         id: freeTranslateProc
         property bool gotResult: false
+        property bool gotDone: false
         property bool usedCache: false
         property bool pendingRestart: false
         property bool pendingUseCache: false
@@ -234,6 +263,7 @@ Item {
                             root.hasOcrCache = true;
                         }
                         freeTranslateProc.gotResult = true;
+                        freeTranslateProc.gotDone = (pending === 0);
                         root.translation = map;
                         if (!freeTranslateProc.usedCache || root.visionParagraphs.length === 0) {
                             root.visionParagraphs = paras;
@@ -260,6 +290,7 @@ Item {
                     }
                 } else if (line.startsWith("DONE:")) {
                     freeTranslateProc.gotResult = true;
+                    freeTranslateProc.gotDone = true;
                     root.ocrLoading = false;
                     root.translating = false;
                 } else if (line.startsWith("RESULT:")) {
@@ -272,6 +303,7 @@ Item {
                             map[p.text] = p.translatedText ?? p.text;
                         }
                         freeTranslateProc.gotResult = true;
+                        freeTranslateProc.gotDone = true;
                         if (!freeTranslateProc.usedCache && root.ocrCachePath.length > 0) {
                             root.hasOcrCache = true;
                         }
@@ -298,7 +330,9 @@ Item {
                 root.startFreeTranslation(useCache);
                 return;
             }
-            if (!freeTranslateProc.gotResult && !root.error) {
+            root.ocrLoading = false;
+            root.translating = false;
+            if ((!freeTranslateProc.gotResult || (!freeTranslateProc.gotDone && exitCode !== 0 && root.translatedCount === 0)) && !root.error) {
                 const msg = exitCode === 3
                     ? Translation.tr("Translation service limit reached. Try again later.")
                     : exitCode === 2
@@ -311,7 +345,7 @@ Item {
 
     Loader {
         id: gCloudLoader
-        active: !root.withoutApi
+        active: !root.withoutApi && root.autoStart
         sourceComponent: Item {
             id: gCloudItem
             readonly property string statusText: {
@@ -401,6 +435,19 @@ Item {
     property real windowWidth: root.screenWidth > 0 ? root.screenWidth : QsWindow.window.screen.width
     property real windowHeight: root.screenHeight > 0 ? root.screenHeight : QsWindow.window.screen.height
 
+    readonly property bool hasPhotoOverlays: {
+        if (root.ocrLoading) return false;
+        const paras = root.visionParagraphs;
+        for (let i = 0; i < paras.length; i++) {
+            const p = paras[i];
+            const tr = root.translate(p.text);
+            if (tr.length > 0 && tr !== p.text && (p.bgUniform === false || !p.backgroundColor)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     StyledImage {
         id: screenshotImage
         z: 1
@@ -408,7 +455,9 @@ Item {
         width: root.windowWidth
         height: root.windowHeight
         sourceSize: Qt.size(root.windowWidth, root.windowHeight)
-        source: Qt.resolvedUrl(root.screenshotPath)
+        source: root.screenshotPath.startsWith("file://")
+            ? root.screenshotPath
+            : Qt.resolvedUrl("file://" + root.screenshotPath)
         visible: false
     }
 
@@ -417,49 +466,29 @@ Item {
         z: 2
         width: root.windowWidth
         height: root.windowHeight
-        layer.enabled: true
+        layer.enabled: root.hasPhotoOverlays
         visible: false
         Repeater {
-            model: root.ocrLoading ? [] : root.visionParagraphs
+            model: root.hasPhotoOverlays ? root.visionParagraphs : []
             delegate: VisionBoundingBoxRect {
                 readonly property string text: modelData.text
                 readonly property string translatedText: root.translate(text)
-                visible: translatedText.length > 0 && translatedText != text
+                readonly property real bleedX: 2
+                readonly property real bleedY: 1.5
+                visible: translatedText.length > 0 && translatedText != text && (modelData.bgUniform === false || !modelData.backgroundColor)
                 scaleFactor: 1
+                x: Math.max(0, unscaledX - bleedX)
+                y: Math.max(0, unscaledY - bleedY)
+                width: Math.min(root.windowWidth - x, unscaledWidth + bleedX * 2)
+                height: Math.min(root.windowHeight - y, unscaledHeight + bleedY * 2)
+                color: "#ffffff"
             }
         }
     }
 
-    // I no longer need these but they were a fucking pain in the ass to figure out so they're staying
-    // GaussianBlur {
-    //     id: blurredImage
-    //     z: 3
-    //     width: root.windowWidth
-    //     height: root.windowHeight
-    //     transformOrigin: Item.TopLeft
-    //     scale: root.scaleFactor
-    //     source: screenshotImage
-    //     radius: 10
-    //     samples: radius * 2 + 1
-    //     visible: false
-    // }
-    // MultiEffect {
-    //     id: blurredImage
-    //     z: 3
-    //     source: screenshotImage
-    //     width: root.windowWidth
-    //     height: root.windowHeight
-    //     transformOrigin: Item.TopLeft
-    //     scale: root.scaleFactor
-
-    //     blurEnabled: true
-    //     blur: 1
-    //     blurMax: 64
-    //     visible: false
-    // }
-
     MaskMultiEffect {
         z: 4
+        visible: root.hasPhotoOverlays
         implicitWidth: parent.width
         implicitHeight: parent.height
         width: parent.width
@@ -482,7 +511,6 @@ Item {
         z: 999
         Repeater {
             model: root.ocrLoading ? [] : root.visionParagraphs
-            // An entry looks like this:
             delegate: TextItem {}
         }
     }
@@ -504,11 +532,25 @@ Item {
 
     component TextItem: VisionBoundingBoxRect {
         id: ti
-        // {"boundingPoly": {"vertices": [{"x": 536,"y": 236},{"x": 583,"y": 236},{"x": 583,"y": 262},{"x": 536,"y": 262}]},"description": "宮坂"}
         readonly property string text: modelData.text
         readonly property string translatedText: root.translate(text)
         readonly property bool hasTranslation: translatedText.length > 0 && translatedText !== text
         readonly property bool hasPrecomputedColors: Boolean(modelData.backgroundColor && modelData.textColor)
+        readonly property bool isUniformBg: ti.modelData.bgUniform !== false
+        readonly property bool isCentered: ti.modelData.align === "center"
+        readonly property real bleedX: 2
+        readonly property real bleedY: 1.5
+        readonly property real displayWidth: Math.max(ti.unscaledWidth, tiText.effectiveWidth)
+        readonly property real baseX: ti.isCentered
+            ? Math.max(0, ti.unscaledX - (ti.displayWidth - ti.unscaledWidth) / 2)
+            : ti.unscaledX
+
+        x: Math.max(0, (ti.baseX - ti.bleedX) * ti.scaleFactor)
+        y: Math.max(0, (ti.unscaledY - ti.bleedY) * ti.scaleFactor)
+        width: Math.min(root.windowWidth * ti.scaleFactor - x, (ti.displayWidth + ti.bleedX * 2) * ti.scaleFactor)
+        height: Math.min(root.windowHeight * ti.scaleFactor - y, (ti.unscaledHeight + ti.bleedY * 2) * ti.scaleFactor)
+        radius: ti.isUniformBg ? 3 : 4
+
         opacity: ti.hasTranslation ? 1 : 0
         scale: ti.hasTranslation ? 1.0 : 0.93
         visible: opacity > 0
@@ -530,7 +572,9 @@ Item {
         }
 
         color: ti.hasPrecomputedColors
-            ? ColorUtils.transparentize(ti.modelData.backgroundColor, 0.12)
+            ? (ti.isUniformBg
+                ? ti.modelData.backgroundColor
+                : ColorUtils.transparentize(ti.modelData.backgroundColor, 0.20))
             : ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.4)
         Behavior on color {
             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
@@ -557,12 +601,19 @@ Item {
 
         SqueezedAnnotationStyledText {
             id: tiText
-            width: parent.width
-            height: parent.height
+            x: (ti.baseX * ti.scaleFactor) - ti.x
+            y: (ti.unscaledY * ti.scaleFactor) - ti.y
+            width: ti.displayWidth * ti.scaleFactor
+            height: ti.unscaledHeight * ti.scaleFactor
             boxWidth: ti.unscaledWidth
             boxHeight: ti.unscaledHeight
+            preferredFontSize: Number(ti.modelData.fontSize ?? 0)
+            maxBoxWidth: Number(ti.modelData.maxWidth ?? ti.unscaledWidth)
+            boldText: Boolean(ti.modelData.bold ?? false)
+            horizontalAlignment: ti.isCentered ? Text.AlignHCenter : Text.AlignLeft
+            lineCountHint: Number(ti.modelData.lineCount ?? 1)
             text: ti.hasTranslation ? ti.translatedText : ""
-            scaleFactor: root.scaleFactor
+            scaleFactor: ti.scaleFactor
             allowRotation: !(ti.modelData.horizontal ?? false)
             color: ti.hasPrecomputedColors ? ti.modelData.textColor : "white"
 
