@@ -10,6 +10,7 @@ RowLayout {
     spacing: 10
 
     property string text: ""
+    property string description: ""
     property string buttonIcon: ""
     property alias value: slider.value
     property alias tooltipContent: slider.tooltipContent
@@ -45,12 +46,25 @@ RowLayout {
             icon: root.buttonIcon
             iconSize: Appearance.font.pixelSize.larger
         }
-        StyledText {
-            id: labelWidget
+        ColumnLayout {
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: root.text
-            color: Appearance.colors.colOnSecondaryContainer
+            Layout.minimumWidth: 0
+            spacing: 0
+            StyledText {
+                id: labelWidget
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.text
+                color: Appearance.colors.colOnSecondaryContainer
+            }
+            StyledText {
+                Layout.fillWidth: true
+                visible: root.description.length > 0
+                text: root.description
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: Appearance.colors.colSubtext
+                wrapMode: Text.Wrap
+            }
         }
     }
     StyledSlider {

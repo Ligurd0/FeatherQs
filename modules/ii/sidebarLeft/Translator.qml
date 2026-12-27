@@ -31,7 +31,7 @@ Item {
     property string hostLanguage: targetLanguage
     readonly property string engine: {
         const configured = Config.options.language.translator.engine ?? "auto";
-        return configured === "auto" ? "bing" : configured;
+        return configured === "auto" ? "google" : configured;
     }
     property bool failed: false
 

@@ -17,6 +17,16 @@ RippleButton {
     readonly property real _iconMargin: (root.baseSize - _iconBoxSize) / 2
 
     padding: 0
+    horizontalPadding: 0
+    verticalPadding: 0
+    leftPadding: 0
+    rightPadding: 0
+    topPadding: 0
+    bottomPadding: 0
+    topInset: 0
+    bottomInset: 0
+    leftInset: 0
+    rightInset: 0
     implicitWidth: Math.max(root.baseSize, root._iconMargin + root._iconBoxSize + textRevealer.implicitWidth)
     implicitHeight: root.baseSize
     Layout.preferredWidth: root.implicitWidth
@@ -30,14 +40,16 @@ RippleButton {
     property color colOnBackground: Appearance.colors.colOnPrimaryContainer
 
     contentItem: Item {
+        anchors.fill: parent
         implicitWidth: Math.max(root.baseSize, root._iconMargin + root._iconBoxSize + textRevealer.implicitWidth)
         implicitHeight: root.baseSize
 
         Row {
             anchors {
                 verticalCenter: parent.verticalCenter
-                left: parent.left
-                leftMargin: root._iconMargin
+                left: textRevealer.visible ? parent.left : undefined
+                leftMargin: textRevealer.visible ? root._iconMargin : 0
+                horizontalCenter: textRevealer.visible ? undefined : parent.horizontalCenter
             }
             spacing: 0
 

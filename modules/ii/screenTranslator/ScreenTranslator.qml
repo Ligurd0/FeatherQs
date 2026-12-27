@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import qs
+import qs.modules.common
 import qs.services
 import QtQuick
 import Quickshell
@@ -46,6 +47,10 @@ Scope {
 
         function translate() {
             root.translate()
+        }
+
+        function dismiss(): void {
+            root.dismiss()
         }
     }
 

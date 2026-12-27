@@ -1268,7 +1268,7 @@ ContentPage {
             title: Translation.tr("Region selector (screen snipping/Google Lens)")
 
             contentPage: page
-            estimatedHeight: 960
+            estimatedHeight: 1210
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -1307,6 +1307,53 @@ ContentPage {
                     title: Translation.tr("Text recognition (OCR)")
                     OcrLanguageConstructor {
                         text: Translation.tr("Recognition languages")
+                    }
+                }
+
+                ContentSubsection {
+                    title: Translation.tr("Screen Translator")
+                    GroupedList {
+                        ConfigSwitch {
+                            buttonIcon: "translate"
+                            text: Translation.tr("Translator without API")
+                            description: Translation.tr("Local OCR and free translation without a Google Cloud key")
+                            checked: Config.options.regionSelector.screenTranslator.withoutApi
+                            onCheckedChanged: {
+                                Config.options.regionSelector.screenTranslator.withoutApi = checked;
+                            }
+                        }
+                        ConfigSlider {
+                            buttonIcon: "zoom_in"
+                            text: Translation.tr("Zoom sensitivity")
+                            description: Translation.tr("Adjusts pinch and wheel zoom speed in Screen Translator")
+                            textWidth: 240
+                            from: 0.5
+                            to: 2.5
+                            stepSize: 0.1
+                            stopIndicatorValues: [1.0]
+                            usePercentTooltip: false
+                            tooltipContent: `${value.toFixed(1)}x`
+                            value: Config.options.regionSelector.screenTranslator.zoomSensitivity
+                            onMoved: {
+                                Config.options.regionSelector.screenTranslator.zoomSensitivity = Math.round(value * 10) / 10;
+                            }
+                        }
+                        ConfigSlider {
+                            buttonIcon: "drag_pan"
+                            text: Translation.tr("Pan sensitivity")
+                            description: Translation.tr("Adjusts two-finger touchpad canvas movement speed")
+                            textWidth: 240
+                            from: 0.5
+                            to: 2.5
+                            stepSize: 0.1
+                            stopIndicatorValues: [1.0]
+                            usePercentTooltip: false
+                            tooltipContent: `${value.toFixed(1)}x`
+                            value: Config.options.regionSelector.screenTranslator.panSensitivity
+                            onMoved: {
+                                Config.options.regionSelector.screenTranslator.panSensitivity = Math.round(value * 10) / 10;
+                            }
+                        }
                     }
                 }
 

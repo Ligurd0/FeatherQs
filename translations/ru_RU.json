@@ -1989,5 +1989,14 @@
   "Automatic language detection": "Автоматическое определение языков",
   "Interface language (%1)": "Язык интерфейса (%1)",
   "Automatic mode detects Cyrillic, European languages, Chinese, and Japanese directly from the image. Click Auto again to return to manual selection.": "Автоматический режим сам определяет кириллицу, европейские языки, китайский и японский по изображению. Нажмите «Авто» ещё раз, чтобы вернуться к ручному выбору.",
-  "Default mode uses only the interface language (%1). Click Default again to restore your manual language selection.": "Режим по умолчанию использует только язык интерфейса (%1). Нажмите «По умолчанию» ещё раз, чтобы вернуть ваши ручные настройки."
+  "Default mode uses only the interface language (%1). Click Default again to restore your manual language selection.": "Режим по умолчанию использует только язык интерфейса (%1). Нажмите «По умолчанию» ещё раз, чтобы вернуть ваши ручные настройки.",
+  "Translator without API": "Переводчик без API",
+  "Local OCR and free translation without a Google Cloud key": "Локальный OCR и бесплатный перевод без ключа Google Cloud",
+  "Translation failed. Check your internet connection.": "Не удалось выполнить перевод. Проверьте подключение к интернету.",
+  "Target language": "Язык перевода",
+  "Translation service limit reached. Try again later.": "Достигнут лимит сервиса перевода. Попробуйте позже.",
+  "Zoom sensitivity": "Чувствительность масштабирования",
+  "Adjusts pinch and wheel zoom speed in Screen Translator": "Регулирует скорость приближения и отдаления жестом и колесом мыши",
+  "Pan sensitivity": "Чувствительность сдвига",
+  "Adjusts two-finger touchpad canvas movement speed": "Регулирует скорость перемещения кадра двумя пальцами по тачпаду"
 }

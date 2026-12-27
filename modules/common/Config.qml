@@ -873,6 +873,11 @@ Singleton {
                     property list<string> languages: ["ru", "en"]
                     property string language: "ru_en" // synced serialized spec for legacy compatibility
                 }
+                property JsonObject screenTranslator: JsonObject {
+                    property bool withoutApi: true
+                    property real zoomSensitivity: 1.0
+                    property real panSensitivity: 1.0
+                }
             }
 
             property JsonObject resources: JsonObject {

@@ -22,6 +22,7 @@ Item {
 
     FloatingActionButton {
         id: fabWidget
+        anchors.centerIn: parent
         onClicked: e => root.clicked(e)
         baseSize: 48
         colBackground: Appearance.colors.colTertiaryContainer

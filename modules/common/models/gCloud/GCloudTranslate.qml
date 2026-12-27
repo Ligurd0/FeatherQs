@@ -9,6 +9,7 @@ GCloudApi {
     id: root
 
     property list<string> pendingStrings
+    property string targetLanguage: ""
     property bool setupReady: false
     readonly property bool preparationReady: GoogleCloud.tokenReady && setupReady
 
@@ -24,7 +25,7 @@ GCloudApi {
         if (!preparationReady) return;
         root.state = GCloudApi.State.Processing;
 
-        const targetLang = Translation.languageCode;
+        const targetLang = root.targetLanguage.length > 0 ? root.targetLanguage : Translation.languageCode;
         const payload = {
             "targetLanguageCode": targetLang,
             "contents": root.pendingStrings,

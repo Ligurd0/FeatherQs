@@ -1772,5 +1772,14 @@
   "Automatic language detection": "Automatic language detection",
   "Interface language (%1)": "Interface language (%1)",
   "Automatic mode detects Cyrillic, European languages, Chinese, and Japanese directly from the image. Click Auto again to return to manual selection.": "Automatic mode detects Cyrillic, European languages, Chinese, and Japanese directly from the image. Click Auto again to return to manual selection.",
-  "Default mode uses only the interface language (%1). Click Default again to restore your manual language selection.": "Default mode uses only the interface language (%1). Click Default again to restore your manual language selection."
+  "Default mode uses only the interface language (%1). Click Default again to restore your manual language selection.": "Default mode uses only the interface language (%1). Click Default again to restore your manual language selection.",
+  "Translator without API": "Translator without API",
+  "Local OCR and free translation without a Google Cloud key": "Local OCR and free translation without a Google Cloud key",
+  "Translation failed. Check your internet connection.": "Translation failed. Check your internet connection.",
+  "Target language": "Target language",
+  "Translation service limit reached. Try again later.": "Translation service limit reached. Try again later.",
+  "Zoom sensitivity": "Zoom sensitivity",
+  "Adjusts pinch and wheel zoom speed in Screen Translator": "Adjusts pinch and wheel zoom speed in Screen Translator",
+  "Pan sensitivity": "Pan sensitivity",
+  "Adjusts two-finger touchpad canvas movement speed": "Adjusts two-finger touchpad canvas movement speed"
 }
