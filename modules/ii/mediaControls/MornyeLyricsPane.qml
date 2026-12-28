@@ -21,8 +21,56 @@ Item {
     required property MprisPlayer player
     required property QtObject scheme
     property bool popupOpen: true
+    property bool animatingPopup: false
+    property string sizePreset: "medium"
+    readonly property bool isSmall: root.sizePreset === "small"
+    readonly property bool isLarge: root.sizePreset === "large"
     property real scrubSeconds: -1
-    readonly property real horizontalInset: 14
+    readonly property real horizontalInset: root.isSmall ? 10 : (root.isLarge ? 16 : 14)
+    readonly property int leadFontSize: root.isSmall ? 19 : (root.isLarge ? 28 : 23)
+    readonly property int bgFontSize: root.isSmall ? 14 : (root.isLarge ? 21 : 17)
+    readonly property int plainFontSize: root.isSmall ? 15 : (root.isLarge ? 22 : 18)
+    readonly property int statusFontSize: root.isSmall ? 19 : (root.isLarge ? 26 : 22)
+    readonly property real loadingIndicatorSize: root.isSmall ? 44 : (root.isLarge ? 60 : 52)
+    readonly property real retryBtnHeight: root.isSmall ? 30 : (root.isLarge ? 38 : 34)
+    readonly property int retryFontSize: root.isSmall ? 12 : (root.isLarge ? 14 : 13)
+    readonly property real leadTopPad: root.isSmall ? 6 : (root.isLarge ? 10 : 8)
+    readonly property real bgTopPad: root.isSmall ? 3 : (root.isLarge ? 5 : 4)
+    readonly property real plainRowPad: root.isSmall ? 10 : (root.isLarge ? 14 : 12)
+    readonly property real leadMinRowH: root.isSmall ? 24 : (root.isLarge ? 36 : 30)
+    readonly property real bgMinRowH: root.isSmall ? 20 : (root.isLarge ? 28 : 24)
+    readonly property real gapRowHeight: root.isSmall ? 34 : (root.isLarge ? 48 : 40)
+    readonly property real gapDotSize: root.isSmall ? 8 : (root.isLarge ? 12 : 10)
+    readonly property real gapDotSpacing: root.isSmall ? 6 : (root.isLarge ? 10 : 8)
+    readonly property real hoverPillRadius: root.isSmall ? 10 : (root.isLarge ? 14 : 12)
+    readonly property real headerCenterSub: root.isSmall ? 52 : (root.isLarge ? 78 : 64)
+    readonly property real plainHeaderH: root.isSmall ? 28 : (root.isLarge ? 44 : 36)
+    readonly property real plainFooterH: root.isSmall ? 36 : (root.isLarge ? 58 : 48)
+    readonly property real wordLiftPx: root.isSmall ? 1.2 : (root.isLarge ? 1.8 : 1.5)
+    readonly property color _pendingWordColor: Qt.alpha(root.scheme.colOnSurfaceVariant, 0.62)
+    readonly property real _leadSpaceWidth: leadSpaceMetrics.advanceWidth > 0 ? leadSpaceMetrics.advanceWidth : (root.isSmall ? 5.0 : (root.isLarge ? 7.3 : 6.0))
+    readonly property real _bgSpaceWidth: bgSpaceMetrics.advanceWidth > 0 ? bgSpaceMetrics.advanceWidth : (root.isSmall ? 3.7 : (root.isLarge ? 5.5 : 4.5))
+
+    TextMetrics {
+        id: leadSpaceMetrics
+        font.family: Appearance.font.family.main
+        font.pixelSize: root.leadFontSize
+        font.weight: Font.Bold
+        text: " "
+    }
+    TextMetrics {
+        id: bgSpaceMetrics
+        font.family: Appearance.font.family.main
+        font.pixelSize: root.bgFontSize
+        font.weight: Font.Bold
+        text: " "
+    }
+
+    onSizePresetChanged: {
+        if (root.popupOpen && LyricsService.status === "ok" && LyricsService.synced && LyricsService.hasPositionSync && !root.userScrolling && !root.isScrubbing) {
+            Qt.callLater(root.snapToCurrentFocus)
+        }
+    }
 
     property bool _acquired: false
     property real currentPos: LyricsService.currentPosition()
@@ -37,9 +85,38 @@ Item {
     property int _lastScrolledIndex: -2
     property int _lastTrackRevision: -1
     property bool _initialScrollDone: false
+    property bool _scrollPending: false
+    property bool _scrollForceInstant: false
+
+    function _flushPendingScroll() {
+        root._scrollPending = false
+        if (root.isScrubbing) return
+        const target = root.displayFocusIndex
+        if (!root._initialScrollDone) {
+            root._scrollForceInstant = false
+            if (!LyricsService.hasPositionSync) return
+            root.snapToCurrentFocus()
+            return
+        }
+        if (root._scrollForceInstant || snapSettleTimer.running) {
+            snapSettleTimer.stop()
+            root._scrollForceInstant = false
+            root._lastScrolledIndex = target
+            scrollToIndex(target, true)
+            return
+        }
+        const deltaIdx = target - root._lastScrolledIndex
+        const isLargeJump = Math.abs(deltaIdx) > 4
+        const isForwardStep = (root._lastScrolledIndex >= -1 && deltaIdx > 0 && deltaIdx <= 4)
+        const shouldCascade = isForwardStep && !root.userScrolling
+        root._lastScrolledIndex = target
+        scrollToIndex(target, false, isLargeJump ? 220 : 550, shouldCascade)
+    }
 
     // Mornye _SoftSpringCurve(20, 550ms) & damped spring (stiffness=121, ratio=0.85)
     readonly property real _softScrollEnd: 1.0 - Math.exp(-11.0) * (1.0 + 11.0 + 60.5)
+    readonly property real _motionT: root.motionProgress * 0.800
+    readonly property real _motionScroll: root.motionProgress >= 1.0 ? 1.0 : root.softScrollCurve(root._motionT)
 
     function softScrollCurve(tSec) {
         const s = Math.max(0.0, Math.min(0.55, tSec))
@@ -53,10 +130,10 @@ Item {
         return 1.0 - damp * (Math.cos(5.79461 * dtSec) + 1.613569 * Math.sin(5.79461 * dtSec))
     }
 
-    function rowScrollMotionOffset(rowsAfter, progress, distance) {
+    function rowScrollMotionOffset(rowsAfter, progress, distance, precomputedScroll) {
         if (progress >= 1.0 || rowsAfter <= 0 || distance === 0.0) return 0.0
         const t = progress * 0.800
-        const scroll = softScrollCurve(t)
+        const scroll = (precomputedScroll !== undefined) ? precomputedScroll : softScrollCurve(t)
         const clampedRows = Math.min(6, rowsAfter)
         const delay = clampedRows * 0.035
         const following = t <= delay ? 0.0 : springFollow(t - delay)
@@ -143,8 +220,16 @@ Item {
         return Math.max(66, Math.min(160, Math.round((dur / 3.0) * 1000 / 30)))
     }
 
-    readonly property bool _canRunClocks: root.popupOpen && root.visible && LyricsService.playing && !root.isScrubbing && LyricsService.synced
+    readonly property bool _canRunClocks: root.popupOpen && root.visible && !root.animatingPopup && LyricsService.playing && !root.isScrubbing && LyricsService.synced
     property bool _wordClockRunning: false
+
+    onAnimatingPopupChanged: {
+        if (!root.animatingPopup && root.popupOpen) {
+            if (LyricsService.synced) LyricsService.update()
+            root.currentPos = LyricsService.currentPosition() + LyricsService.leadSeconds
+            root.syncWordClock()
+        }
+    }
 
     function syncWordClock() {
         root._wordClockRunning = (
@@ -163,6 +248,9 @@ Item {
         onTriggered: {
             const p = LyricsService.currentPosition() + LyricsService.leadSeconds
             root.currentPos = p
+            if (LyricsService._nextBoundaryPos >= 0 && p >= LyricsService._nextBoundaryPos) {
+                LyricsService.update()
+            }
             if (p > root._wordStopPos) {
                 root._wordClockRunning = false
             }
@@ -182,6 +270,7 @@ Item {
 
     onScrubSecondsChanged: {
         if (root.isScrubbing) {
+            snapSettleTimer.stop()
             root.currentPos = root.scrubSeconds
             root.userScrolling = false
             userReturnTimer.stop()
@@ -194,21 +283,27 @@ Item {
 
     function snapToCurrentFocus() {
         if (!LyricsService.synced) return
+        if (lyricsList.height <= 0 || lyricsList.count === 0) return
         const target = root.displayFocusIndex
         root._lastTrackRevision = LyricsService.trackRevision
         root._lastScrolledIndex = target
-        root._initialScrollDone = true
         scrollToIndex(target, true)
+        root._initialScrollDone = true
+        snapSettleTimer.restart()
     }
 
     function scrollToIndex(idx, instant, customDuration, triggerCascade) {
-        if (!LyricsService.synced || lyricsList.count === 0) return
+        if (!LyricsService.synced || lyricsList.count === 0 || lyricsList.height <= 0) return
         if (root.userScrolling && !instant) return
         const targetIdx = idx < 0 ? 0 : Math.min(idx, lyricsList.count - 1)
+        if (instant) {
+            lyricsList.forceLayout()
+        }
         let item = lyricsList.itemAtIndex(targetIdx)
         if (!item) {
             root.resetScrollMotion()
             lyricsList.positionViewAtIndex(targetIdx, ListView.Center)
+            lyricsList.forceLayout()
             item = lyricsList.itemAtIndex(targetIdx)
             if (!item) return
         }
@@ -251,7 +346,6 @@ Item {
     Connections {
         target: LyricsService
         function onFocusIndexChanged() {
-            const idx = LyricsService.focusIndex
             root.currentPos = LyricsService.currentPosition() + LyricsService.leadSeconds
             root.syncWordClock()
             if (root.isScrubbing) return
@@ -260,19 +354,12 @@ Item {
                 root._lastTrackRevision = LyricsService.trackRevision
                 root._initialScrollDone = false
                 root._lastScrolledIndex = -2
+                root._scrollForceInstant = true
             }
-            if (!root._initialScrollDone) {
-                if (!LyricsService.hasPositionSync) return
-                root._initialScrollDone = true
-                root._lastScrolledIndex = idx
-                Qt.callLater(() => scrollToIndex(idx, true))
-                return
+            if (!root._scrollPending) {
+                root._scrollPending = true
+                Qt.callLater(root._flushPendingScroll)
             }
-            const deltaIdx = idx - root._lastScrolledIndex
-            const isForwardStep = (root._lastScrolledIndex >= -1 && deltaIdx > 0 && deltaIdx <= 4)
-            const shouldCascade = isForwardStep && !root.userScrolling
-            root._lastScrolledIndex = idx
-            Qt.callLater(() => scrollToIndex(idx, false, 550, shouldCascade))
         }
         function onChronActiveIndexChanged() {
             if (!root.isScrubbing) {
@@ -307,6 +394,11 @@ Item {
                 if (LyricsService.synced && LyricsService.hasPositionSync) {
                     Qt.callLater(root.snapToCurrentFocus)
                 }
+            } else {
+                scrollAnim.stop()
+                snapSettleTimer.stop()
+                userReturnTimer.stop()
+                root.resetScrollMotion()
             }
         }
         function onTrackRevisionChanged() {
@@ -315,6 +407,7 @@ Item {
             root._lastScrolledIndex = -2
             root._lastTrackRevision = LyricsService.trackRevision
             scrollAnim.stop()
+            snapSettleTimer.stop()
             root.resetScrollMotion()
             lyricsList.contentY = lyricsList.originY
             if (LyricsService.synced && LyricsService.hasPositionSync) {
@@ -332,20 +425,61 @@ Item {
         }
     }
 
-    Component.onCompleted: {
-        if (!root._acquired) {
+    Timer {
+        id: snapSettleTimer
+        interval: 60
+        repeat: false
+        onTriggered: {
+            if (root.popupOpen && !root.userScrolling && !root.isScrubbing && LyricsService.synced && LyricsService.hasPositionSync) {
+                root.scrollToIndex(root.displayFocusIndex, true)
+            }
+        }
+    }
+
+    function _syncAcquisition() {
+        if (root.popupOpen && !root._acquired) {
             root._acquired = true
             LyricsService.acquire()
+        } else if (!root.popupOpen && root._acquired) {
+            root._acquired = false
+            LyricsService.release()
         }
-        root.currentPos = LyricsService.currentPosition() + LyricsService.leadSeconds
-        root.syncWordClock()
-        if (LyricsService.status === "ok" && LyricsService.synced && LyricsService.hasPositionSync) {
-            root._lastTrackRevision = LyricsService.trackRevision
-            root._lastScrolledIndex = root.displayFocusIndex
-            Qt.callLater(() => {
-                root._initialScrollDone = true
-                scrollToIndex(root.displayFocusIndex, true)
-            })
+    }
+
+    onPopupOpenChanged: {
+        root._syncAcquisition()
+        if (root.popupOpen) {
+            root.userScrolling = false
+            userReturnTimer.stop()
+            root.currentPos = LyricsService.currentPosition() + LyricsService.leadSeconds
+            root.syncWordClock()
+            if (LyricsService.status === "ok" && LyricsService.synced && LyricsService.hasPositionSync) {
+                if (root._initialScrollDone && root._lastTrackRevision === LyricsService.trackRevision) {
+                    Qt.callLater(() => root.scrollToIndex(root.displayFocusIndex, true))
+                } else {
+                    Qt.callLater(root.snapToCurrentFocus)
+                }
+            }
+        } else {
+            scrollAnim.stop()
+            snapSettleTimer.stop()
+            root.resetScrollMotion()
+            userReturnTimer.stop()
+        }
+    }
+
+    Component.onCompleted: {
+        root._syncAcquisition()
+        if (root.popupOpen) {
+            root.currentPos = LyricsService.currentPosition() + LyricsService.leadSeconds
+            root.syncWordClock()
+            if (LyricsService.status === "ok" && LyricsService.synced && LyricsService.hasPositionSync) {
+                if (root._initialScrollDone && root._lastTrackRevision === LyricsService.trackRevision) {
+                    Qt.callLater(() => root.scrollToIndex(root.displayFocusIndex, true))
+                } else {
+                    Qt.callLater(root.snapToCurrentFocus)
+                }
+            }
         }
     }
 
@@ -363,12 +497,12 @@ Item {
 
         Loader {
             anchors.centerIn: parent
-            active: LyricsService.status === "loading"
+            active: root.popupOpen && LyricsService.status === "loading"
             sourceComponent: MaterialLoadingIndicator {
                 loading: true
                 colBg: "transparent"
                 colShape: root.scheme.colPrimary
-                implicitSize: 52
+                implicitSize: root.loadingIndicatorSize
             }
         }
     }
@@ -390,7 +524,7 @@ Item {
                     ? Translation.tr("No track info")
                     : "No lyrics"
             font.family: Appearance.font.family.main
-            font.pixelSize: 22
+            font.pixelSize: root.statusFontSize
             font.weight: Font.DemiBold
             color: root.scheme.colOnSurfaceVariant
         }
@@ -399,8 +533,8 @@ Item {
             visible: LyricsService.status === "not_found"
             Layout.alignment: Qt.AlignHCenter
             implicitWidth: retryLabel.implicitWidth + 32
-            implicitHeight: 34
-            buttonRadius: 17
+            implicitHeight: root.retryBtnHeight
+            buttonRadius: root.retryBtnHeight / 2
             colBackground: root.scheme.colSecondaryContainer
             colBackgroundHover: Qt.lighter(root.scheme.colSecondaryContainer, 1.15)
             colRipple: Qt.alpha(root.scheme.colOnSecondaryContainer, 0.16)
@@ -411,7 +545,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 text: Translation.tr("Retry")
-                font.pixelSize: 13
+                font.pixelSize: root.retryFontSize
                 font.weight: Font.Medium
                 color: root.scheme.colOnSecondaryContainer
             }
@@ -439,8 +573,9 @@ Item {
         id: maskHost
         anchors.fill: parent
         visible: LyricsService.status === "ok"
+        opacity: (LyricsService.isPlain || root._initialScrollDone) ? 1.0 : 0.0
         clip: true
-        layer.enabled: LyricsService.status === "ok"
+        layer.enabled: root.visible && LyricsService.status === "ok"
         layer.smooth: true
         layer.effect: OpacityMask {
             maskSource: fadeMask
@@ -478,9 +613,21 @@ Item {
             maximumFlickVelocity: 2400
             model: LyricsService.displayLines
 
+            onHeightChanged: {
+                if (height > 0 && count > 0 && LyricsService.synced && LyricsService.hasPositionSync && !root._initialScrollDone) {
+                    Qt.callLater(root.snapToCurrentFocus)
+                }
+            }
+            onCountChanged: {
+                if (count > 0 && height > 0 && LyricsService.synced && LyricsService.hasPositionSync && !root._initialScrollDone) {
+                    Qt.callLater(root.snapToCurrentFocus)
+                }
+            }
+
             onMovementStarted: {
                 if (dragging || flicking) {
                     scrollAnim.stop()
+                    snapSettleTimer.stop()
                     root.resetScrollMotion()
                     root.userScrolling = true
                     userReturnTimer.restart()
@@ -502,12 +649,12 @@ Item {
 
             header: Item {
                 width: lyricsList.width
-                height: LyricsService.isPlain ? 36 : Math.max(28, (lyricsList.height - 64) * 0.42)
+                height: LyricsService.isPlain ? root.plainHeaderH : Math.max(28, (lyricsList.height - root.headerCenterSub) * 0.42)
             }
 
             footer: Item {
                 width: lyricsList.width
-                height: LyricsService.isPlain ? 48 : Math.max(28, (lyricsList.height - 64) * 0.58)
+                height: LyricsService.isPlain ? root.plainFooterH : Math.max(28, (lyricsList.height - root.headerCenterSub) * 0.58)
             }
 
             delegate: Item {
@@ -516,7 +663,7 @@ Item {
                 required property int index
 
                 property bool _ready: false
-                Component.onCompleted: Qt.callLater(() => lineRoot._ready = true)
+                Component.onCompleted: Qt.callLater(() => { if (lineRoot) lineRoot._ready = true })
 
                 readonly property bool isGap: Boolean(modelData.gap)
                 readonly property bool isBackground: Boolean(modelData.bg)
@@ -540,12 +687,12 @@ Item {
                     const inv = 1.0 - p
                     return 1.0 - inv * inv * inv
                 }
-                readonly property int lyricFontSize: isBackground ? 17 : 23
-                readonly property real topPad: isBackground ? 4 : 8
-                readonly property real bottomPad: hasBackingBelow ? 0 : 8
+                readonly property int lyricFontSize: isBackground ? root.bgFontSize : root.leadFontSize
+                readonly property real topPad: isBackground ? root.bgTopPad : root.leadTopPad
+                readonly property real bottomPad: hasBackingBelow ? 0 : root.leadTopPad
                 readonly property real fullRowHeight: isPlainMode
-                    ? (plainText.implicitHeight + 12)
-                    : (Math.max(isBackground ? 24 : 30, lineTextHolder.implicitHeight) + topPad + bottomPad)
+                    ? (plainText.implicitHeight + root.plainRowPad)
+                    : (Math.max(isBackground ? root.bgMinRowH : root.leadMinRowH, lineTextHolder.implicitHeight) + topPad + bottomPad)
 
                 readonly property real lineVisualEnd: {
                     if (!hasWords) return 0
@@ -566,9 +713,35 @@ Item {
                     && root.currentPos >= (modelData.time ?? 0)
                     && root.currentPos <= lineVisualEnd
                 )
+                readonly property bool _inWordWindow: (
+                    lineRoot.hasWords
+                    && !lineRoot.isPlainMode
+                    && (
+                        lineRoot.isActive
+                        || lineRoot.isFinishingSweep
+                        || (
+                            root.displayChronIndex >= 0
+                            && lineRoot.chronIdx >= root.displayChronIndex - 3
+                            && lineRoot.chronIdx <= root.displayChronIndex + 4
+                        )
+                        || (
+                            root.displayChronIndex < 0
+                            && lineRoot.chronIdx >= 0
+                            && lineRoot.chronIdx <= 4
+                        )
+                    )
+                )
+                // Constant for non-active pre-warmed rows so 60 FPS wordClock never re-evaluates them
+                readonly property real _lineClockPos: (lineRoot.isActive || lineRoot.isFinishingSweep)
+                    ? root.currentPos
+                    : (lineRoot.isPast ? (lineRoot.lineVisualEnd + 1.0) : -1.0)
+                readonly property bool _wordFlowReady: wordSweepLoader.active
+                    && wordSweepLoader.status === Loader.Ready
+                    && wordSweepLoader.item !== null
+                    && wordSweepLoader.item.implicitHeight > 0
 
                 width: lyricsList.width
-                height: isGap ? (isActive ? 40 : 0) : (isBackground ? fullRowHeight * revealProgress : fullRowHeight)
+                height: isGap ? (isActive ? root.gapRowHeight : 0) : (isBackground ? fullRowHeight * revealProgress : fullRowHeight)
                 clip: isGap || (isBackground && revealProgress < 0.999)
                 opacity: isGap ? (isActive ? 1.0 : 0.0) : (isBackground ? backingOpacity : 1.0)
                 visible: isGap ? (isActive || height > 0.5) : (!isBackground || revealProgress > 0.001)
@@ -603,11 +776,10 @@ Item {
                 transform: Translate {
                     y: {
                         if (lineRoot.isPlainMode || lineRoot.isGap || root.motionProgress >= 1.0) return 0
-                        const t = root.motionProgress * 0.800
-                        const scroll = root.softScrollCurve(t)
+                        const scroll = root._motionScroll
                         const inherited = lineRoot.inheritedOffset * (1.0 - scroll)
                         const ra = root.motionFocus >= 0 ? (lineRoot.index - root.motionFocus) : 0
-                        return inherited + root.rowScrollMotionOffset(ra, root.motionProgress, root.motionDistance)
+                        return inherited + root.rowScrollMotionOffset(ra, root.motionProgress, root.motionDistance, scroll)
                     }
                 }
 
@@ -618,7 +790,7 @@ Item {
                     anchors.rightMargin: 4
                     anchors.topMargin: 1
                     anchors.bottomMargin: 1
-                    radius: 12
+                    radius: root.hoverPillRadius
                     color: root.scheme.colOnSurface
                     opacity: (!lineRoot.isPlainMode && !lineRoot.isGap && lineMouse.containsMouse) ? 0.08 : 0.0
                     Behavior on opacity {
@@ -636,7 +808,7 @@ Item {
                     active: lineRoot.isGap && (lineRoot.isActive || lineRoot.height > 1)
                     sourceComponent: Row {
                         id: gapDots
-                        spacing: 8
+                        spacing: root.gapDotSpacing
                         readonly property real startSec: lineRoot.modelData.time ?? 0
                         readonly property real endSec: Math.max(startSec + 0.1, lineRoot.modelData.end ?? (startSec + 5))
                         readonly property real progress: Math.max(0, Math.min(1, (root.currentPos - startSec) / (endSec - startSec)))
@@ -645,9 +817,9 @@ Item {
                             model: 3
                             delegate: Rectangle {
                                 required property int index
-                                width: 10
-                                height: 10
-                                radius: 5
+                                width: root.gapDotSize
+                                height: root.gapDotSize
+                                radius: root.gapDotSize / 2
                                 readonly property real dotFill: Math.max(0, Math.min(1, gapDots.progress * 3.0 - index))
                                 color: root.scheme.colOnSurface
                                 opacity: 0.25 + 0.75 * dotFill
@@ -660,17 +832,15 @@ Item {
                 Text {
                     id: plainText
                     visible: lineRoot.isPlainMode && !lineRoot.isGap
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.leftMargin: root.horizontalInset
-                    anchors.rightMargin: root.horizontalInset
+                    x: root.horizontalInset
+                    width: Math.max(1, lyricsList.width - root.horizontalInset * 2)
                     anchors.verticalCenter: parent.verticalCenter
                     renderType: Text.QtRendering
                     text: lineRoot.modelData.text ?? ""
                     wrapMode: Text.WordWrap
                     lineHeight: 1.30
                     font.family: Appearance.font.family.main
-                    font.pixelSize: 18
+                    font.pixelSize: root.plainFontSize
                     font.weight: Font.DemiBold
                     color: root.scheme.colOnSurface
                     opacity: 0.88
@@ -680,29 +850,28 @@ Item {
                 Item {
                     id: lineTextHolder
                     visible: !lineRoot.isPlainMode && !lineRoot.isGap
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.leftMargin: root.horizontalInset
-                    anchors.rightMargin: root.horizontalInset
-                    anchors.top: parent.top
-                    anchors.topMargin: lineRoot.topPad
-                    implicitHeight: wordSweepLoader.active && wordSweepLoader.item
+                    x: root.horizontalInset
+                    y: lineRoot.topPad
+                    width: Math.max(1, lyricsList.width - root.horizontalInset * 2)
+                    implicitHeight: lineRoot._wordFlowReady
                         ? wordSweepLoader.item.implicitHeight
                         : staticLyricText.implicitHeight
 
                     scale: (lineRoot.isActive || lineRoot.isFinishingSweep) ? 1.0 : 0.96
-                    opacity: (lineRoot.isActive || lineRoot.isFinishingSweep) ? 1.0 : (lineRoot.isPast ? 0.44 : 0.72)
+                    opacity: (lineRoot.isActive || lineRoot.isFinishingSweep) ? 1.0 : (lineRoot.isPast ? 0.44 : (lineRoot.hasWords ? 1.0 : 0.72))
                     transformOrigin: lineRoot.isV2 ? Item.Right : Item.Left
                     transform: Translate {
                         y: lineRoot.isBackground ? (lineRoot.revealProgress - 1.0) * lineRoot.fullRowHeight : 0
                     }
 
                     Behavior on scale {
+                        enabled: lineRoot._ready && root._initialScrollDone && !root.isScrubbing
                         NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
                     }
                     Behavior on opacity {
+                        enabled: lineRoot._ready && root._initialScrollDone && !root.isScrubbing
                         NumberAnimation {
-                            duration: (lineRoot.isActive && lineRoot.hasWords) ? 180 : 420
+                            duration: 420
                             easing.type: Easing.OutCubic
                         }
                     }
@@ -710,8 +879,8 @@ Item {
                     // Lightweight static text for inactive lines or line-synced active lines
                     Text {
                         id: staticLyricText
-                        width: parent.width
-                        visible: !(wordSweepLoader.active && wordSweepLoader.item)
+                        width: lineTextHolder.width
+                        visible: !lineRoot._wordFlowReady
                         renderType: Text.QtRendering
                         horizontalAlignment: lineRoot.isV2 ? Text.AlignRight : Text.AlignLeft
                         text: lineRoot.modelData.text ?? ""
@@ -720,11 +889,16 @@ Item {
                         font.family: Appearance.font.family.main
                         font.pixelSize: lineRoot.lyricFontSize
                         font.weight: Font.Bold
-                        color: (lineRoot.isActive || lineRoot.isFinishingSweep)
-                            ? root.scheme.colOnSurface
-                            : root.scheme.colOnSurfaceVariant
+                        color: lineRoot.hasWords
+                            ? ((lineRoot.isActive || lineRoot.isFinishingSweep || lineRoot.isPast)
+                                ? root.scheme.colOnSurface
+                                : root._pendingWordColor)
+                            : ((lineRoot.isActive || lineRoot.isFinishingSweep)
+                                ? root.scheme.colOnSurface
+                                : root.scheme.colOnSurfaceVariant)
 
                         Behavior on color {
+                            enabled: !lineRoot.hasWords && lineRoot._ready && root._initialScrollDone && !root.isScrubbing
                             ColorAnimation { duration: 320; easing.type: Easing.OutCubic }
                         }
                     }
@@ -732,8 +906,9 @@ Item {
                     // Word-by-word sweep (active line + overlapping previous line until it finishes)
                     Loader {
                         id: wordSweepLoader
-                        width: parent.width
-                        active: lineRoot.hasWords && (lineRoot.isActive || lineRoot.isFinishingSweep)
+                        width: lineTextHolder.width
+                        active: lineRoot._inWordWindow
+                        visible: lineRoot._wordFlowReady
                         sourceComponent: Flow {
                             id: wordFlow
                             width: lineTextHolder.width
@@ -750,35 +925,35 @@ Item {
                                     readonly property real wEnd: Math.max(wStart + 0.16, modelData.e ?? (wStart + 0.4))
                                     readonly property real wDur: wEnd - wStart
                                     readonly property real sweepProgress: {
-                                        if (root.currentPos <= wStart) return 0
-                                        if (root.currentPos >= wEnd) return 1
-                                        return (root.currentPos - wStart) / wDur
+                                        if (lineRoot._lineClockPos <= wStart) return 0
+                                        if (lineRoot._lineClockPos >= wEnd) return 1
+                                        return (lineRoot._lineClockPos - wStart) / wDur
                                     }
                                     readonly property real liftProgress: {
-                                        const elapsed = root.currentPos - wStart
-                                        if (elapsed < -0.18) return 0
-                                        if (elapsed > 0.54) return 1
-                                        const t = Math.max(0, Math.min(1, (elapsed + 0.18) / 0.72))
+                                        const elapsed = lineRoot._lineClockPos - wStart
+                                        if (elapsed <= 0.0) return 0
+                                        if (elapsed >= 0.54) return 1
+                                        const t = elapsed / 0.54
                                         return t * t * (3 - 2 * t)
                                     }
 
                                     readonly property bool isPendingOnly: sweepProgress <= 0.001
                                     readonly property bool isFinishedOnly: sweepProgress >= 0.999
 
-                                    width: pendingWord.implicitWidth + (modelData.sp ? (lineRoot.isBackground ? 4.5 : 6) : 0)
+                                    width: pendingWord.implicitWidth + (wordItem.modelData.sp ? (lineRoot.isBackground ? root._bgSpaceWidth : root._leadSpaceWidth) : 0)
                                     height: pendingWord.implicitHeight
 
                                     Text {
                                         id: pendingWord
                                         visible: !wordItem.isFinishedOnly
-                                        y: -1.5 * wordItem.liftProgress
+                                        y: -root.wordLiftPx * wordItem.liftProgress
                                         renderType: Text.QtRendering
                                         text: wordItem.modelData.w ?? ""
                                         font.family: Appearance.font.family.main
                                         font.pixelSize: lineRoot.lyricFontSize
                                         font.weight: Font.Bold
                                         lineHeight: 1.24
-                                        color: Qt.alpha(root.scheme.colOnSurfaceVariant, 0.56)
+                                        color: root._pendingWordColor
                                     }
 
                                     Item {
@@ -816,9 +991,11 @@ Item {
                         const targetSec = lineRoot.modelData.time ?? 0
                         const targetFocus = lineRoot.modelData._focusRow ?? lineRoot.index
                         if (root.player && targetSec >= 0) {
+                            if (root.player === LyricsService.activePlayer) {
+                                LyricsService.notifySeek(targetSec)
+                            }
                             root.player.position = targetSec
-                            LyricsService.notifySeek(targetSec)
-                            root.currentPos = targetSec
+                            root.currentPos = targetSec + LyricsService.leadSeconds
                             root.userScrolling = false
                             userReturnTimer.stop()
                             if (targetFocus === root.displayFocusIndex) {

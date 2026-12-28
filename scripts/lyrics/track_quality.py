@@ -5,85 +5,11 @@ from pathlib import Path
 
 from mornye_lookup import (
     decode_local_url,
+    format_quality as _format_quality,
     lookup_mornye_by_path,
     lookup_mornye_track_quality,
+    probe_file_quality as _probe_file_quality,
 )
-
-
-def _format_quality(fmt, bit_depth, sample_rate, bitrate) -> str:
-    parts = []
-    if fmt:
-        parts.append(str(fmt).upper())
-    try:
-        bd = int(bit_depth) if bit_depth is not None else 0
-    except (TypeError, ValueError):
-        bd = 0
-    if bd > 0:
-        parts.append(f"{bd}-bit")
-    try:
-        sr = float(sample_rate) if sample_rate is not None else 0.0
-    except (TypeError, ValueError):
-        sr = 0.0
-    if sr > 0:
-        parts.append(f"{sr / 1000.0:g} kHz")
-    if bd == 0 and sr == 0:
-        try:
-            br = int(bitrate) if bitrate is not None else 0
-        except (TypeError, ValueError):
-            br = 0
-        if br > 0:
-            parts.append(f"{br} kbps")
-    return " · ".join(parts)
-
-
-def _probe_file_quality(path: Path) -> str:
-    if not path.is_file():
-        return ""
-    try:
-        import subprocess
-
-        proc = subprocess.run(
-            [
-                "ffprobe",
-                "-v",
-                "quiet",
-                "-select_streams",
-                "a:0",
-                "-show_entries",
-                "stream=codec_name,sample_rate,bits_per_raw_sample,bits_per_sample,bit_rate:format=format_name,bit_rate",
-                "-of",
-                "json",
-                str(path),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=1.5,
-            check=False,
-        )
-        if proc.returncode != 0 or not proc.stdout:
-            return ""
-        data = json.loads(proc.stdout)
-        streams = data.get("streams") or []
-        stream = streams[0] if streams and isinstance(streams[0], dict) else {}
-        fmt_info = data.get("format") if isinstance(data.get("format"), dict) else {}
-
-        codec = stream.get("codec_name") or ""
-        if not codec:
-            fmt_name = str(fmt_info.get("format_name") or "")
-            codec = fmt_name.split(",")[0].strip()
-
-        bit_depth = stream.get("bits_per_raw_sample") or stream.get("bits_per_sample") or 0
-        sample_rate = stream.get("sample_rate") or 0
-
-        raw_br = stream.get("bit_rate") or fmt_info.get("bit_rate") or 0
-        try:
-            bitrate = int(raw_br) // 1000
-        except (TypeError, ValueError):
-            bitrate = 0
-
-        return _format_quality(codec, bit_depth, sample_rate, bitrate)
-    except Exception:
-        return ""
 
 
 def _emit(quality: str) -> None:

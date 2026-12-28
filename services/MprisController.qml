@@ -32,7 +32,15 @@ Singleton {
 	}
 
 	property MprisPlayer manualPlayer: null;
-	property MprisPlayer activePlayer: manualPlayer ?? preferredPlayer ?? trackedPlayer ?? Mpris.players.values[0] ?? null;
+	property MprisPlayer activePlayer: manualPlayer ?? preferredPlayer ?? trackedPlayer ?? root.players[0] ?? Mpris.players.values[0] ?? null;
+
+	onPreferredPlayerChanged: {
+		if (root.preferredPlayer && root.manualPlayer !== null) {
+			Qt.callLater(() => {
+				if (root.preferredPlayer) root.manualPlayer = null;
+			});
+		}
+	}
 	signal trackChanged(reverse: bool);
 
 	property bool __reverse: false;
@@ -70,6 +78,9 @@ Singleton {
 			}
 
 			Component.onDestruction: {
+				if (root.manualPlayer === modelData) {
+					root.manualPlayer = null;
+				}
 				if (root.trackedPlayer == null || !root.trackedPlayer.isPlaying) {
 					for (const player of Mpris.players.values) {
 						if (player.isPlaying) {

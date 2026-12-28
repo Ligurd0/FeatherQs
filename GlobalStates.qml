@@ -73,6 +73,19 @@ Singleton {
     function isFrameHovered(screenName, side) {
         return root.frameHover[`${screenName}:${side}`] ?? false;
     }
+    property var mediaWidgetAnchors: ({})
+    function registerMediaWidget(screenName, item) {
+        if (!screenName || !item) return;
+        const next = Object.assign({}, root.mediaWidgetAnchors);
+        next[screenName] = item;
+        root.mediaWidgetAnchors = next;
+    }
+    function unregisterMediaWidget(screenName, item) {
+        if (!screenName || root.mediaWidgetAnchors[screenName] !== item) return;
+        const next = Object.assign({}, root.mediaWidgetAnchors);
+        delete next[screenName];
+        root.mediaWidgetAnchors = next;
+    }
     property bool diSessionOpen: false
     property bool startupLockPending: true
 
@@ -80,6 +93,14 @@ Singleton {
         interval: 3000
         running: true
         onTriggered: root.startupLockPending = false
+    }
+
+    property bool mediaControlsLayerReady: false
+
+    Timer {
+        interval: 250
+        running: !root.mediaControlsLayerReady
+        onTriggered: root.mediaControlsLayerReady = true
     }
 
     readonly property bool dynamicIslandEnabled: Config.options.bar.layouts.leftLayout.includes("dynamicIsland")

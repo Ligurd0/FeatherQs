@@ -13,6 +13,30 @@ Item {
     required property Item di
     anchors.fill: parent
 
+    readonly property string _anchorScreenName: diMediaRoot.QsWindow.window?.screen?.name ?? ""
+    property string _registeredAnchorScreen: ""
+
+    function _syncMediaAnchor() {
+        const s = diMediaRoot._anchorScreenName
+        if (diMediaRoot._registeredAnchorScreen && diMediaRoot._registeredAnchorScreen !== s) {
+            GlobalStates.unregisterMediaWidget(diMediaRoot._registeredAnchorScreen, diMediaRoot)
+            diMediaRoot._registeredAnchorScreen = ""
+        }
+        if (s && diMediaRoot._registeredAnchorScreen !== s) {
+            GlobalStates.registerMediaWidget(s, diMediaRoot)
+            diMediaRoot._registeredAnchorScreen = s
+        }
+    }
+
+    on_AnchorScreenNameChanged: diMediaRoot._syncMediaAnchor()
+    Component.onCompleted: diMediaRoot._syncMediaAnchor()
+    Component.onDestruction: {
+        if (diMediaRoot._registeredAnchorScreen) {
+            GlobalStates.unregisterMediaWidget(diMediaRoot._registeredAnchorScreen, diMediaRoot)
+            diMediaRoot._registeredAnchorScreen = ""
+        }
+    }
+
     Rectangle {
         id: mediaMask
         anchors.fill: parent

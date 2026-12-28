@@ -20,6 +20,9 @@ Singleton {
     property var _lyricsCache: ({})
     property var _lyricsCacheOrder: []
     property string _pendingLyricsKey: ""
+    property string currentTrackQuality: ""
+    property string currentTrackQualityKey: ""
+    signal trackQualityResolved(string trackKey, string quality)
 
     function _cacheLyricsPayload(key, payload) {
         if (!key || !payload) return
@@ -33,7 +36,7 @@ Singleton {
         }
         cache[key] = payload
         order.push(key)
-        while (order.length > 12) {
+        while (order.length > 48) {
             const oldest = order.shift()
             delete cache[oldest]
         }
@@ -49,6 +52,7 @@ Singleton {
     property var _rowForChron: []
     property var _focusForChron: []
     property var _heldLeadForChron: []
+    property var _maxEndPrefix: []
     property bool hasPositionSync: false
     property string status: "loading"
     property bool wordSynced: false
@@ -87,11 +91,12 @@ Singleton {
         root.consumerCount += 1
         if (wasInactive) {
             const key = root.currentTrackKey()
-            if (root._stale || key !== root._loadedTrackKey) {
+            if (root._stale || key !== root._loadedTrackKey || (root.status === "loading" && !lyricsProc.running)) {
                 root.restartLyrics()
             } else {
                 if (root.synced) root.update()
                 root.resync()
+                if (root.playing) settleSyncTimer.restart()
             }
         }
     }
@@ -100,10 +105,14 @@ Singleton {
         if (root.consumerCount > 0) root.consumerCount -= 1
         if (root.consumerCount === 0) {
             boundaryTimer.stop()
-            readPositionTimer.stop()
+            root._nextBoundaryPos = -1
+            settleSyncTimer.stop()
+            retrySyncTimer.stop()
             seekConfirmTimer.stop()
             restartDebounce.stop()
-            lyricsProc.running = false
+            root._seekGuardUntil = 0
+            root._dbusReqSeq += 1
+            dbusPosProc.running = false
         }
     }
 
@@ -130,28 +139,70 @@ Singleton {
     readonly property bool synced: root.status === "ok" && !root.isPlain && root.lyricsLines.length > 0
     readonly property real leadSeconds: root.wordSynced ? 0.02 : 0.14
 
+    readonly property real _catchUpWindow: 0.45
     property real basePosition: 0
     property real baseTime: Date.now()
     property real _anchorPos: 0
     property real _anchorTime: Date.now()
     property real _catchUpRate: 1.0
+    property bool _clockPlaying: false
+    property double _seekGuardUntil: 0
+    property real _nextBoundaryPos: -1
+    property int _dbusReqSeq: 0
+    property int _dbusRetryCount: 0
     property bool _hasInitialSync: false
-    property bool _inResync: false
+
+    function _runningPosAt(nowMs) {
+        const elapsed = Math.max(0, (nowMs - root._anchorTime) / 1000.0)
+        const paced = Math.min(elapsed, root._catchUpWindow)
+        const rate = (root.playbackRate > 0 && isFinite(root.playbackRate)) ? root.playbackRate : 1.0
+        return Math.max(0, root._anchorPos + (elapsed + paced * (root._catchUpRate - 1.0)) * rate)
+    }
 
     function currentPosition() {
-        if (!root.playing) return root._anchorPos
-        const elapsed = Math.max(0, (Date.now() - root._anchorTime) / 1000.0)
-        const paced = Math.min(elapsed, 2.0)
-        const rate = (root.playbackRate > 0 && isFinite(root.playbackRate)) ? root.playbackRate : 1.0
-        return root._anchorPos + (elapsed + paced * (root._catchUpRate - 1.0)) * rate
+        return root._clockPlaying ? root._runningPosAt(Date.now()) : root._anchorPos
+    }
+
+    onPlayingChanged: {
+        const now = Date.now()
+        root._dbusRetryCount = 0
+        retrySyncTimer.stop()
+        if (!root.playing) {
+            if (root._clockPlaying) {
+                root._anchorPos = root._runningPosAt(now)
+            }
+            root._anchorTime = now
+            root._catchUpRate = 1.0
+            root._clockPlaying = false
+            root.basePosition = root._anchorPos
+            root.baseTime = now
+            boundaryTimer.stop()
+            settleSyncTimer.stop()
+            root._nextBoundaryPos = -1
+            if (root.active) root._queryDbusPosition(false)
+        } else {
+            root._anchorTime = now
+            root._catchUpRate = 1.0
+            root._clockPlaying = true
+            root.basePosition = root._anchorPos
+            root.baseTime = now
+            if (root.active) {
+                if (root.synced) root.update()
+                root._queryDbusPosition(false)
+                settleSyncTimer.restart()
+            }
+        }
     }
 
     function _snapToPosition(posSeconds) {
-        const clamped = Math.max(0, posSeconds)
+        let clamped = Math.max(0, posSeconds)
+        const len = root.activePlayer?.length ?? 0
+        if (len > 0 && isFinite(len)) clamped = Math.min(len, clamped)
         const now = Date.now()
         root._anchorPos = clamped
         root._anchorTime = now
         root._catchUpRate = 1.0
+        root._clockPlaying = root.playing
         root._hasInitialSync = true
         root.basePosition = clamped
         root.baseTime = now
@@ -159,15 +210,66 @@ Singleton {
         if (!root.hasPositionSync) root.hasPositionSync = true
     }
 
+    function _applyAuthoritativePosition(reportedSeconds, isPlaying) {
+        const reported = Math.max(0, reportedSeconds)
+        const predicted = root.currentPosition()
+        const drift = reported - predicted
+        const now = Date.now()
+        if (!root._hasInitialSync || !isPlaying || Math.abs(drift) >= 0.18) {
+            root._snapToPosition(reported)
+        } else if (Math.abs(drift) >= 0.015) {
+            root._anchorPos = predicted
+            root._anchorTime = now
+            root._clockPlaying = isPlaying
+            root._catchUpRate = Math.max(0.72, Math.min(1.35, 1.0 + drift / root._catchUpWindow))
+            root.basePosition = predicted
+            root.baseTime = now
+            root.update()
+            if (!root.hasPositionSync) root.hasPositionSync = true
+        } else {
+            if (Math.abs(root._catchUpRate - 1.0) > 0.001) {
+                root._anchorPos = predicted
+                root._anchorTime = now
+                root._catchUpRate = 1.0
+                root.update()
+            }
+            if (!root.hasPositionSync && root._hasInitialSync) root.hasPositionSync = true
+        }
+    }
+
+    function _queryDbusPosition(allowDuringSeekGuard) {
+        if (!root.active || !root.activePlayer) return
+        const bus = String(root.activePlayer.dbusName ?? "")
+        if (!bus) {
+            root.playbackRate = root.activePlayer.rate ?? 1.0
+            root._applyAuthoritativePosition(root.activePlayer.position ?? 0, root.playing)
+            return
+        }
+        root._dbusReqSeq += 1
+        dbusPosProc.running = false
+        dbusPosProc._allowDuringSeekGuard = Boolean(allowDuringSeekGuard)
+        dbusPosProc._reqSeq = root._dbusReqSeq
+        dbusPosProc._reqTime = Date.now()
+        dbusPosProc._reqPlayer = root.activePlayer
+        dbusPosProc._reqTrackKey = root.currentTrackKey()
+        dbusPosProc.command = [
+            "dbus-send",
+            "--print-reply",
+            `--dest=${bus}`,
+            "/org/mpris/MediaPlayer2",
+            "org.freedesktop.DBus.Properties.GetAll",
+            "string:org.mpris.MediaPlayer2.Player"
+        ]
+        dbusPosProc.running = true
+    }
+
     function resync() {
         if (!root.active || !root.activePlayer) return
-        root._inResync = true
-        try {
-            root.activePlayer.positionChanged()
-        } finally {
-            root._inResync = false
+        if (String(root.activePlayer.dbusName ?? "").length > 0) {
+            root._queryDbusPosition(false)
+        } else if (!root._hasInitialSync) {
+            root._snapToPosition(root.activePlayer.position ?? 0)
         }
-        readPositionTimer.restart()
     }
 
     function scheduleResync() {
@@ -175,6 +277,12 @@ Singleton {
     }
 
     function notifySeek(targetSeconds) {
+        root._dbusReqSeq += 1
+        dbusPosProc.running = false
+        settleSyncTimer.stop()
+        retrySyncTimer.stop()
+        root._dbusRetryCount = 0
+        root._seekGuardUntil = Date.now() + 450
         root._snapToPosition(targetSeconds)
         if (root.active) seekConfirmTimer.restart()
     }
@@ -190,9 +298,13 @@ Singleton {
         root._rowForChron = []
         root._focusForChron = []
         root._heldLeadForChron = []
+        root._maxEndPrefix = []
         root.hasPositionSync = false
         root._hasInitialSync = false
         root._catchUpRate = 1.0
+        root._clockPlaying = false
+        root._nextBoundaryPos = -1
+        root._dbusRetryCount = 0
         root.slots = ["", "", "", "", "", "", ""]
     }
 
@@ -202,6 +314,7 @@ Singleton {
             root._rowForChron = []
             root._focusForChron = []
             root._heldLeadForChron = []
+            root._maxEndPrefix = []
             return
         }
         if (isPlainMode) {
@@ -224,6 +337,7 @@ Singleton {
             root._rowForChron = rowFor
             root._focusForChron = focusFor
             root._heldLeadForChron = heldFor
+            root._maxEndPrefix = []
             return
         }
 
@@ -309,10 +423,21 @@ Singleton {
             out.push(copy)
         }
 
+        const maxEndPrefix = new Array(n)
+        let runningMaxEnd = -1
+        for (let i = 0; i < n; i++) {
+            const l = lines[i]
+            if (!l.gap && l.text && l.text.length > 0 && l.knownEnd && l.end > runningMaxEnd) {
+                runningMaxEnd = l.end
+            }
+            maxEndPrefix[i] = runningMaxEnd
+        }
+
         root.displayLines = out
         root._rowForChron = rowForChron
         root._focusForChron = focusForChron
         root._heldLeadForChron = heldLeadForChron
+        root._maxEndPrefix = maxEndPrefix
     }
 
     function indexAt(pos) {
@@ -348,10 +473,21 @@ Singleton {
         }
 
         const activeChronSet = {}
-        for (let j = 0; j < chronIdx; j++) {
-            const lj = lines[j]
-            if (!lj.gap && lj.text && lj.text.length > 0 && lj.knownEnd && lj.end > pos) {
-                activeChronSet[j] = true
+        const maxEndPrefix = root._maxEndPrefix
+        if (maxEndPrefix.length === lines.length) {
+            for (let j = chronIdx - 1; j >= 0; j--) {
+                if (maxEndPrefix[j] <= pos) break
+                const lj = lines[j]
+                if (!lj.gap && lj.text && lj.text.length > 0 && lj.knownEnd && lj.end > pos) {
+                    activeChronSet[j] = true
+                }
+            }
+        } else {
+            for (let j = 0; j < chronIdx; j++) {
+                const lj = lines[j]
+                if (!lj.gap && lj.text && lj.text.length > 0 && lj.knownEnd && lj.end > pos) {
+                    activeChronSet[j] = true
+                }
             }
         }
 
@@ -418,6 +554,7 @@ Singleton {
 
     function update() {
         boundaryTimer.stop()
+        root._nextBoundaryPos = -1
         if (!root.active || !root.synced) return
         const pos = root.currentPosition() + root.leadSeconds
         const st = root.computeStateAt(pos)
@@ -452,13 +589,32 @@ Singleton {
             }
         }
         if (nextBoundary === null) return
+        root._nextBoundaryPos = nextBoundary
         const rate = (root.playbackRate > 0 && isFinite(root.playbackRate)) ? root.playbackRate : 1.0
-        const delay = ((nextBoundary - root.leadSeconds - root.currentPosition()) * 1000.0) / rate
-        boundaryTimer.interval = Math.max(16, Math.ceil(delay))
+        const curPos = root.currentPosition()
+        const rem = Math.max(0, nextBoundary - root.leadSeconds - curPos)
+        const elapsed = Math.max(0, (Date.now() - root._anchorTime) / 1000.0)
+        const remCatch = Math.max(0, root._catchUpWindow - elapsed)
+        const catchRate = Math.max(0.1, root._catchUpRate * rate)
+        const catchDist = remCatch * catchRate
+        const delaySec = (rem <= catchDist)
+            ? (rem / catchRate)
+            : (remCatch + (rem - catchDist) / rate)
+        const delayMs = delaySec * 1000.0
+        // Keep interval <= 1400 ms so Qt6 always uses Qt::PreciseTimer (CoarseTimer triggers at >= 2000 ms).
+        boundaryTimer.interval = delayMs > 1400
+            ? Math.min(1400, Math.max(200, Math.floor(delayMs - 200)))
+            : Math.max(4, Math.ceil(delayMs))
         boundaryTimer.start()
     }
 
     function applyParsedPayload(payload) {
+        if (Object.prototype.hasOwnProperty.call(payload, "quality")) {
+            const q = String(payload.quality ?? "")
+            root.currentTrackQuality = q
+            root.currentTrackQualityKey = root._loadedTrackKey
+            root.trackQualityResolved(root._loadedTrackKey, q)
+        }
         const st = payload.status ?? "not_found"
         if (st === "no_info") {
             root.status = "no_info"
@@ -501,39 +657,108 @@ Singleton {
         root.status = "ok"
         root._stale = false
         root.trackRevision += 1
-        if (root.synced) root.resync()
+        if (root.synced) {
+            root.resync()
+            if (root.playing) settleSyncTimer.restart()
+        }
+    }
+
+    Process {
+        id: dbusPosProc
+        property int _reqSeq: 0
+        property double _reqTime: 0
+        property MprisPlayer _reqPlayer: null
+        property string _reqTrackKey: ""
+        property bool _allowDuringSeekGuard: false
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const txt = this.text
+                if (dbusPosProc._reqSeq !== root._dbusReqSeq) return
+                if (!root.active || root.activePlayer !== dbusPosProc._reqPlayer) return
+                if (root.currentTrackKey() !== dbusPosProc._reqTrackKey) return
+                if (!dbusPosProc._allowDuringSeekGuard && Date.now() < root._seekGuardUntil) return
+
+                const titleBlock = txt.match(/string\s+"xesam:title"\s+variant\s+string\s+"((?:\\.|[^"\\])*)"/)
+                const curTitle = String(root.activePlayer.trackTitle ?? "")
+                if (titleBlock && curTitle.length > 0) {
+                    const dbusTitle = titleBlock[1].replace(/\\(["\\])/g, "$1")
+                    if (dbusTitle !== curTitle) {
+                        if (root._dbusRetryCount < 3) {
+                            root._dbusRetryCount += 1
+                            retrySyncTimer.restart()
+                        }
+                        return
+                    }
+                }
+
+                const statusM = txt.match(/string\s+"PlaybackStatus"\s+variant\s+string\s+"([^"]+)"/)
+                const dbusPlaying = statusM ? (statusM[1] === "Playing") : root.playing
+                if (dbusPlaying !== root.playing) {
+                    if (root._dbusRetryCount < 3) {
+                        root._dbusRetryCount += 1
+                        retrySyncTimer.restart()
+                    }
+                    return
+                }
+
+                const posM = txt.match(/string\s+"Position"\s+variant\s+(?:int64|uint64)\s+(-?\d+)/)
+                if (!posM) return
+                const rawSec = parseInt(posM[1], 10) / 1000000.0
+                const rateM = txt.match(/string\s+"Rate"\s+variant\s+double\s+([0-9eE.+-]+)/)
+                const dbusRate = rateM ? parseFloat(rateM[1]) : (root.activePlayer.rate ?? 1.0)
+                const safeRate = (dbusRate > 0 && isFinite(dbusRate)) ? dbusRate : 1.0
+                const lenM = txt.match(/string\s+"mpris:length"\s+variant\s+(?:int64|uint64)\s+(-?\d+)/)
+                const maxLen = lenM ? Math.max(0, parseInt(lenM[1], 10) / 1000000.0) : -1
+
+                const now = Date.now()
+                const rttSec = Math.max(0, Math.min(0.15, (now - dbusPosProc._reqTime) / 1000.0))
+                let reported = Math.max(0, rawSec + (dbusPlaying ? rttSec * 0.5 * safeRate : 0))
+                if (maxLen > 0) reported = Math.min(maxLen, reported)
+
+                root._dbusRetryCount = 0
+                root.playbackRate = safeRate
+                root._applyAuthoritativePosition(reported, dbusPlaying)
+            }
+        }
+        onExited: (exitCode) => {
+            if (exitCode !== 0 && dbusPosProc._reqSeq === root._dbusReqSeq && root.active && !root._hasInitialSync && root.activePlayer) {
+                root._snapToPosition(root.activePlayer.position ?? 0)
+            }
+        }
     }
 
     Timer {
-        id: readPositionTimer
-        interval: 80
+        id: retrySyncTimer
+        interval: 120
+        repeat: false
         onTriggered: {
-            if (!root.active) return
-            const reported = root.activePlayer?.position ?? 0
-            const predicted = root.currentPosition()
-            const drift = reported - predicted
-            const now = Date.now()
-            root.playbackRate = root.activePlayer?.rate ?? 1.0
-            // Mornye's smooth catch-up pace: adjust clock speed smoothly over 2s
-            // instead of hard-jumping forward/backward mid-line on periodic drift syncs.
-            if (root.playing && root._hasInitialSync && drift > -0.35 && drift < 0.75) {
-                root._anchorPos = predicted
-                root._anchorTime = now
-                root._catchUpRate = Math.max(0.75, Math.min(1.28, 1.0 + drift / 2.0))
-                root.update()
-                if (!root.hasPositionSync && root._hasInitialSync) {
-                    root.hasPositionSync = true
-                }
-            } else {
-                root._snapToPosition(reported)
+            if (root.active && Date.now() >= root._seekGuardUntil) {
+                root._queryDbusPosition(false)
+            }
+        }
+    }
+
+    Timer {
+        id: settleSyncTimer
+        interval: 450
+        repeat: false
+        onTriggered: {
+            if (root.active && root.playing && Date.now() >= root._seekGuardUntil) {
+                root._queryDbusPosition(false)
             }
         }
     }
 
     Timer {
         id: seekConfirmTimer
-        interval: 250
-        onTriggered: root.resync()
+        interval: 300
+        onTriggered: {
+            root._seekGuardUntil = 0
+            if (!root.active) return
+            root._queryDbusPosition(true)
+            if (root.playing) settleSyncTimer.restart()
+        }
     }
 
     Timer {
@@ -543,31 +768,51 @@ Singleton {
 
     Timer {
         id: driftTimer
-        interval: 8000
+        interval: root.playing ? 1000 : 1500
         repeat: true
-        running: root.active && root.synced && root.playing
-        onTriggered: root.resync()
+        running: root.active && root.synced
+        onTriggered: {
+            if (Date.now() < root._seekGuardUntil || dbusPosProc.running) return
+            root._queryDbusPosition(false)
+        }
     }
 
     Process {
         id: lyricsProc
+        property string _capturedKey: ""
         running: false
         stdout: SplitParser {
             onRead: data => {
                 const trimmed = data.trim()
                 if (!trimmed) return
+                const pendingKey = lyricsProc._capturedKey
+                const isCurrent = (pendingKey === root.currentTrackKey())
 
                 if (trimmed.startsWith("{")) {
                     try {
                         const payload = JSON.parse(trimmed)
-                        root._cacheLyricsPayload(root._pendingLyricsKey, payload)
-                        root.applyParsedPayload(payload)
+                        if (payload.type === "quality") {
+                            const q = String(payload.quality ?? "")
+                            if (isCurrent) {
+                                root.currentTrackQuality = q
+                                root.currentTrackQualityKey = pendingKey
+                                root.trackQualityResolved(pendingKey, q)
+                            }
+                            return
+                        }
+                        root._cacheLyricsPayload(pendingKey, payload)
+                        if (isCurrent) {
+                            root._loadedTrackKey = pendingKey
+                            root.applyParsedPayload(payload)
+                        }
                         return
                     } catch (e) {
-                        root.status = "not_found"
+                        if (isCurrent) root.status = "not_found"
                         return
                     }
                 }
+
+                if (!isCurrent) return
 
                 // Legacy fallback
                 if (trimmed === "not_found") { root.status = "not_found"; return }
@@ -594,13 +839,22 @@ Singleton {
                 })
             }
         }
+        onExited: {
+            if (lyricsProc._capturedKey === root._pendingLyricsKey && root._pendingLyricsKey === root.currentTrackKey() && root.status === "loading") {
+                root.status = "not_found"
+            }
+        }
     }
 
     function restartLyrics(forceRefresh) {
         lyricsProc.running = false
         boundaryTimer.stop()
-        readPositionTimer.stop()
+        settleSyncTimer.stop()
+        retrySyncTimer.stop()
         seekConfirmTimer.stop()
+        root._seekGuardUntil = 0
+        root._dbusReqSeq += 1
+        dbusPosProc.running = false
         root._resetTimelineState()
         root.wordSynced = false
         root.isPlain = false
@@ -647,29 +901,38 @@ Singleton {
         const cmd = [
             "python3",
             `${Directories.scriptPath}/lyrics/lyrics.py`,
-            title, artist, String(Math.floor(duration))
+            title, artist, String(Math.floor(duration)),
+            "--with-quality"
         ]
         if (album.length > 0) cmd.push("--album", album)
         if (url.length > 0) cmd.push("--url", url)
         if (!isMornye) cmd.push("--no-mornye")
         if (forceRefresh === true) cmd.push("--no-cache")
+        lyricsProc._capturedKey = key
         lyricsProc.command = cmd
         lyricsProc.running = true
     }
 
     Timer {
         id: restartDebounce
-        interval: 150
+        interval: 60
         onTriggered: {
             if (root.active) root.restartLyrics()
         }
     }
 
     function _handleTrackMetadataChange() {
+        root._dbusReqSeq += 1
+        dbusPosProc.running = false
+        settleSyncTimer.stop()
+        retrySyncTimer.stop()
+        root._seekGuardUntil = 0
         if (!root.active) {
-            lyricsProc.running = false
+            const key = root.currentTrackKey()
+            if (key === root._loadedTrackKey && (lyricsProc.running || root.status === "ok" || root.status === "instrumental")) {
+                return
+            }
             boundaryTimer.stop()
-            readPositionTimer.stop()
             seekConfirmTimer.stop()
             restartDebounce.stop()
             root._stale = true
@@ -682,30 +945,28 @@ Singleton {
         restartDebounce.restart()
     }
 
-    onActivePlayerChanged: _handleTrackMetadataChange()
+    onActivePlayerChanged: {
+        if (root.active) {
+            restartDebounce.stop()
+            root.restartLyrics()
+        } else {
+            root._handleTrackMetadataChange()
+        }
+    }
 
     Connections {
         target: root.activePlayer
         function onTrackTitleChanged() { root._handleTrackMetadataChange() }
         function onTrackArtistChanged() { root._handleTrackMetadataChange() }
-        function onPlaybackStateChanged() {
-            root._hasInitialSync = false
-            root.hasPositionSync = false
-            root._catchUpRate = 1.0
-            if (root.active) root.resync()
-        }
         function onRateChanged() {
             root.playbackRate = root.activePlayer?.rate ?? 1.0
             if (root.active) root.resync()
         }
         function onPositionChanged() {
-            if (root._inResync || !root.active || !root.activePlayer) return
-            const reported = root.activePlayer.position ?? 0
-            const predicted = root.currentPosition()
-            const drift = reported - predicted
-            if (!root._hasInitialSync || drift <= -0.35 || drift >= 0.75) {
-                root._snapToPosition(reported)
-            }
+            if (!root.active || !root.activePlayer) return
+            if (String(root.activePlayer.dbusName ?? "").length > 0) return
+            if (Date.now() < root._seekGuardUntil) return
+            root._applyAuthoritativePosition(root.activePlayer.position ?? 0, root.playing)
         }
     }
 }

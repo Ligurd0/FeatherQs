@@ -26,6 +26,30 @@ Item {
     property bool isMaterial: Config.options.bar.cornerStyle === 3 || Config.options.bar.cornerStyle === 4
     readonly property MprisPlayer activePlayer: MprisController.activePlayer
 
+    readonly property string _anchorScreenName: root.QsWindow.window?.screen?.name ?? ""
+    property string _registeredAnchorScreen: ""
+
+    function _syncMediaAnchor() {
+        const s = root._anchorScreenName
+        if (root._registeredAnchorScreen && root._registeredAnchorScreen !== s) {
+            GlobalStates.unregisterMediaWidget(root._registeredAnchorScreen, root)
+            root._registeredAnchorScreen = ""
+        }
+        if (s && root._registeredAnchorScreen !== s) {
+            GlobalStates.registerMediaWidget(s, root)
+            root._registeredAnchorScreen = s
+        }
+    }
+
+    on_AnchorScreenNameChanged: root._syncMediaAnchor()
+    Component.onCompleted: root._syncMediaAnchor()
+    Component.onDestruction: {
+        if (root._registeredAnchorScreen) {
+            GlobalStates.unregisterMediaWidget(root._registeredAnchorScreen, root)
+            root._registeredAnchorScreen = ""
+        }
+    }
+
     readonly property string cleanedTitle: StringUtils.cleanMusicTitle(activePlayer?.trackTitle) || Translation.tr("No media")
 
     property var    artUrl:      activePlayer?.trackArtUrl ?? ""

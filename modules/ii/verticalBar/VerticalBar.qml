@@ -25,7 +25,7 @@ Scope {
         }
         LazyLoader {
             id: barLoader
-            active: GlobalStates.barOpen && !GlobalStates.startupLockPending
+            active: GlobalStates.barOpen && !GlobalStates.startupLockPending && GlobalStates.mediaControlsLayerReady
             required property ShellScreen modelData
             component: PanelWindow {
                 id: barRoot

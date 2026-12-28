@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
@@ -24,10 +25,50 @@ Item {
     required property MprisPlayer player
     property var players: []
     property bool popupOpen: true
+    property bool animatingPopup: false
     property string trackQuality: ""
     property bool qualityLoading: false
     property real radius: 22
+    property string sizePreset: "medium"
+    readonly property bool isSmall: root.sizePreset === "small"
+    readonly property bool isLarge: root.sizePreset === "large"
+    readonly property real leftMarginPx: root.isSmall ? 22 : (root.isLarge ? 36 : 30)
+    readonly property real lyricsLeftMarginPx: root.isSmall ? 28 : (root.isLarge ? 48 : 42)
+    readonly property real rightMarginPx: root.isSmall ? 18 : (root.isLarge ? 28 : 24)
+    readonly property real presetCoverSize: root.isSmall ? 220 : (root.isLarge ? 344 : 276)
+    readonly property real nonCoverBudget: root.isSmall ? 166 : (root.isLarge ? 224 : 190)
+    readonly property real coverSize: cardSurface.height > 0 ? Math.max(140, Math.min(root.presetCoverSize, Math.floor(cardSurface.height - root.nonCoverBudget))) : root.presetCoverSize
+    readonly property real coverRadius: root.isSmall ? 18 : (root.isLarge ? 26 : 22)
+    readonly property int coverSourcePx: root.isSmall ? 260 : (root.isLarge ? 440 : 300)
+    readonly property real coverPlaceholderIconSize: root.isSmall ? 52 : (root.isLarge ? 78 : 64)
+    readonly property real spacerAfterCover: root.isSmall ? 9 : (root.isLarge ? 14 : 12)
+    readonly property int titleFontSize: root.isSmall ? 14 : (root.isLarge ? 19 : 16)
+    readonly property int subtitleFontSize: root.isSmall ? 11 : (root.isLarge ? 14 : 12)
+    readonly property real spacerBeforeSeek: root.isSmall ? 4 : (root.isLarge ? 8 : 6)
+    readonly property real timeRowHeight: root.isSmall ? 20 : (root.isLarge ? 24 : 22)
+    readonly property int timeFontSize: root.isSmall ? 10 : (root.isLarge ? 12 : 11)
+    readonly property real infoPillHeight: root.isSmall ? 18 : (root.isLarge ? 22 : 20)
+    readonly property int infoPillIconSize: root.isSmall ? 11 : (root.isLarge ? 13 : 12)
+    readonly property int infoPillFontSize: root.isSmall ? 10 : (root.isLarge ? 11 : 10)
+    readonly property real spacerBeforeTransport: root.isSmall ? 9 : (root.isLarge ? 14 : 12)
+    readonly property real transportHeight: root.isSmall ? 40 : (root.isLarge ? 56 : 48)
+    readonly property real transportSpacing: root.isSmall ? 6 : (root.isLarge ? 10 : 8)
+    readonly property real transportRadius: root.isSmall ? 13 : (root.isLarge ? 17 : 15)
+    readonly property real transportPlayPausedRadius: root.transportHeight / 2
+    readonly property int transportSideIconSize: root.isSmall ? 22 : (root.isLarge ? 30 : 26)
+    readonly property int transportPlayIconSize: root.isSmall ? 26 : (root.isLarge ? 35 : 30)
+    readonly property real switcherHeight: root.isSmall ? 28 : (root.isLarge ? 36 : 32)
+    readonly property real switcherTopMargin: root.isSmall ? 14 : (root.isLarge ? 22 : 18)
+    readonly property real switcherTabHeight: root.switcherHeight - 6
+    readonly property real switcherTabPadH: root.isSmall ? 16 : (root.isLarge ? 24 : 20)
+    readonly property int switcherFontSize: root.isSmall ? 11 : (root.isLarge ? 13 : 12)
+    readonly property real switcherDotSize: root.isSmall ? 4 : (root.isLarge ? 6 : 5)
+    readonly property real switcherMaxTabCap: root.isSmall ? 120 : (root.isLarge ? 168 : 140)
+    property string barEdge: "bottom"
     property real contentReveal: 1.0
+    readonly property real _revealDirX: barEdge === "left" ? -1 : (barEdge === "right" ? 1 : 0)
+    readonly property real _revealDirY: barEdge === "top" ? -1 : (barEdge === "bottom" ? 1 : 0)
+    readonly property real _revealDelta: 1.0 - root.contentReveal
     signal selectPlayer(var targetPlayer)
 
     function _flashTransportSlot(slot) {
@@ -40,6 +81,10 @@ Item {
         if (root.player === LyricsService.activePlayer) {
             LyricsService.scheduleResync()
         }
+    }
+    function _invokeNext() {
+        if (!(root.player?.canGoNext ?? false)) return
+        root.player.next()
     }
     function triggerPrevious() {
         if (!(root.player?.canGoPrevious ?? false)) return
@@ -54,7 +99,42 @@ Item {
     function triggerNext() {
         if (!(root.player?.canGoNext ?? false)) return
         root._flashTransportSlot(2)
-        root.player.next()
+        root._invokeNext()
+    }
+    function triggerSeekBy(deltaSeconds) {
+        if (!root.player || !(root.player.canSeek ?? false)) return
+        let basePos = root.displayedPos
+        if (LyricsService.synced && root.player === LyricsService.activePlayer) {
+            basePos = Math.max(0, LyricsService.currentPosition())
+        } else if (root.isPlaying) {
+            const elapsed = Math.max(0, (Date.now() - root._posAnchorTime) / 1000.0)
+            const rate = (root.player.rate > 0 && isFinite(root.player.rate)) ? root.player.rate : 1.0
+            basePos = root._posAnchor + elapsed * rate
+        }
+        const maxSec = root.trackLength > 0 ? Math.max(0, root.trackLength - 0.1) : 999999
+        const targetSec = Math.max(0, Math.min(maxSec, basePos + deltaSeconds))
+        const actualDelta = targetSec - basePos
+        if (root.player === LyricsService.activePlayer) {
+            LyricsService.notifySeek(targetSec)
+        }
+        root.player.position = targetSec
+        root.displayedPos = targetSec
+        root._posAnchor = targetSec
+        root._posAnchorTime = Date.now()
+        root._unsyncedSyncTick = 0
+        if (Math.round(Math.abs(actualDelta)) >= 1) {
+            seekSlider.showSeekFeedback(actualDelta)
+        }
+    }
+
+    function shortPlayerName(p) {
+        let raw = String(p?.identity || p?.desktopEntry || Translation.tr("Player")).trim()
+        raw = raw.replace(/^Mozilla\s+/i, "")
+                 .replace(/^Google\s+/i, "")
+                 .replace(/\s+(Desktop|Web Browser|Browser|Media Player)$/i, "")
+                 .trim()
+        if (raw.length === 0) return Translation.tr("Player")
+        return raw.charAt(0).toUpperCase() + raw.slice(1)
     }
 
     // --- Cover Art Download & Stable Caching (no flash between tracks) ---
@@ -63,9 +143,15 @@ Item {
 
     property string displayedArtFilePath: ""
     property string colorSourceFilePath: ""
+    property bool _pendingArtSync: false
     readonly property bool hasArt: root.displayedArtFilePath.length > 0
 
     function syncArt() {
+        if (!root.popupOpen) {
+            root._pendingArtSync = true
+            return
+        }
+        root._pendingArtSync = false
         if (!root.artUrl || root.artUrl.length === 0) {
             root.displayedArtFilePath = ""
             root.colorSourceFilePath = ""
@@ -73,7 +159,7 @@ Item {
         }
         if (root.artUrl.startsWith("data:")) {
             root.displayedArtFilePath = root.artUrl
-            root.colorSourceFilePath = root.artUrl
+            root.colorSourceFilePath = ""
             return
         }
         if (root.artUrl.startsWith("file:/")) {
@@ -99,6 +185,24 @@ Item {
         root.colorSourceFilePath = root.artUrl
     }
 
+    onPopupOpenChanged: {
+        if (root.popupOpen) {
+            root.syncPosition()
+            if (root._pendingArtSync) root.syncArt()
+        } else {
+            seekSlider.hideSeekFeedback()
+        }
+    }
+
+    onPlayerChanged: {
+        if (root.popupOpen) {
+            root.syncPosition()
+            seekSlider.hideSeekFeedback()
+        } else {
+            root._pendingArtSync = true
+        }
+    }
+
     onArtUrlChanged: root.syncArt()
     Component.onCompleted: {
         root.syncArt()
@@ -111,6 +215,10 @@ Item {
         property string targetPath: ""
         command: ["bash", "-c", "mkdir -p \"$(dirname \"$2\")\" && (test -f \"$2\" || curl -4 -sSL \"$1\" -o \"$2\")", "_", targetUrl, targetPath]
         onExited: (exitCode) => {
+            if (!root.popupOpen) {
+                root._pendingArtSync = true
+                return
+            }
             if (exitCode === 0 && targetPath === root.artFilePath) {
                 const resolved = Qt.resolvedUrl(targetPath)
                 root.displayedArtFilePath = resolved
@@ -122,7 +230,7 @@ Item {
     // --- Artwork Color Palette ---
     ColorQuantizer {
         id: colorQuantizer
-        source: root.colorSourceFilePath
+        source: root.colorSourceFilePath.startsWith("data:") ? "" : root.colorSourceFilePath
         depth: 2
         rescaleSize: 24
     }
@@ -150,11 +258,30 @@ Item {
             root._unsyncedSyncTick = 0
             return
         }
-        const clamped = Math.max(0, Math.min(root.trackLength > 0 ? root.trackLength : 999999, root.player.position ?? 0))
+        const useAuthoritative = (root.player === LyricsService.activePlayer && LyricsService.hasPositionSync)
+        const rawPos = useAuthoritative ? LyricsService.currentPosition() : (root.player.position ?? 0)
+        const clamped = Math.max(0, Math.min(root.trackLength > 0 ? root.trackLength : 999999, rawPos))
         root.displayedPos = clamped
         root._posAnchor = clamped
         root._posAnchorTime = Date.now()
         root._unsyncedSyncTick = 0
+    }
+
+    Connections {
+        target: LyricsService
+        enabled: root.popupOpen && root.player === LyricsService.activePlayer
+        function onBasePositionChanged() {
+            if (!seekSlider.scrubbing && LyricsService.hasPositionSync) {
+                const p = Math.max(0, LyricsService.currentPosition())
+                root.displayedPos = root.trackLength > 0 ? Math.min(root.trackLength, p) : p
+            }
+        }
+        function onBaseTimeChanged() {
+            if (!seekSlider.scrubbing && LyricsService.hasPositionSync) {
+                const p = Math.max(0, LyricsService.currentPosition())
+                root.displayedPos = root.trackLength > 0 ? Math.min(root.trackLength, p) : p
+            }
+        }
     }
 
     Timer {
@@ -181,55 +308,100 @@ Item {
 
     Connections {
         target: root.player
+        enabled: root.popupOpen
         function onPositionChanged() {
+            if (root.player === LyricsService.activePlayer && LyricsService.hasPositionSync) return
             if (!seekSlider.scrubbing) root.syncPosition()
         }
         function onTrackTitleChanged() {
             root.syncPosition()
+            seekSlider.hideSeekFeedback()
         }
         function onPlaybackStateChanged() {
+            if (root.player === LyricsService.activePlayer && LyricsService.hasPositionSync) return
             root.syncPosition()
         }
     }
 
-    // --- Main Card Surface (clean, no extra shadows) ---
-    ClippingRectangle {
+    // --- Main Card Surface (native rounded rect, zero full-card FBOs) ---
+    Rectangle {
         id: cardSurface
         anchors.fill: parent
         radius: root.radius
         color: colorScheme.colSurface
+        antialiasing: true
 
         Behavior on color {
+            enabled: root.popupOpen
             ColorAnimation { duration: 380; easing.type: Easing.OutCubic }
         }
 
-        // Direct low-res cached-layer blurred backdrop (renders on frame 1, 0 continuous GPU cost)
-        Image {
-            id: blurredBackdrop
+        // Static cached low-res blurred backdrop (0ms MultiEffect stall on open, 0 re-renders while animating)
+        Item {
+            id: blurredBackdropStage
             anchors.fill: parent
-            anchors.margins: -32
-            source: root.displayedArtFilePath
-            sourceSize: Qt.size(128, 128)
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
+            clip: true
+
+            Image {
+                id: blurredBackdrop
+                anchors.fill: parent
+                anchors.margins: -32
+                source: root.displayedArtFilePath
+                sourceSize: Qt.size(128, 128)
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: true
+                smooth: true
+                visible: root.hasArt
+                layer.enabled: root.hasArt
+                layer.smooth: true
+                layer.textureSize: Qt.size(128, 128)
+                layer.effect: MultiEffect {
+                    blurEnabled: true
+                    blurMax: 48
+                    blur: 1.0
+                    saturation: 0.0
+                    autoPaddingEnabled: false
+                }
+            }
+        }
+
+        ShaderEffectSource {
+            id: blurredBackdropCached
+            anchors.fill: parent
+            sourceItem: blurredBackdropStage
+            hideSource: true
+            live: root.hasArt
             smooth: true
-            opacity: root.hasArt && status === Image.Ready ? 0.28 : 0.0
+            textureSize: Qt.size(128, 128)
+            visible: false
+        }
+
+        // Tiny rounded mask (320x192, ~240 KB VRAM) clips backdrop glow to card corners
+        Rectangle {
+            id: backdropMask
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: Math.max(0, root.radius - 1)
+            color: "#ffffffff"
+            antialiasing: true
+            visible: false
+            layer.enabled: root.hasArt
+            layer.smooth: true
+            layer.textureSize: Qt.size(320, 192)
+        }
+
+        OpacityMask {
+            anchors.fill: parent
+            anchors.margins: 1
+            source: blurredBackdropCached
+            maskSource: backdropMask
+            opacity: root.hasArt && blurredBackdrop.status === Image.Ready ? 0.28 : 0.0
             visible: opacity > 0.001
 
             Behavior on opacity {
+                enabled: root.popupOpen
                 NumberAnimation { duration: 380; easing.type: Easing.OutCubic }
-            }
-
-            layer.enabled: root.hasArt
-            layer.smooth: true
-            layer.textureSize: Qt.size(128, 128)
-            layer.effect: MultiEffect {
-                blurEnabled: true
-                blurMax: 48
-                blur: 1.0
-                saturation: 0.0
-                autoPaddingEnabled: false
             }
         }
 
@@ -239,89 +411,200 @@ Item {
             z: 20
             radius: root.radius
             color: "transparent"
+            antialiasing: true
             border.width: 1
             border.color: colorScheme.colBorder
         }
 
-        // Subtle multi-player switcher pill (only shown when >1 player active)
+        // Material 3 Expressive segmented multi-player source switcher (top-right, above lyrics)
         Rectangle {
             id: playerSwitcher
             visible: root.players && root.players.length > 1
             z: 15
-            x: 16
-            y: 12
-            height: 24
-            radius: 12
-            width: switcherRow.implicitWidth + 12
+            anchors.top: parent.top
+            anchors.topMargin: root.switcherTopMargin
+            anchors.right: parent.right
+            anchors.rightMargin: root.rightMarginPx
+            height: root.switcherHeight
+            radius: root.switcherHeight / 2
+            readonly property real maxSwitcherWidth: Math.max(140, cardSurface.width - leftColumn.width - root.leftMarginPx - root.lyricsLeftMarginPx - root.rightMarginPx)
+            readonly property real maxTabWidth: {
+                const count = Math.max(1, root.players ? root.players.length : 1)
+                const avail = Math.max(80, maxSwitcherWidth - 6 - (count - 1) * 2)
+                return Math.min(root.switcherMaxTabCap, Math.floor(avail / count))
+            }
+            readonly property int activeIndex: {
+                if (!root.players || root.players.length === 0) return -1
+                const idx = root.players.indexOf(root.player)
+                return idx >= 0 ? idx : 0
+            }
+            property int _layoutRev: 0
+            property bool _pillAnimReady: false
+            readonly property Item activeTabItem: {
+                const _r = playerSwitcher._layoutRev
+                const idx = playerSwitcher.activeIndex
+                if (idx < 0 || idx >= switcherRepeater.count) return null
+                return switcherRepeater.itemAt(idx)
+            }
+            onVisibleChanged: {
+                if (!visible) {
+                    _pillAnimReady = false
+                } else {
+                    Qt.callLater(() => {
+                        if (playerSwitcher.visible) playerSwitcher._pillAnimReady = true
+                    })
+                }
+            }
+            Component.onCompleted: {
+                if (visible) {
+                    Qt.callLater(() => {
+                        if (playerSwitcher.visible) playerSwitcher._pillAnimReady = true
+                    })
+                }
+            }
+
+            width: Math.min(maxSwitcherWidth, switcherRow.implicitWidth + 6)
             color: colorScheme.colSurfaceContainerHigh
             border.width: 1
             border.color: colorScheme.colBorder
+            clip: true
+            opacity: Math.min(1.0, Math.max(0.0, root.contentReveal * 1.25))
+            transform: Translate {
+                x: root._revealDelta * 18 * root._revealDirX
+                y: root._revealDelta * 18 * root._revealDirY
+            }
 
-            RowLayout {
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: event => {
+                    const list = root.players
+                    if (!list || list.length < 2) return
+                    const delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x
+                    if (delta === 0) return
+                    const idx = Math.max(0, list.indexOf(root.player))
+                    const step = delta > 0 ? -1 : 1
+                    root.selectPlayer(list[(idx + step + list.length) % list.length])
+                    event.accepted = true
+                }
+            }
+
+            // Sliding active tab pill
+            Rectangle {
+                id: activeSourcePill
+                z: 0
+                height: root.switcherTabHeight
+                radius: root.switcherTabHeight / 2
+                anchors.verticalCenter: parent.verticalCenter
+                visible: playerSwitcher.activeTabItem !== null && width > 0
+                x: playerSwitcher.activeTabItem ? (3 + playerSwitcher.activeTabItem.x) : 3
+                width: playerSwitcher.activeTabItem ? playerSwitcher.activeTabItem.width : 0
+                color: colorScheme.colPrimary
+
+                Behavior on x {
+                    enabled: playerSwitcher._pillAnimReady && root.popupOpen && playerSwitcher.visible
+                    NumberAnimation {
+                        duration: 260
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+                    }
+                }
+                Behavior on width {
+                    enabled: playerSwitcher._pillAnimReady && root.popupOpen && playerSwitcher.visible
+                    NumberAnimation {
+                        duration: 260
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+                    }
+                }
+                Behavior on color { ColorAnimation { duration: 180 } }
+            }
+
+            Row {
                 id: switcherRow
-                anchors.centerIn: parent
-                spacing: 4
+                z: 1
+                x: 3
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
 
-                MouseArea {
-                    implicitWidth: 18
-                    implicitHeight: 18
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        const list = root.players
-                        const idx = list.indexOf(root.player)
-                        const prev = list[(idx - 1 + list.length) % list.length]
-                        root.selectPlayer(prev)
-                    }
-                    MaterialSymbol {
-                        anchors.centerIn: parent
-                        text: "chevron_left"
-                        iconSize: 15
-                        color: colorScheme.colOnSurfaceVariant
-                    }
-                }
+                Repeater {
+                    id: switcherRepeater
+                    model: root.players
+                    onItemAdded: playerSwitcher._layoutRev += 1
+                    onItemRemoved: playerSwitcher._layoutRev += 1
+                    onCountChanged: playerSwitcher._layoutRev += 1
 
-                StyledText {
-                    Layout.maximumWidth: 110
-                    text: root.player?.identity || Translation.tr("Player")
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
-                    color: colorScheme.colOnSurface
-                }
+                    Item {
+                        id: tabItem
+                        required property var modelData
+                        required property int index
+                        readonly property bool isActive: tabItem.index === playerSwitcher.activeIndex
+                        readonly property bool isPlaying: Boolean(tabItem.modelData?.isPlaying)
 
-                MouseArea {
-                    implicitWidth: 18
-                    implicitHeight: 18
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        const list = root.players
-                        const idx = list.indexOf(root.player)
-                        const next = list[(idx + 1) % list.length]
-                        root.selectPlayer(next)
-                    }
-                    MaterialSymbol {
-                        anchors.centerIn: parent
-                        text: "chevron_right"
-                        iconSize: 15
-                        color: colorScheme.colOnSurfaceVariant
+                        height: root.switcherTabHeight
+                        implicitWidth: Math.min(playerSwitcher.maxTabWidth, tabContent.implicitWidth + root.switcherTabPadH)
+                        width: implicitWidth
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: root.switcherTabHeight / 2
+                            color: colorScheme.colOnSurface
+                            opacity: (!tabItem.isActive && tabMouse.containsMouse) ? 0.08 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 120 } }
+                        }
+
+                        Row {
+                            id: tabContent
+                            anchors.centerIn: parent
+                            spacing: 5
+
+                            Rectangle {
+                                id: playingDot
+                                width: root.switcherDotSize
+                                height: root.switcherDotSize
+                                radius: root.switcherDotSize / 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: tabItem.isPlaying
+                                color: tabItem.isActive ? colorScheme.colOnPrimary : colorScheme.colPrimary
+                                Behavior on color { ColorAnimation { duration: 160 } }
+                            }
+
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.shortPlayerName(tabItem.modelData)
+                                font.pixelSize: root.switcherFontSize
+                                font.weight: tabItem.isActive ? Font.DemiBold : Font.Medium
+                                elide: Text.ElideRight
+                                width: Math.min(implicitWidth, Math.max(24, playerSwitcher.maxTabWidth - root.switcherTabPadH - (playingDot.visible ? (root.switcherDotSize + 5) : 0)))
+                                color: tabItem.isActive ? colorScheme.colOnPrimary : colorScheme.colOnSurfaceVariant
+                                Behavior on color { ColorAnimation { duration: 160 } }
+                            }
+                        }
+
+                        MouseArea {
+                            id: tabMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.selectPlayer(tabItem.modelData)
+                        }
                     }
                 }
             }
         }
 
-        // --- Left Column: Flush 276px Cover, Title, Seek Bar, Centered Quality Pill, Transport ---
+        // --- Left Column: Flush Cover, Title, Seek Bar, Centered Quality Pill, Transport ---
         Item {
             id: leftColumn
-            width: 276
+            width: root.coverSize
             anchors.left: parent.left
-            anchors.leftMargin: 30
+            anchors.leftMargin: root.leftMarginPx
             anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: playerSwitcher.visible ? 10 : 0
             implicitHeight: leftLayout.implicitHeight
             height: leftLayout.implicitHeight
-            opacity: 0.25 + 0.75 * root.contentReveal
+            opacity: Math.min(1.0, Math.max(0.0, root.contentReveal * 1.35))
             transform: Translate {
-                y: (1.0 - root.contentReveal) * 14
+                x: root._revealDelta * 14 * root._revealDirX
+                y: root._revealDelta * 14 * root._revealDirY
             }
 
             Column {
@@ -332,9 +615,9 @@ Item {
                 // Cover Art (clean, no drop shadow) with dual-slot crossfade, flush with controls
                 ClippingRectangle {
                     id: coverClip
-                    width: 276
-                    height: 276
-                    radius: 22
+                    width: root.coverSize
+                    height: root.coverSize
+                    radius: root.coverRadius
                     color: colorScheme.colSurfaceContainerHigh
 
                     property bool slotAActive: true
@@ -375,7 +658,7 @@ Item {
                     MaterialSymbol {
                         anchors.centerIn: parent
                         text: "music_note"
-                        iconSize: 64
+                        iconSize: root.coverPlaceholderIconSize
                         fill: 1
                         color: Qt.alpha(colorScheme.colOnSurface, 0.45)
                         visible: !root.hasArt
@@ -385,7 +668,7 @@ Item {
                         id: coverA
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectCrop
-                        sourceSize: Qt.size(300, 300)
+                        sourceSize: Qt.size(root.coverSourcePx, root.coverSourcePx)
                         asynchronous: true
                         cache: true
                         smooth: true
@@ -395,15 +678,21 @@ Item {
                         onOpacityChanged: {
                             if (opacity <= 0.001 && !coverClip.slotAActive) source = ""
                         }
-                        Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                        Behavior on opacity {
+                            enabled: root.popupOpen
+                            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+                        }
+                        Behavior on scale {
+                            enabled: root.popupOpen
+                            NumberAnimation { duration: 320; easing.type: Easing.OutCubic }
+                        }
                     }
 
                     Image {
                         id: coverB
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectCrop
-                        sourceSize: Qt.size(300, 300)
+                        sourceSize: Qt.size(root.coverSourcePx, root.coverSourcePx)
                         asynchronous: true
                         cache: true
                         smooth: true
@@ -413,25 +702,31 @@ Item {
                         onOpacityChanged: {
                             if (opacity <= 0.001 && coverClip.slotAActive) source = ""
                         }
-                        Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                        Behavior on opacity {
+                            enabled: root.popupOpen
+                            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+                        }
+                        Behavior on scale {
+                            enabled: root.popupOpen
+                            NumberAnimation { duration: 320; easing.type: Easing.OutCubic }
+                        }
                     }
                 }
 
                 // Spacer
-                Item { width: 1; height: 12 }
+                Item { width: 1; height: root.spacerAfterCover }
 
                 // Track Title
                 AnimatedStyledText {
                     width: parent.width
                     text: StringUtils.cleanMusicTitle(root.player?.trackTitle) || Translation.tr("Untitled")
                     font.family: Appearance.font.family.title
-                    font.pixelSize: 16
+                    font.pixelSize: root.titleFontSize
                     font.weight: Font.DemiBold
                     color: colorScheme.colOnSurface
                     elide: Text.ElideRight
                     maximumLineCount: 1
-                    animateChange: true
+                    animateChange: root.popupOpen
                     animationDistanceX: 4
                     animationDistanceY: 0
                 }
@@ -449,36 +744,50 @@ Item {
                         return parts.join(" · ")
                     }
                     visible: text.length > 0
-                    font.pixelSize: 12
+                    font.pixelSize: root.subtitleFontSize
                     font.weight: Font.Normal
                     color: colorScheme.colOnSurfaceVariant
                     elide: Text.ElideRight
                     maximumLineCount: 1
-                    animateChange: true
+                    animateChange: root.popupOpen
                     animationDistanceX: 4
                     animationDistanceY: 0
                 }
 
                 // Spacer
-                Item { width: 1; height: 6 }
+                Item { width: 1; height: root.spacerBeforeSeek }
 
                 // Seek Slider
                 MornyeSeekSlider {
                     id: seekSlider
                     width: parent.width
+                    implicitHeight: root.isSmall ? 20 : (root.isLarge ? 24 : 22)
+                    trackHeight: root.isSmall ? 3.5 : (root.isLarge ? 5 : 4)
+                    restThumbHeight: root.isSmall ? 14 : (root.isLarge ? 19 : 16)
+                    activeThumbHeight: root.isSmall ? 18 : (root.isLarge ? 23 : 20)
+                    minSquashHeight: root.isSmall ? 6.5 : (root.isLarge ? 8.5 : 7.5)
+                    squashDrop: root.isSmall ? 12.0 : (root.isLarge ? 15.5 : 13.5)
+                    badgeHeight: root.isSmall ? 22 : (root.isLarge ? 26 : 24)
+                    badgePadH: root.isSmall ? 12 : (root.isLarge ? 16 : 14)
+                    badgeIconSize: root.isSmall ? 14 : (root.isLarge ? 18 : 16)
+                    badgeFontSize: root.isSmall ? 11 : (root.isLarge ? 13 : 12)
+                    animateMotion: root.popupOpen
                     canSeek: Boolean(root.player?.canSeek && root.trackLength > 0)
                     value: root.trackLength > 0 ? (root.displayedPos / root.trackLength) : 0
                     primaryColor: colorScheme.colPrimary
+                    badgeTextColor: colorScheme.colOnPrimary
                     trackColor: colorScheme.colTrackInactive
                     onSeekCommitted: normalized => {
                         if (root.player && root.trackLength > 0) {
                             const targetSec = normalized * root.trackLength
+                            if (root.player === LyricsService.activePlayer) {
+                                LyricsService.notifySeek(targetSec)
+                            }
                             root.player.position = targetSec
                             root.displayedPos = targetSec
                             root._posAnchor = targetSec
                             root._posAnchorTime = Date.now()
                             root._unsyncedSyncTick = 0
-                            LyricsService.notifySeek(targetSec)
                         }
                     }
                 }
@@ -486,7 +795,7 @@ Item {
                 // Timestamps + Centered borderless Quality Pill row
                 Item {
                     width: parent.width
-                    height: 22
+                    height: root.timeRowHeight
 
                     readonly property real shownSeconds: seekSlider.scrubbing
                         ? seekSlider.previewValue * root.trackLength
@@ -497,7 +806,7 @@ Item {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         text: StringUtils.friendlyTimeForSeconds(parent.shownSeconds)
-                        font.pixelSize: 11
+                        font.pixelSize: root.timeFontSize
                         font.features: ({ "tnum": 1 })
                         color: colorScheme.colOnSurfaceVariant
                     }
@@ -507,7 +816,7 @@ Item {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         text: StringUtils.friendlyTimeForSeconds(root.trackLength)
-                        font.pixelSize: 11
+                        font.pixelSize: root.timeFontSize
                         font.features: ({ "tnum": 1 })
                         color: colorScheme.colOnSurfaceVariant
                     }
@@ -519,8 +828,8 @@ Item {
                         readonly property string labelText: qualityLabel.length > 0 ? qualityLabel : fallbackLabel
                         visible: labelText.length > 0
                         anchors.centerIn: parent
-                        height: 20
-                        radius: 10
+                        height: root.infoPillHeight
+                        radius: root.infoPillHeight / 2
                         width: Math.min(Math.max(0, parent.width - elapsedText.implicitWidth - totalText.implicitWidth - 16), infoRow.implicitWidth + 16)
                         color: colorScheme.colSurfaceContainerHigh
 
@@ -533,7 +842,7 @@ Item {
                             MaterialSymbol {
                                 visible: infoPill.qualityLabel.length > 0
                                 text: "graphic_eq"
-                                iconSize: 12
+                                iconSize: root.infoPillIconSize
                                 fill: 0
                                 color: colorScheme.colOnSurfaceVariant
                             }
@@ -541,7 +850,7 @@ Item {
                             StyledText {
                                 Layout.fillWidth: true
                                 text: infoPill.labelText
-                                font.pixelSize: 10
+                                font.pixelSize: root.infoPillFontSize
                                 font.weight: Font.Medium
                                 elide: Text.ElideRight
                                 horizontalAlignment: Text.AlignHCenter
@@ -552,13 +861,13 @@ Item {
                 }
 
                 // Spacer
-                Item { width: 1; height: 12 }
+                Item { width: 1; height: root.spacerBeforeTransport }
 
-                // Flush 3-button M3 Expressive Transport Row (74 + 8 + 112 + 8 + 74 = 276px)
+                // Flush 3-button M3 Expressive Transport Row
                 Item {
                     id: transportRow
                     width: parent.width
-                    height: 48
+                    height: root.transportHeight
 
                     property int pressedSlot: -1 // 0: prev, 1: play/pause, 2: next
 
@@ -572,10 +881,11 @@ Item {
                         }
                     }
                     readonly property real squishRatio: 0.12
-                    readonly property real rowSpacing: 8
-                    readonly property real basePrev: 74
-                    readonly property real basePlay: 112
-                    readonly property real baseNext: 74
+                    readonly property real rowSpacing: root.transportSpacing
+                    readonly property real _availTransportW: Math.max(120, transportRow.width - rowSpacing * 2)
+                    readonly property real basePlay: Math.round(_availTransportW * (112.0 / 260.0))
+                    readonly property real basePrev: Math.floor((_availTransportW - basePlay) / 2)
+                    readonly property real baseNext: _availTransportW - basePlay - basePrev
 
                     readonly property real targetPrev: {
                         if (pressedSlot === 0) return basePrev + basePrev * squishRatio
@@ -602,8 +912,8 @@ Item {
                         Rectangle {
                             id: prevBtn
                             width: transportRow.targetPrev
-                            height: 48
-                            radius: 15
+                            height: root.transportHeight
+                            radius: root.transportRadius
                             color: prevMouse.containsMouse && (root.player?.canGoPrevious ?? false)
                                 ? Qt.lighter(colorScheme.colSecondaryContainer, 1.15)
                                 : colorScheme.colSecondaryContainer
@@ -621,7 +931,7 @@ Item {
                             MaterialSymbol {
                                 anchors.centerIn: parent
                                 text: "skip_previous"
-                                iconSize: 26
+                                iconSize: root.transportSideIconSize
                                 fill: 1
                                 color: colorScheme.colOnSecondaryContainer
                             }
@@ -643,8 +953,8 @@ Item {
                         Rectangle {
                             id: playBtn
                             width: transportRow.targetPlay
-                            height: 48
-                            radius: root.isPlaying ? 15 : 24
+                            height: root.transportHeight
+                            radius: root.isPlaying ? root.transportRadius : root.transportPlayPausedRadius
                             color: playMouse.containsMouse
                                 ? (colorScheme.dark ? Qt.lighter(colorScheme.colPrimary, 1.08) : Qt.darker(colorScheme.colPrimary, 1.08))
                                 : colorScheme.colPrimary
@@ -668,7 +978,7 @@ Item {
                             MaterialSymbol {
                                 anchors.centerIn: parent
                                 text: root.isPlaying ? "pause" : "play_arrow"
-                                iconSize: 30
+                                iconSize: root.transportPlayIconSize
                                 fill: 1
                                 color: colorScheme.colOnPrimary
                             }
@@ -690,8 +1000,8 @@ Item {
                         Rectangle {
                             id: nextBtn
                             width: transportRow.targetNext
-                            height: 48
-                            radius: 15
+                            height: root.transportHeight
+                            radius: root.transportRadius
                             color: nextMouse.containsMouse && (root.player?.canGoNext ?? false)
                                 ? Qt.lighter(colorScheme.colSecondaryContainer, 1.15)
                                 : colorScheme.colSecondaryContainer
@@ -709,7 +1019,7 @@ Item {
                             MaterialSymbol {
                                 anchors.centerIn: parent
                                 text: "skip_next"
-                                iconSize: 26
+                                iconSize: root.transportSideIconSize
                                 fill: 1
                                 color: colorScheme.colOnSecondaryContainer
                             }
@@ -722,7 +1032,7 @@ Item {
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onPressed: transportRow.pressedSlot = 2
                                 onReleased: transportRow.pressedSlot = -1
-                                onClicked: root.player?.next()
+                                onClicked: root._invokeNext()
                                 onCanceled: transportRow.pressedSlot = -1
                             }
                         }
@@ -734,17 +1044,21 @@ Item {
         // --- Right Column: Mornye Synced Lyrics ---
         MornyeLyricsPane {
             anchors.left: leftColumn.right
-            anchors.leftMargin: 42
+            anchors.leftMargin: root.lyricsLeftMarginPx
             anchors.right: parent.right
-            anchors.rightMargin: 24
+            anchors.rightMargin: root.rightMarginPx
             anchors.top: parent.top
+            anchors.topMargin: playerSwitcher.visible ? (root.switcherTopMargin + root.switcherHeight + 6) : 0
             anchors.bottom: parent.bottom
-            opacity: 0.20 + 0.80 * root.contentReveal
+            opacity: Math.min(1.0, Math.max(0.0, root.contentReveal * 1.20))
             transform: Translate {
-                y: (1.0 - root.contentReveal) * 18
+                x: root._revealDelta * 22 * root._revealDirX
+                y: root._revealDelta * 22 * root._revealDirY
             }
+            sizePreset: root.sizePreset
             player: root.player
             popupOpen: root.popupOpen
+            animatingPopup: root.animatingPopup
             scheme: colorScheme
             scrubSeconds: seekSlider.scrubbing ? seekSlider.previewValue * root.trackLength : -1
         }

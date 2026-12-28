@@ -1790,5 +1790,8 @@
   "Remove screenshot": "Remove screenshot",
   "Attach screenshot": "Attach screenshot",
   "Clipboard image": "Clipboard image",
-  "Remove attachment": "Remove attachment"
+  "Remove attachment": "Remove attachment",
+  "Player size": "Player size",
+  "Small": "Small",
+  "Large": "Large"
 }

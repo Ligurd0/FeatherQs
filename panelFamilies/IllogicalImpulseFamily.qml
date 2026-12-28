@@ -32,12 +32,12 @@ import qs.modules.ii.frame
 import qs.modules.ii.touchEdges
 
 Scope {
+    PanelLoader { component: MediaControls {} }
     PanelLoader { extraCondition: !Config.options.bar.vertical; component: Bar {} }
     PanelLoader { component: Background {} }
     PanelLoader { extraCondition: Config.options.dock.enable; component: Dock {} }
     PanelLoader { component: EqualizerPopup {} }
     PanelLoader { component: Lock {} }
-    PanelLoader { component: MediaControls {} }
     PanelLoader { component: NotificationPopup {} }
     PanelLoader { component: OnScreenDisplay {} }
     PanelLoader { component: OnScreenKeyboard {} }

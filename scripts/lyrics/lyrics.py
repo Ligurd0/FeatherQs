@@ -9,14 +9,19 @@ from pathlib import Path
 
 from mornye_lookup import (
     decode_local_url,
-    lookup_mornye_file_path,
+    format_quality,
+    lookup_mornye_by_path,
+    lookup_mornye_track_quality,
     norm_text as _norm_text,
+    probe_file_quality,
 )
 
 CACHE_DIR = Path.home() / ".cache" / "quickshell" / "lyrics"
 CACHE_VERSION = 8
 CACHE_MAX_FILES = 300
 BOIDU_BASES = ("https://api.betterlyrics.org", "https://lyrics-api.boidu.dev")
+BOIDU_TIMEOUT = 2.5
+LRCLIB_TIMEOUT = 4.0
 USER_AGENT = "Mozilla/5.0"
 
 _SKIP_ROLES = {"x-roman", "x-translation"}
@@ -790,7 +795,29 @@ def _is_match(d: dict, title: str, artist: str, require_synced: bool = True, all
     return title_match and artist_match
 
 
+_IPV4_PATCHED = False
+
+
+def _prefer_ipv4() -> None:
+    global _IPV4_PATCHED
+    if _IPV4_PATCHED:
+        return
+    _IPV4_PATCHED = True
+    import socket
+
+    orig_getaddrinfo = socket.getaddrinfo
+
+    def _ipv4_first(host, port, family=0, type=0, proto=0, flags=0):
+        res = orig_getaddrinfo(host, port, family, type, proto, flags)
+        if family == 0:
+            res.sort(key=lambda r: 0 if r[0] == socket.AF_INET else 1)
+        return res
+
+    socket.getaddrinfo = _ipv4_first
+
+
 def _fetch_boidu(title: str, artist: str, duration: float):
+    import urllib.error
     import urllib.request
     query = f"/getLyrics?s={urllib.parse.quote(title)}&a={urllib.parse.quote(artist)}"
     if duration > 0:
@@ -798,7 +825,7 @@ def _fetch_boidu(title: str, artist: str, duration: float):
     for base in BOIDU_BASES:
         try:
             req = urllib.request.Request(base + query, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=8) as r:
+            with urllib.request.urlopen(req, timeout=BOIDU_TIMEOUT) as r:
                 data = json.loads(r.read().decode("utf-8"))
             ttml = data.get("ttml") or ""
             lines, word_synced = _parse_ttml(ttml)
@@ -809,6 +836,10 @@ def _fetch_boidu(title: str, artist: str, duration: float):
                     "wordSynced": word_synced,
                     "lines": _apply_display_ends(_insert_gaps(lines)),
                 }
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 404):
+                break
+            continue
         except Exception:
             continue
     return None
@@ -826,7 +857,7 @@ def _fetch_lrclib(title: str, artist: str, duration: float):
     for url in urls:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=8) as r:
+            with urllib.request.urlopen(req, timeout=LRCLIB_TIMEOUT) as r:
                 data = json.loads(r.read().decode("utf-8"))
             items = data if isinstance(data, list) else [data]
             for d in items:
@@ -861,6 +892,31 @@ def _fetch_lrclib(title: str, artist: str, duration: float):
     return None
 
 
+def _fetch_online(title: str, artist: str, duration: float):
+    _prefer_ipv4()
+    import threading
+
+    boidu_res = [None]
+    lrclib_res = [None]
+
+    def run_boidu():
+        boidu_res[0] = _fetch_boidu(title, artist, duration)
+
+    def run_lrclib():
+        lrclib_res[0] = _fetch_lrclib(title, artist, duration)
+
+    t_boidu = threading.Thread(target=run_boidu, daemon=True)
+    t_lrclib = threading.Thread(target=run_lrclib, daemon=True)
+    t_boidu.start()
+    t_lrclib.start()
+
+    t_boidu.join()
+    if boidu_res[0] is not None:
+        return boidu_res[0]
+    t_lrclib.join()
+    return lrclib_res[0]
+
+
 def _file_signature(file_path: str) -> str:
     if not file_path:
         return ""
@@ -878,6 +934,7 @@ def _emit(payload: dict) -> None:
 def _parse_args(argv: list[str]):
     no_cache = False
     allow_mornye = True
+    with_quality = False
     raw_url = ""
     album = ""
     pos_args = []
@@ -888,6 +945,8 @@ def _parse_args(argv: list[str]):
             no_cache = True
         elif arg == "--no-mornye":
             allow_mornye = False
+        elif arg == "--with-quality":
+            with_quality = True
         elif arg == "--url" and i + 1 < len(argv):
             raw_url = argv[i + 1]
             i += 1
@@ -901,11 +960,11 @@ def _parse_args(argv: list[str]):
         else:
             pos_args.append(arg)
         i += 1
-    return pos_args, no_cache, allow_mornye, raw_url, album
+    return pos_args, no_cache, allow_mornye, raw_url, album, with_quality
 
 
 def main():
-    pos_args, no_cache, allow_mornye, raw_url, album = _parse_args(sys.argv[1:])
+    pos_args, no_cache, allow_mornye, raw_url, album, with_quality = _parse_args(sys.argv[1:])
     if len(pos_args) < 3:
         _emit({"status": "no_info", "synced": False, "wordSynced": False, "lines": []})
         return
@@ -924,23 +983,40 @@ def main():
     url_path = decode_local_url(raw_url)
     if url_path is not None and url_path.is_file():
         local_path = str(url_path)
+        quality_meta = lookup_mornye_by_path(url_path) if allow_mornye else None
     elif allow_mornye:
-        local_path = lookup_mornye_file_path(title, artist, album)
+        quality_meta, local_path = lookup_mornye_track_quality(title, artist, album)
     else:
-        local_path = ""
+        quality_meta, local_path = None, ""
+
+    quality_str = format_quality(*quality_meta) if (with_quality and quality_meta) else ""
     file_sig = _file_signature(local_path)
     key = _cache_key(title, artist, duration)
     if not no_cache:
         cached = _read_cache(key, file_sig)
         if cached is not None:
+            if with_quality:
+                if not quality_str:
+                    quality_str = str(cached.get("quality") or "")
+                    if not quality_str and local_path:
+                        quality_str = probe_file_quality(Path(local_path))
+                        if quality_str:
+                            cached["quality"] = quality_str
+                            _write_cache(key, cached, file_sig)
+                elif cached.get("quality") != quality_str:
+                    cached["quality"] = quality_str
+                    _write_cache(key, cached, file_sig)
             _emit(cached)
             return
 
+    if with_quality and not quality_str and local_path:
+        quality_str = probe_file_quality(Path(local_path))
+
     result = _read_local_lyrics(local_path)
     if result is None:
-        result = _fetch_boidu(title, artist, duration)
-    if result is None:
-        result = _fetch_lrclib(title, artist, duration)
+        if with_quality and quality_str:
+            _emit({"type": "quality", "quality": quality_str})
+        result = _fetch_online(title, artist, duration)
 
     if result is None:
         payload = {
@@ -949,10 +1025,14 @@ def main():
             "wordSynced": False,
             "lines": [],
         }
+        if with_quality:
+            payload["quality"] = quality_str
         _write_cache(key, payload, file_sig)
         _emit(payload)
         return
 
+    if with_quality:
+        result["quality"] = quality_str
     _write_cache(key, result, file_sig)
     _emit(result)
 

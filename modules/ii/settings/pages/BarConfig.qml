@@ -1190,7 +1190,7 @@ ContentPage {
             visible: page.isUsed("media")
 
             contentPage: page
-            estimatedHeight: 260
+            estimatedHeight: 330
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -1236,6 +1236,17 @@ ContentPage {
                         onValueChanged: {
                             Config.options.bar.media.maxWidth = value;
                         }
+                    }
+                    ConfigSelectionArray {
+                        text: Translation.tr("Player size")
+                        icon: "aspect_ratio"
+                        currentValue: Config.options.bar.media.playerSize
+                        onSelected: newValue => { Config.options.bar.media.playerSize = newValue; }
+                        options: [
+                            { displayName: Translation.tr("Small"),  icon: "close_fullscreen", value: "small" },
+                            { displayName: Translation.tr("Medium"), icon: "crop_landscape",   value: "medium" },
+                            { displayName: Translation.tr("Large"),  icon: "open_in_full",     value: "large" }
+                        ]
                     }
                 }
                 }

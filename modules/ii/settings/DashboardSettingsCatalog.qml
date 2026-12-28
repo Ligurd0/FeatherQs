@@ -333,7 +333,8 @@ QtObject {
                 { type: "text", w: 2, key: "bar:Preferred player", title: Translation.tr("Preferred player"), icon: "play_circle", placeholder: "e.g. spotify, firefox", kw: "mpris spotify firefox player music" },
                 { type: "toggle", key: "bar:Pin media controls", title: Translation.tr("Pin media controls"), icon: "push_pin" },
                 { type: "toggle", key: "bar:Show only title", title: Translation.tr("Only title"), icon: "title" },
-                { type: "spin", key: "bar:Max media width", title: Translation.tr("Max media width"), icon: "width" }
+                { type: "spin", key: "bar:Max media width", title: Translation.tr("Max media width"), icon: "width" },
+                { type: "select", w: 2, key: "bar:Player size", title: Translation.tr("Player size"), icon: "aspect_ratio", kw: "player size small medium large compact popup" }
             ]
         },
         {

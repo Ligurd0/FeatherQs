@@ -2007,5 +2007,8 @@
   "Remove screenshot": "Убрать скриншот",
   "Attach screenshot": "Прикрепить скриншот",
   "Clipboard image": "Из буфера обмена",
-  "Remove attachment": "Убрать вложение"
+  "Remove attachment": "Убрать вложение",
+  "Player size": "Размер плеера",
+  "Small": "Маленький",
+  "Large": "Большой"
 }

@@ -337,6 +337,11 @@ Singleton {
         "bar:Workspaces shown": root.optionSpin("bar.workspaces.shown", 1, 30, 1),
         "bar:Polling interval (ms)": root.optionSpin("resources.updateInterval", 100, 10000, 100),
         "bar:Max media width": root.optionSpin("bar.media.maxWidth", 100, 500, 10),
+        "bar:Player size": root.optionSelect("bar.media.playerSize", [
+            { displayName: Translation.tr("Small"),  icon: "close_fullscreen", value: "small" },
+            { displayName: Translation.tr("Medium"), icon: "crop_landscape",   value: "medium" },
+            { displayName: Translation.tr("Large"),  icon: "open_in_full",     value: "large" }
+        ]),
         "bar:Group style": Object.assign(root.optionSelect("bar.borderless", [
             { displayName: Translation.tr(""), icon: "block", value: "transparent" },
             { displayName: Translation.tr("Pills"), icon: "pill", value: "pills" },
