@@ -29,6 +29,9 @@ Item {
     readonly property real horizontalInset: root.isSmall ? 10 : (root.isLarge ? 16 : 14)
     readonly property int leadFontSize: root.isSmall ? 19 : (root.isLarge ? 28 : 23)
     readonly property int bgFontSize: root.isSmall ? 14 : (root.isLarge ? 21 : 17)
+    readonly property int translationFontSize: root.isSmall ? 13 : (root.isLarge ? 18 : 15)
+    readonly property int bgTranslationFontSize: root.isSmall ? 11 : (root.isLarge ? 15 : 13)
+    readonly property real translationTopGap: root.isSmall ? 1.5 : (root.isLarge ? 2.5 : 2)
     readonly property int plainFontSize: root.isSmall ? 15 : (root.isLarge ? 22 : 18)
     readonly property int statusFontSize: root.isSmall ? 19 : (root.isLarge ? 26 : 22)
     readonly property real loadingIndicatorSize: root.isSmall ? 44 : (root.isLarge ? 60 : 52)
@@ -220,7 +223,7 @@ Item {
         return Math.max(66, Math.min(160, Math.round((dur / 3.0) * 1000 / 30)))
     }
 
-    readonly property bool _canRunClocks: root.popupOpen && root.visible && !root.animatingPopup && LyricsService.playing && !root.isScrubbing && LyricsService.synced
+    readonly property bool _canRunClocks: root.popupOpen && root.visible && !root.animatingPopup && LyricsService.playing && !root.isScrubbing && LyricsService.synced && LyricsService.hasPositionSync
     property bool _wordClockRunning: false
 
     onAnimatingPopupChanged: {
@@ -373,13 +376,13 @@ Item {
             }
         }
         function onBasePositionChanged() {
-            if (!root.isScrubbing) {
+            if (!root.isScrubbing && LyricsService.hasPositionSync) {
                 root.currentPos = LyricsService.currentPosition() + LyricsService.leadSeconds
                 root.syncWordClock()
             }
         }
         function onBaseTimeChanged() {
-            if (!root.isScrubbing) {
+            if (!root.isScrubbing && LyricsService.hasPositionSync) {
                 root.currentPos = LyricsService.currentPosition() + LyricsService.leadSeconds
                 root.syncWordClock()
             }
@@ -406,6 +409,7 @@ Item {
             root._initialScrollDone = false
             root._lastScrolledIndex = -2
             root._lastTrackRevision = LyricsService.trackRevision
+            root.currentPos = LyricsService.hasPositionSync ? (LyricsService.currentPosition() + LyricsService.leadSeconds) : 0
             scrollAnim.stop()
             snapSettleTimer.stop()
             root.resetScrollMotion()
@@ -671,6 +675,8 @@ Item {
                 readonly property int chronIdx: modelData._chronIdx ?? index
                 readonly property bool isV2: Boolean(modelData.v2)
                 readonly property bool isPlainMode: LyricsService.isPlain
+                readonly property string translationTextStr: String(modelData.translation ?? "").trim()
+                readonly property bool hasTranslation: !isGap && !isPlainMode && translationTextStr.length > 0
                 readonly property bool isActive: !isPlainMode && Boolean(root.displayActiveMap[index])
                 readonly property bool isPast: !isPlainMode && root.displayChronIndex >= 0 && chronIdx < root.displayChronIndex && !isActive
                 readonly property bool hasWords: !isGap && Boolean(modelData.words && modelData.words.length > 0)
@@ -853,9 +859,10 @@ Item {
                     x: root.horizontalInset
                     y: lineRoot.topPad
                     width: Math.max(1, lyricsList.width - root.horizontalInset * 2)
-                    implicitHeight: lineRoot._wordFlowReady
+                    readonly property real mainContentHeight: lineRoot._wordFlowReady
                         ? wordSweepLoader.item.implicitHeight
                         : staticLyricText.implicitHeight
+                    implicitHeight: mainContentHeight + (lineRoot.hasTranslation ? (root.translationTopGap + translationText.implicitHeight) : 0)
 
                     scale: (lineRoot.isActive || lineRoot.isFinishingSweep) ? 1.0 : 0.96
                     opacity: (lineRoot.isActive || lineRoot.isFinishingSweep) ? 1.0 : (lineRoot.isPast ? 0.44 : (lineRoot.hasWords ? 1.0 : 0.72))
@@ -977,6 +984,30 @@ Item {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // Secondary translation sub-line (Mornye 1:1 styling, explicit synchronous y/width)
+                    Text {
+                        id: translationText
+                        visible: lineRoot.hasTranslation
+                        y: lineTextHolder.mainContentHeight + root.translationTopGap
+                        width: lineTextHolder.width
+                        renderType: Text.QtRendering
+                        horizontalAlignment: lineRoot.isV2 ? Text.AlignRight : Text.AlignLeft
+                        text: lineRoot.translationTextStr
+                        wrapMode: Text.WordWrap
+                        lineHeight: 1.24
+                        font.family: Appearance.font.family.main
+                        font.pixelSize: lineRoot.isBackground ? root.bgTranslationFontSize : root.translationFontSize
+                        font.weight: Font.Medium
+                        color: (lineRoot.isActive || lineRoot.isFinishingSweep)
+                            ? Qt.alpha(root.scheme.colOnSurface, 0.72)
+                            : Qt.alpha(root.scheme.colOnSurfaceVariant, 0.68)
+
+                        Behavior on color {
+                            enabled: lineRoot.hasTranslation && lineRoot._ready && root._initialScrollDone && !root.isScrubbing
+                            ColorAnimation { duration: 320; easing.type: Easing.OutCubic }
                         }
                     }
                 }

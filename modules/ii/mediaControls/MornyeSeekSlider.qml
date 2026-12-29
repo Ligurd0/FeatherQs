@@ -26,6 +26,7 @@ Item {
         if (!animateMotion) {
             root._scrubActive = false
             root._motionReady = false
+            root.returningToStart = false
             root._snapPhysics()
         } else {
             Qt.callLater(() => {
@@ -39,6 +40,7 @@ Item {
     onVisibleChanged: {
         if (!visible) {
             root._scrubActive = false
+            root.returningToStart = false
             root._snapPhysics()
         }
     }
@@ -94,6 +96,7 @@ Item {
     property real _tailVel: 0
     property real _visualLag: 0
     property bool _physicsActive: false
+    property bool returningToStart: false
 
     readonly property real _maxTether: 20.0
 
@@ -113,6 +116,7 @@ Item {
         root._headVel = 0
         root._tailVel = 0
         root._visualLag = 0
+        root.returningToStart = false
         root._physicsActive = false
     }
 
@@ -143,10 +147,10 @@ Item {
             let vlag = root._visualLag
 
             // Nearly critically damped springs (zero oscillation / zero edge-swap twitch)
-            const kH = 540.0
-            const cH = 44.15 // 2 * 0.95 * sqrt(540)
-            const kT = root.scrubbing ? 340.0 : 540.0
-            const cT = root.scrubbing ? 34.67 : 43.22 // zeta=0.94 scrub, zeta=0.93 free
+            const kH = root.returningToStart ? 820.0 : 540.0
+            const cH = root.returningToStart ? 54.4 : 44.15 // 2 * 0.95 * sqrt(kH)
+            const kT = root.scrubbing ? 340.0 : (root.returningToStart ? 820.0 : 540.0)
+            const cT = root.scrubbing ? 34.67 : (root.returningToStart ? 53.3 : 43.22) // zeta=0.94 scrub, zeta=0.93 free
             const maxTether = root._maxTether
 
             for (let s = 0; s < 2; ++s) {
@@ -179,6 +183,10 @@ Item {
                 }
             }
 
+            if (root.returningToStart && hx <= target + 2.5) {
+                root.returningToStart = false
+            }
+
             const headSettled = root.scrubbing || (Math.abs(target - hx) < 0.05 && Math.abs(hv) < 0.5)
             const tailSettled = Math.abs(hx - tx) < 0.05 && Math.abs(tv) < 0.5 && Math.abs(vlag) < 0.05
             if (headSettled && tailSettled) {
@@ -187,6 +195,7 @@ Item {
                 root._headVel = 0
                 root._tailVel = 0
                 root._visualLag = 0
+                root.returningToStart = false
                 root._physicsActive = false
             } else {
                 root.headX = hx
@@ -295,6 +304,7 @@ Item {
 
         onPressed: mouse => {
             if (root._seekBadgeVisible) root.hideSeekFeedback()
+            root.returningToStart = false
             root.previewValue = updateFromX(mouse.x)
             root._scrubActive = true
             root.headX = root.targetX
@@ -338,7 +348,9 @@ Item {
         root._seekAccumulatedSeconds = continuingBurst ? (root._seekAccumulatedSeconds + secs) : secs
 
         if (root.visible && root._motionReady && !root.scrubbing) {
-            root._tailVel = Math.max(-480.0, Math.min(480.0, root._tailVel - dir * 330.0))
+            if (dir > 0 ? (root.targetX >= root.headX - 8) : (root.targetX <= root.headX + 8)) {
+                root._tailVel = Math.max(-480.0, Math.min(480.0, root._tailVel - dir * 330.0))
+            }
             root._physicsActive = true
         }
         seekBadgeHideTimer.restart()
@@ -371,6 +383,20 @@ Item {
         seekBadge.scale = 0.72
         seekBadgeShift.x = 0
         seekBadgeShift.y = 6
+    }
+
+    function resetForTrackChange() {
+        root.hideSeekFeedback()
+        if (!root.scrubbing) {
+            if (root._headVel > 0) root._headVel = 0
+            if (root._tailVel < 0) root._tailVel = 0
+            if (root.visible && root._motionReady && root.headX > root.targetX + 4.0) {
+                root.returningToStart = true
+                root._physicsActive = true
+            } else {
+                root.returningToStart = false
+            }
+        }
     }
 
     Timer {

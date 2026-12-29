@@ -151,6 +151,45 @@ Singleton {
     property int _dbusReqSeq: 0
     property int _dbusRetryCount: 0
     property bool _hasInitialSync: false
+    property double _trackSwitchTime: 0
+    property real _preSwitchPos: 0
+    property var _trackedActivePlayer: null
+    property string _trackedActiveTrackId: ""
+    property string _trackedActiveTrackUrl: ""
+    readonly property string _activeTrackId: String(root.activePlayer?.metadata?.["mpris:trackid"] ?? "")
+    readonly property string _activeTrackUrl: String(root.activePlayer?.metadata?.["xesam:url"] ?? "")
+
+    on_ActiveTrackIdChanged: {
+        const nextId = root._activeTrackId
+        if (root._trackedActivePlayer !== root.activePlayer) {
+            root._trackedActivePlayer = root.activePlayer
+            root._trackedActiveTrackId = nextId
+            root._trackedActiveTrackUrl = root._activeTrackUrl
+            return
+        }
+        if (root._trackedActiveTrackId.length > 0 && nextId.length > 0 && nextId !== root._trackedActiveTrackId) {
+            root._trackedActiveTrackId = nextId
+            root._handleTrackMetadataChange()
+            return
+        }
+        if (nextId.length > 0) root._trackedActiveTrackId = nextId
+    }
+
+    on_ActiveTrackUrlChanged: {
+        const nextUrl = root._activeTrackUrl
+        if (root._trackedActivePlayer !== root.activePlayer) {
+            root._trackedActivePlayer = root.activePlayer
+            root._trackedActiveTrackId = root._activeTrackId
+            root._trackedActiveTrackUrl = nextUrl
+            return
+        }
+        if (root._trackedActiveTrackUrl.length > 0 && nextUrl.length > 0 && nextUrl !== root._trackedActiveTrackUrl) {
+            root._trackedActiveTrackUrl = nextUrl
+            root._handleTrackMetadataChange()
+            return
+        }
+        if (nextUrl.length > 0) root._trackedActiveTrackUrl = nextUrl
+    }
 
     function _runningPosAt(nowMs) {
         const elapsed = Math.max(0, (nowMs - root._anchorTime) / 1000.0)
@@ -204,10 +243,10 @@ Singleton {
         root._catchUpRate = 1.0
         root._clockPlaying = root.playing
         root._hasInitialSync = true
+        if (!root.hasPositionSync) root.hasPositionSync = true
         root.basePosition = clamped
         root.baseTime = now
         root.update()
-        if (!root.hasPositionSync) root.hasPositionSync = true
     }
 
     function _applyAuthoritativePosition(reportedSeconds, isPlaying) {
@@ -222,10 +261,10 @@ Singleton {
             root._anchorTime = now
             root._clockPlaying = isPlaying
             root._catchUpRate = Math.max(0.72, Math.min(1.35, 1.0 + drift / root._catchUpWindow))
+            if (!root.hasPositionSync) root.hasPositionSync = true
             root.basePosition = predicted
             root.baseTime = now
             root.update()
-            if (!root.hasPositionSync) root.hasPositionSync = true
         } else {
             if (Math.abs(root._catchUpRate - 1.0) > 0.001) {
                 root._anchorPos = predicted
@@ -277,6 +316,8 @@ Singleton {
     }
 
     function notifySeek(targetSeconds) {
+        root._trackSwitchTime = 0
+        root._preSwitchPos = 0
         root._dbusReqSeq += 1
         dbusPosProc.running = false
         settleSyncTimer.stop()
@@ -287,7 +328,38 @@ Singleton {
         if (root.active) seekConfirmTimer.restart()
     }
 
-    function _resetTimelineState() {
+    function notifyTrackReset(prevPosHint) {
+        const now = Date.now()
+        const curPos = Math.max(0, root.currentPosition())
+        const hintPos = (prevPosHint !== undefined && isFinite(prevPosHint)) ? Math.max(0, prevPosHint) : 0
+        const staleCandidate = Math.max(curPos, hintPos)
+        if (root._trackSwitchTime > 0 && (now - root._trackSwitchTime) < 600) {
+            root._preSwitchPos = Math.max(root._preSwitchPos, staleCandidate)
+        } else {
+            root._preSwitchPos = staleCandidate
+        }
+        root._trackSwitchTime = now
+        root._dbusReqSeq += 1
+        dbusPosProc.running = false
+        settleSyncTimer.stop()
+        retrySyncTimer.stop()
+        seekConfirmTimer.stop()
+        boundaryTimer.stop()
+        root._seekGuardUntil = 0
+        root._nextBoundaryPos = -1
+        root._dbusRetryCount = 0
+        root.hasPositionSync = false
+        root._hasInitialSync = false
+        root._anchorPos = 0
+        root._anchorTime = now
+        root._catchUpRate = 1.0
+        root._clockPlaying = root.playing
+        root.basePosition = 0
+        root.baseTime = now
+    }
+
+    function _resetLyricsState() {
+        boundaryTimer.stop()
         root.lyricsLines = []
         root.displayLines = []
         root.activeIndex = -1
@@ -299,13 +371,22 @@ Singleton {
         root._focusForChron = []
         root._heldLeadForChron = []
         root._maxEndPrefix = []
+        root._nextBoundaryPos = -1
+        root.slots = ["", "", "", "", "", "", ""]
+    }
+
+    function _resetTimelineState() {
+        root._resetLyricsState()
+        const now = Date.now()
         root.hasPositionSync = false
         root._hasInitialSync = false
         root._catchUpRate = 1.0
         root._clockPlaying = false
-        root._nextBoundaryPos = -1
+        root._anchorPos = 0
+        root._anchorTime = now
+        root.basePosition = 0
+        root.baseTime = now
         root._dbusRetryCount = 0
-        root.slots = ["", "", "", "", "", "", ""]
     }
 
     function _buildDisplayLayout(lines, isPlainMode) {
@@ -620,14 +701,14 @@ Singleton {
             root.status = "no_info"
             root.isPlain = false
             root.wordSynced = false
-            root._resetTimelineState()
+            root._resetLyricsState()
             return
         }
         if (st === "instrumental") {
             root.status = "instrumental"
             root.isPlain = false
             root.wordSynced = false
-            root._resetTimelineState()
+            root._resetLyricsState()
             root._stale = false
             root.trackRevision += 1
             return
@@ -637,7 +718,7 @@ Singleton {
             root.status = "not_found"
             root.isPlain = false
             root.wordSynced = false
-            root._resetTimelineState()
+            root._resetLyricsState()
             return
         }
         const plainMode = payload.synced === false
@@ -650,16 +731,17 @@ Singleton {
         root.focusIndex = -1
         root.activeRowMap = ({})
         root.activeRows = []
-        root._hasInitialSync = false
-        root.hasPositionSync = false
-        root._catchUpRate = 1.0
         root.slots = root.buildSlots(-1)
         root.status = "ok"
         root._stale = false
         root.trackRevision += 1
         if (root.synced) {
-            root.resync()
-            if (root.playing) settleSyncTimer.restart()
+            if (root._hasInitialSync) {
+                root.update()
+            } else if (Date.now() >= root._seekGuardUntil) {
+                if (!dbusPosProc.running) root.resync()
+                if (root.playing) settleSyncTimer.restart()
+            }
         }
     }
 
@@ -716,6 +798,21 @@ Singleton {
                 let reported = Math.max(0, rawSec + (dbusPlaying ? rttSec * 0.5 * safeRate : 0))
                 if (maxLen > 0) reported = Math.min(maxLen, reported)
 
+                const sinceSwitch = now - root._trackSwitchTime
+                const nearOldPos = root._preSwitchPos > 5.0 && (
+                    (rawSec > 5.0 && Math.abs(rawSec - root._preSwitchPos) < 8.0)
+                    || (maxLen > 0 && rawSec >= maxLen - 5.0 && root._preSwitchPos >= maxLen - 5.0)
+                )
+                if (root._trackSwitchTime > 0 && sinceSwitch >= 0 && sinceSwitch < 600 && nearOldPos) {
+                    if (root._dbusRetryCount < 4) {
+                        root._dbusRetryCount += 1
+                        retrySyncTimer.restart()
+                        return
+                    }
+                }
+                root._trackSwitchTime = 0
+                root._preSwitchPos = 0
+
                 root._dbusRetryCount = 0
                 root.playbackRate = safeRate
                 root._applyAuthoritativePosition(reported, dbusPlaying)
@@ -768,9 +865,9 @@ Singleton {
 
     Timer {
         id: driftTimer
-        interval: root.playing ? 1000 : 1500
+        interval: root.synced ? (root.playing ? 1000 : 1500) : 2000
         repeat: true
-        running: root.active && root.synced
+        running: root.active && root.activePlayer !== null && (root.synced || root.playing)
         onTriggered: {
             if (Date.now() < root._seekGuardUntil || dbusPosProc.running) return
             root._queryDbusPosition(false)
@@ -847,17 +944,19 @@ Singleton {
     }
 
     function restartLyrics(forceRefresh) {
+        const inSeekGuard = (Date.now() < root._seekGuardUntil)
         lyricsProc.running = false
-        boundaryTimer.stop()
-        settleSyncTimer.stop()
-        retrySyncTimer.stop()
-        seekConfirmTimer.stop()
-        root._seekGuardUntil = 0
-        root._dbusReqSeq += 1
-        dbusPosProc.running = false
-        root._resetTimelineState()
+        root._resetLyricsState()
         root.wordSynced = false
         root.isPlain = false
+        if (!inSeekGuard) {
+            settleSyncTimer.stop()
+            retrySyncTimer.stop()
+            seekConfirmTimer.stop()
+            root._seekGuardUntil = 0
+            root._dbusReqSeq += 1
+            dbusPosProc.running = false
+        }
 
         const p = root.activePlayer
         const title = p?.trackTitle ?? ""
@@ -873,6 +972,10 @@ Singleton {
             root._pendingLyricsKey = ""
             root.status = "no_info"
             root._stale = false
+            if (root.active && !inSeekGuard) {
+                root.resync()
+                if (root.playing) settleSyncTimer.restart()
+            }
             return
         }
 
@@ -898,6 +1001,10 @@ Singleton {
         root._pendingLyricsKey = key
         root.status = "loading"
         root._stale = false
+        if (!inSeekGuard) {
+            root.resync()
+            if (root.playing) settleSyncTimer.restart()
+        }
         const cmd = [
             "python3",
             `${Directories.scriptPath}/lyrics/lyrics.py`,
@@ -922,12 +1029,12 @@ Singleton {
     }
 
     function _handleTrackMetadataChange() {
-        root._dbusReqSeq += 1
-        dbusPosProc.running = false
-        settleSyncTimer.stop()
-        retrySyncTimer.stop()
-        root._seekGuardUntil = 0
         if (!root.active) {
+            root._dbusReqSeq += 1
+            dbusPosProc.running = false
+            settleSyncTimer.stop()
+            retrySyncTimer.stop()
+            root._seekGuardUntil = 0
             const key = root.currentTrackKey()
             if (key === root._loadedTrackKey && (lyricsProc.running || root.status === "ok" || root.status === "instrumental")) {
                 return
@@ -942,10 +1049,20 @@ Singleton {
             root.status = "loading"
             return
         }
+        root.notifyTrackReset()
         restartDebounce.restart()
     }
 
     onActivePlayerChanged: {
+        root._trackedActivePlayer = root.activePlayer
+        root._trackedActiveTrackId = root._activeTrackId
+        root._trackedActiveTrackUrl = root._activeTrackUrl
+        root._trackSwitchTime = 0
+        root._preSwitchPos = 0
+        root.hasPositionSync = false
+        root._hasInitialSync = false
+        root._anchorPos = 0
+        root._clockPlaying = false
         if (root.active) {
             restartDebounce.stop()
             root.restartLyrics()

@@ -17,14 +17,14 @@ from mornye_lookup import (
 )
 
 CACHE_DIR = Path.home() / ".cache" / "quickshell" / "lyrics"
-CACHE_VERSION = 8
+CACHE_VERSION = 9
 CACHE_MAX_FILES = 300
 BOIDU_BASES = ("https://api.betterlyrics.org", "https://lyrics-api.boidu.dev")
 BOIDU_TIMEOUT = 2.5
 LRCLIB_TIMEOUT = 4.0
 USER_AGENT = "Mozilla/5.0"
 
-_SKIP_ROLES = {"x-roman", "x-translation"}
+_SKIP_ROLES = {"x-roman"}
 _TIME_TAG_RE = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
 _WORD_TAG_RE = re.compile(r"<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>")
 _VOICE_PREFIX_RE = re.compile(
@@ -32,6 +32,7 @@ _VOICE_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _BG_LINE_RE = re.compile(r"^\[bg:(.*)\]$", re.IGNORECASE)
+_TR_LINE_RE = re.compile(r"^\[(?:tr|tl|trans):((?:\[\d+:\d+(?:\.\d+)?\]|[^\]])*)\]$", re.IGNORECASE)
 _OFFSET_TAG_RE = re.compile(r"^\[offset\s*:\s*([+-]?\d+)\s*\]$", re.IGNORECASE)
 _LRC_META_TAG_RE = re.compile(r"^\[[a-zA-Z][a-zA-Z0-9_-]*:.*\]$")
 _INSTRUMENTAL_TAG_RE = re.compile(r"\[instrumental\s*:\s*(true|1|yes)\]", re.IGNORECASE)
@@ -205,6 +206,129 @@ def _parse_lrc_words(content: str) -> list:
     return _merge_words(built_words)
 
 
+def _append_translation(entry: dict, text: str) -> None:
+    cleaned = re.sub(r"\s+", " ", (text or "")).strip()
+    if not cleaned:
+        return
+    existing = (entry.get("translation") or "").strip()
+    if not existing:
+        entry["translation"] = cleaned
+    elif cleaned not in existing.splitlines():
+        entry["translation"] = existing + "\n" + cleaned
+
+
+def _primary_script(text: str) -> str:
+    counts = {}
+    for ch in text or "":
+        if not ch.isalpha():
+            continue
+        cp = ord(ch)
+        if 0x0400 <= cp <= 0x052F:
+            sc = "cyrillic"
+        elif 0x0041 <= cp <= 0x024F or 0x1E00 <= cp <= 0x1EFF:
+            sc = "latin"
+        elif 0x3040 <= cp <= 0x30FF:
+            sc = "kana"
+        elif 0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF or 0xF900 <= cp <= 0xFAFF:
+            sc = "cjk"
+        elif 0xAC00 <= cp <= 0xD7AF:
+            sc = "hangul"
+        elif 0x0600 <= cp <= 0x06FF:
+            sc = "arabic"
+        elif 0x0370 <= cp <= 0x03FF:
+            sc = "greek"
+        else:
+            sc = "other"
+        counts[sc] = counts.get(sc, 0) + 1
+    if not counts:
+        return ""
+    if counts.get("kana", 0) > 0:
+        return "kana"
+    return max(counts.items(), key=lambda kv: kv[1])[0]
+
+
+def _merge_same_timestamp_translations(lines: list) -> list:
+    if len(lines) < 2:
+        return lines
+
+    # Build consecutive groups while preserving empty/gap/bg rows in place.
+    items = []
+    total_groups = 0
+    multi_groups = 0
+    i = 0
+    n = len(lines)
+    while i < n:
+        ln = lines[i]
+        txt = (ln.get("text") or "").strip()
+        if ln.get("gap") or ln.get("bg") or not txt or float(ln.get("time", -1)) < 0:
+            items.append(("raw", ln))
+            i += 1
+            continue
+        group = [ln]
+        j = i + 1
+        while j < n:
+            cand = lines[j]
+            ctxt = (cand.get("text") or "").strip()
+            if cand.get("gap") or cand.get("bg") or not ctxt or float(cand.get("time", -1)) < 0:
+                break
+            if abs(float(cand["time"]) - float(group[0]["time"])) > 0.005:
+                break
+            if (
+                group[0].get("hasVoice")
+                and cand.get("hasVoice")
+                and group[0].get("v2") != cand.get("v2")
+            ):
+                break
+            group.append(cand)
+            j += 1
+        total_groups += 1
+        distinct = {g["text"].strip() for g in group if (g.get("text") or "").strip()}
+        if len(distinct) >= 2:
+            multi_groups += 1
+        items.append(("group", group))
+        i = j
+
+    bilingual_track = (multi_groups >= 2 and total_groups > 0 and (multi_groups / total_groups) >= 0.30)
+    out = []
+    vgroup_remap = {}
+    for kind, val in items:
+        if kind == "raw":
+            out.append(val)
+            continue
+        group = val
+        if len(group) == 1:
+            out.append(group[0])
+            continue
+        primary = group[0]
+        p_txt = (primary.get("text") or "").strip()
+        p_script = _primary_script(p_txt)
+        sec_scripts = {_primary_script(g.get("text") or "") for g in group[1:]}
+        cross_script = bool(p_script and any(s and s != p_script for s in sec_scripts))
+        if not (bilingual_track or cross_script):
+            out.extend(group)
+            continue
+
+        merged_primary = dict(primary)
+        p_vg = merged_primary.get("vocalGroup")
+        for g in group[1:]:
+            g_txt = (g.get("text") or "").strip()
+            if g_txt and g_txt != p_txt:
+                _append_translation(merged_primary, g_txt)
+            if g.get("translation"):
+                for sub_tr in str(g["translation"]).splitlines():
+                    _append_translation(merged_primary, sub_tr)
+            g_vg = g.get("vocalGroup")
+            if p_vg is not None and g_vg is not None and g_vg != p_vg:
+                vgroup_remap[g_vg] = p_vg
+        out.append(merged_primary)
+
+    if vgroup_remap:
+        for ln in out:
+            if ln.get("bg") and ln.get("vocalGroup") in vgroup_remap:
+                ln["vocalGroup"] = vgroup_remap[ln["vocalGroup"]]
+    return out
+
+
 def _parse_ttml(ttml: str):
     if not ttml or "<" not in ttml:
         return [], False
@@ -213,6 +337,24 @@ def _parse_ttml(ttml: str):
         root = ET.fromstring(ttml)
     except ET.ParseError:
         return [], False
+
+    head_translations = {}
+    for elem in root.iter():
+        local = elem.tag.split("}")[-1].split(":")[-1].lower()
+        if local != "translation":
+            continue
+        for child in elem:
+            clocal = child.tag.split("}")[-1].split(":")[-1].lower()
+            if clocal != "text":
+                continue
+            ref = (child.get("for") or "").strip()
+            if not ref:
+                continue
+            t_txt = re.sub(r"\s+", " ", "".join(child.itertext())).strip()
+            if t_txt:
+                bucket = head_translations.setdefault(ref, [])
+                if t_txt not in bucket:
+                    bucket.append(t_txt)
 
     lines = []
     any_word_synced = False
@@ -237,6 +379,8 @@ def _parse_ttml(ttml: str):
                 p_end = None
 
         inherited_voice = _attr_value(p, "agent").lower()
+        p_key = (_attr_value(p, "key") or _attr_value(p, "id")).strip()
+        p_translations = list(head_translations.get(p_key, [])) if p_key else []
         # Ordered runs: list of {"voice": str, "bg": bool, "frags": [(text, t, e)]}
         runs = []
 
@@ -270,6 +414,11 @@ def _parse_ttml(ttml: str):
             if not is_p:
                 role = _attr_value(elem, "role").lower()
                 if role in _SKIP_ROLES:
+                    return
+                if role == "x-translation":
+                    t_txt = re.sub(r"\s+", " ", "".join(elem.itertext())).strip()
+                    if t_txt and t_txt not in p_translations:
+                        p_translations.append(t_txt)
                     return
                 next_bg = is_bg or (role == "x-bg")
                 el_voice = _attr_value(elem, "agent").lower() or voice
@@ -329,6 +478,8 @@ def _parse_ttml(ttml: str):
                 if first_lead_run is None:
                     first_lead_run = r
 
+        has_lead_run = any(not r["bg"] for r in non_empty_runs)
+        tr_attached = False
         for r in non_empty_runs:
             frags = r["frags"]
             words = []
@@ -381,11 +532,16 @@ def _parse_ttml(ttml: str):
                 "gap": False,
                 "_known_end": round(line_end, 3) if line_end is not None else None,
             }
+            if p_translations and not tr_attached and (not r["bg"] or not has_lead_run):
+                for tr_txt in p_translations:
+                    _append_translation(entry, tr_txt)
+                tr_attached = True
             if words:
                 entry["words"] = words
             lines.append(entry)
 
     lines.sort(key=lambda x: x["time"])
+    lines = _merge_same_timestamp_translations(lines)
     return lines, any_word_synced
 
 
@@ -405,6 +561,15 @@ def _parse_lrc(lrc_text: str):
                 offset_ms = int(off_m.group(1))
             except ValueError:
                 pass
+            continue
+
+        tr_m = _TR_LINE_RE.match(raw)
+        if tr_m:
+            tr_work = tr_m.group(1).strip()
+            tr_work = _TIME_TAG_RE.sub("", tr_work)
+            tr_work = _WORD_TAG_RE.sub("", tr_work).strip()
+            if tr_work and lines:
+                _append_translation(lines[-1], tr_work)
             continue
 
         bg_m = _BG_LINE_RE.match(raw)
@@ -500,6 +665,7 @@ def _parse_lrc(lrc_text: str):
                         w["e"] = round(max(0.0, w["e"] + shift), 3)
 
     lines.sort(key=lambda x: x["time"])
+    lines = _merge_same_timestamp_translations(lines)
     return lines, any_word_synced
 
 

@@ -906,10 +906,10 @@ Scope {
                         if (!event.isAutoRepeat) mornyeCardLoader.item?.triggerNext()
                         event.accepted = true
                     } else if (!ctrl && event.key === Qt.Key_Left) {
-                        mornyeCardLoader.item?.triggerSeekBy(-5)
+                        mornyeCardLoader.item?.triggerSeekBy(-5, event.isAutoRepeat)
                         event.accepted = true
                     } else if (!ctrl && event.key === Qt.Key_Right) {
-                        mornyeCardLoader.item?.triggerSeekBy(5)
+                        mornyeCardLoader.item?.triggerSeekBy(5, event.isAutoRepeat)
                         event.accepted = true
                     } else if (!ctrl && !(event.modifiers & Qt.AltModifier) && event.key === Qt.Key_Tab) {
                         if (!event.isAutoRepeat) {

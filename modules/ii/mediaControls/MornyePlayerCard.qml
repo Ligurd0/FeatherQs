@@ -75,8 +75,34 @@ Item {
         transportRow.pressedSlot = slot
         keyPressFeedbackTimer.restart()
     }
+    function _captureTrackIdentity() {
+        root._trackedPlayer = root.player
+        root._trackedTitle = String(root.player?.trackTitle ?? "")
+        root._trackedTrackId = String(root.player?.metadata?.["mpris:trackid"] ?? "")
+        root._trackedUrl = String(root.player?.metadata?.["xesam:url"] ?? "")
+    }
+    function _beginTrackReset(expectPendingSwitch) {
+        const prevPos = Math.max(root.displayedPos, root._posAnchor)
+        const now = Date.now()
+        root.displayedPos = 0
+        root._posAnchor = 0
+        root._posAnchorTime = now
+        root._unsyncedSyncTick = 0
+        root._trackResetAt = now
+        seekSlider.resetForTrackChange()
+        root._resetHoldUntil = seekSlider.returningToStart ? (now + 360) : 0
+        if (root.popupOpen && root.player === LyricsService.activePlayer) {
+            LyricsService.notifyTrackReset(prevPos)
+        }
+        if (expectPendingSwitch) {
+            trackSkipFallbackTimer.restart()
+        } else {
+            trackSkipFallbackTimer.stop()
+        }
+    }
     function _invokePrevious() {
         if (!(root.player?.canGoPrevious ?? false)) return
+        root._beginTrackReset(true)
         root.player.previous()
         if (root.player === LyricsService.activePlayer) {
             LyricsService.scheduleResync()
@@ -84,6 +110,7 @@ Item {
     }
     function _invokeNext() {
         if (!(root.player?.canGoNext ?? false)) return
+        root._beginTrackReset(true)
         root.player.next()
     }
     function triggerPrevious() {
@@ -101,10 +128,17 @@ Item {
         root._flashTransportSlot(2)
         root._invokeNext()
     }
-    function triggerSeekBy(deltaSeconds) {
+    function triggerSeekBy(deltaSeconds, isAutoRepeat) {
         if (!root.player || !(root.player.canSeek ?? false)) return
+        if (isAutoRepeat && seekSlider.returningToStart && Date.now() < root._resetHoldUntil) {
+            return
+        }
+        if (!isAutoRepeat) {
+            seekSlider.returningToStart = false
+            root._resetHoldUntil = 0
+        }
         let basePos = root.displayedPos
-        if (LyricsService.synced && root.player === LyricsService.activePlayer) {
+        if (root.player === LyricsService.activePlayer && LyricsService.hasPositionSync) {
             basePos = Math.max(0, LyricsService.currentPosition())
         } else if (root.isPlaying) {
             const elapsed = Math.max(0, (Date.now() - root._posAnchorTime) / 1000.0)
@@ -114,6 +148,10 @@ Item {
         const maxSec = root.trackLength > 0 ? Math.max(0, root.trackLength - 0.1) : 999999
         const targetSec = Math.max(0, Math.min(maxSec, basePos + deltaSeconds))
         const actualDelta = targetSec - basePos
+        if ((deltaSeconds > 0 && actualDelta < 0.05) || (deltaSeconds < 0 && actualDelta > -0.05)) {
+            return
+        }
+        root._trackResetAt = 0
         if (root.player === LyricsService.activePlayer) {
             LyricsService.notifySeek(targetSec)
         }
@@ -190,11 +228,19 @@ Item {
             root.syncPosition()
             if (root._pendingArtSync) root.syncArt()
         } else {
+            root._resetHoldUntil = 0
+            seekSlider.returningToStart = false
+            trackSkipFallbackTimer.stop()
             seekSlider.hideSeekFeedback()
         }
     }
 
     onPlayerChanged: {
+        root._captureTrackIdentity()
+        root._trackResetAt = 0
+        root._resetHoldUntil = 0
+        seekSlider.returningToStart = false
+        trackSkipFallbackTimer.stop()
         if (root.popupOpen) {
             root.syncPosition()
             seekSlider.hideSeekFeedback()
@@ -205,6 +251,7 @@ Item {
 
     onArtUrlChanged: root.syncArt()
     Component.onCompleted: {
+        root._captureTrackIdentity()
         root.syncArt()
         root.syncPosition()
     }
@@ -223,6 +270,9 @@ Item {
                 const resolved = Qt.resolvedUrl(targetPath)
                 root.displayedArtFilePath = resolved
                 root.colorSourceFilePath = resolved
+            } else if (targetPath === root.artFilePath) {
+                root.displayedArtFilePath = ""
+                root.colorSourceFilePath = ""
             }
         }
     }
@@ -247,8 +297,65 @@ Item {
     property real _posAnchor: 0
     property real _posAnchorTime: Date.now()
     property int _unsyncedSyncTick: 0
+    property double _trackResetAt: 0
+    property double _resetHoldUntil: 0
+    property var _trackedPlayer: null
+    property string _trackedTitle: ""
+    property string _trackedTrackId: ""
+    property string _trackedUrl: ""
+    readonly property string _trackIdentityKey: `${root.player?.trackTitle ?? ""}|${String(root.player?.metadata?.["mpris:trackid"] ?? "")}|${String(root.player?.metadata?.["xesam:url"] ?? "")}`
     readonly property real trackLength: Math.max(0, root.player?.length ?? 0)
     readonly property bool isPlaying: root.player?.isPlaying ?? false
+
+    onIsPlayingChanged: {
+        if (root.player === LyricsService.activePlayer && LyricsService.hasPositionSync) return
+        if (!root.isPlaying) {
+            root._posAnchor = root.displayedPos
+        }
+        root._posAnchorTime = Date.now()
+    }
+
+    on_TrackIdentityKeyChanged: {
+        if (root._trackedPlayer !== root.player) {
+            root._captureTrackIdentity()
+            return
+        }
+        const newTitle = String(root.player?.trackTitle ?? "")
+        const newId = String(root.player?.metadata?.["mpris:trackid"] ?? "")
+        const newUrl = String(root.player?.metadata?.["xesam:url"] ?? "")
+        const titleChanged = (newTitle !== root._trackedTitle)
+        const idChanged = (root._trackedTrackId.length > 0 && newId.length > 0 && newId !== root._trackedTrackId)
+        const urlChanged = (root._trackedUrl.length > 0 && newUrl.length > 0 && newUrl !== root._trackedUrl)
+        root._trackedTitle = newTitle
+        if (newId.length > 0) root._trackedTrackId = newId
+        if (newUrl.length > 0) root._trackedUrl = newUrl
+        if (titleChanged || idChanged || urlChanged) {
+            if (root.popupOpen) {
+                root._beginTrackReset(false)
+            } else {
+                const now = Date.now()
+                root.displayedPos = 0
+                root._posAnchor = 0
+                root._posAnchorTime = now
+                root._unsyncedSyncTick = 0
+                root._trackResetAt = now
+            }
+        }
+    }
+
+    Timer {
+        id: trackSkipFallbackTimer
+        interval: 500
+        repeat: false
+        onTriggered: {
+            if (!root.popupOpen || !root.player) return
+            if (root.player === LyricsService.activePlayer && String(root.player.dbusName ?? "").length > 0) {
+                LyricsService.resync()
+            } else {
+                root.syncPosition()
+            }
+        }
+    }
 
     function syncPosition() {
         if (!root.player) {
@@ -259,6 +366,13 @@ Item {
             return
         }
         const useAuthoritative = (root.player === LyricsService.activePlayer && LyricsService.hasPositionSync)
+        if (!useAuthoritative && root._trackResetAt > 0 && (Date.now() - root._trackResetAt) < 800) {
+            root.displayedPos = 0
+            root._posAnchor = 0
+            root._posAnchorTime = Date.now()
+            root._unsyncedSyncTick = 0
+            return
+        }
         const rawPos = useAuthoritative ? LyricsService.currentPosition() : (root.player.position ?? 0)
         const clamped = Math.max(0, Math.min(root.trackLength > 0 ? root.trackLength : 999999, rawPos))
         root.displayedPos = clamped
@@ -273,13 +387,19 @@ Item {
         function onBasePositionChanged() {
             if (!seekSlider.scrubbing && LyricsService.hasPositionSync) {
                 const p = Math.max(0, LyricsService.currentPosition())
-                root.displayedPos = root.trackLength > 0 ? Math.min(root.trackLength, p) : p
+                const clamped = root.trackLength > 0 ? Math.min(root.trackLength, p) : p
+                root.displayedPos = clamped
+                root._posAnchor = clamped
+                root._posAnchorTime = Date.now()
             }
         }
         function onBaseTimeChanged() {
             if (!seekSlider.scrubbing && LyricsService.hasPositionSync) {
                 const p = Math.max(0, LyricsService.currentPosition())
-                root.displayedPos = root.trackLength > 0 ? Math.min(root.trackLength, p) : p
+                const clamped = root.trackLength > 0 ? Math.min(root.trackLength, p) : p
+                root.displayedPos = clamped
+                root._posAnchor = clamped
+                root._posAnchorTime = Date.now()
             }
         }
     }
@@ -289,7 +409,7 @@ Item {
         repeat: true
         running: root.popupOpen && root.visible && root.isPlaying && !seekSlider.scrubbing
         onTriggered: {
-            if (LyricsService.synced && root.player === LyricsService.activePlayer) {
+            if (root.player === LyricsService.activePlayer && LyricsService.hasPositionSync) {
                 const pos = Math.max(0, LyricsService.currentPosition())
                 root.displayedPos = root.trackLength > 0 ? Math.min(root.trackLength, pos) : pos
             } else if (root.player) {
@@ -297,6 +417,7 @@ Item {
                 const rate = (root.player.rate > 0 && isFinite(root.player.rate)) ? root.player.rate : 1.0
                 const est = root._posAnchor + elapsed * rate
                 root.displayedPos = root.trackLength > 0 ? Math.min(root.trackLength, est) : est
+                if (root.player === LyricsService.activePlayer && String(root.player.dbusName ?? "").length > 0) return
                 root._unsyncedSyncTick += 1
                 if (root._unsyncedSyncTick >= 6) {
                     root._unsyncedSyncTick = 0
@@ -310,15 +431,11 @@ Item {
         target: root.player
         enabled: root.popupOpen
         function onPositionChanged() {
-            if (root.player === LyricsService.activePlayer && LyricsService.hasPositionSync) return
+            if (root.player === LyricsService.activePlayer && String(root.player?.dbusName ?? "").length > 0) return
             if (!seekSlider.scrubbing) root.syncPosition()
         }
-        function onTrackTitleChanged() {
-            root.syncPosition()
-            seekSlider.hideSeekFeedback()
-        }
         function onPlaybackStateChanged() {
-            if (root.player === LyricsService.activePlayer && LyricsService.hasPositionSync) return
+            if (root.player === LyricsService.activePlayer && String(root.player?.dbusName ?? "").length > 0) return
             root.syncPosition()
         }
     }
