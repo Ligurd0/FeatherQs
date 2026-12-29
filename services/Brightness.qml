@@ -28,30 +28,37 @@ Singleton {
         return monitors.find(m => m.screen === screen);
     }
 
-    function increaseBrightness(): void {
+    function adjustBrightness(delta: real): void {
+        if (delta === 0) return;
         if (SleepTransition.isDimmed && !SleepTransition.fadingOut) SleepTransition.wakeNow();
-        // if gamma is not yet 100, first increase gamma
-        if (Hyprsunset.gamma !== 100) {
-            Hyprsunset.setGamma(Hyprsunset.gamma + 5);
-            return;
-        }
-
-        const focusedName = Hyprland.focusedMonitor.name;
+        const gammaStep = Math.max(1, Math.round(Math.abs(delta) * 100));
+        const focusedName = WM.compositor === "hyprland"
+            ? Hyprland.focusedMonitor?.name
+            : WM.focusedMonitor?.name;
         const monitor = monitors.find(m => focusedName === m.screen.name);
-        if (monitor)
-            monitor.setBrightness(monitor.brightness + 0.05);
+        if (delta > 0) {
+            // if gamma is not yet 100, first increase gamma
+            if (Hyprsunset.gamma !== 100) {
+                Hyprsunset.setGamma(Hyprsunset.gamma + gammaStep);
+                return;
+            }
+            if (monitor)
+                monitor.setBrightness(Math.round((monitor.brightness + delta) * 100) / 100);
+        } else {
+            if (monitor && monitor.brightness > 0)
+                monitor.setBrightness(Math.round((monitor.brightness + delta) * 100) / 100);
+            // if brightness is 0, then decrease gamma
+            else
+                Hyprsunset.setGamma(Hyprsunset.gamma - gammaStep);
+        }
+    }
+
+    function increaseBrightness(): void {
+        root.adjustBrightness(0.05);
     }
 
     function decreaseBrightness(): void {
-        if (SleepTransition.isDimmed && !SleepTransition.fadingOut) SleepTransition.wakeNow();
-        const focusedName = Hyprland.focusedMonitor.name;
-        const monitor = monitors.find(m => focusedName === m.screen.name);
-        if (monitor && monitor.brightness > 0) 
-            monitor.setBrightness(monitor.brightness - 0.05);
-        // if brightness is 0, then decrease gamma
-        else {
-            Hyprsunset.setGamma(Hyprsunset.gamma - 5);
-        }
+        root.adjustBrightness(-0.05);
     }
 
     function syncBacklightSilent(value: real): void {

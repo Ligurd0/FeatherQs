@@ -1,5 +1,6 @@
 import qs
 import qs.modules.common
+import qs.modules.common.models.hyprland
 import qs.modules.common.widgets
 import qs.services
 import QtQuick
@@ -12,6 +13,23 @@ import Quickshell.Hyprland
 Scope {
     id: screenCorners
     readonly property Toplevel activeWindow: ToplevelManager.activeToplevel
+
+    HyprlandConfigOption {
+        id: hyprTouchpadNaturalScroll
+        key: "input:touchpad:natural_scroll"
+    }
+
+    readonly property bool touchpadNaturalScroll: {
+        if (WM.compositor === "hyprland") {
+            if (hyprTouchpadNaturalScroll.value !== undefined)
+                return Boolean(hyprTouchpadNaturalScroll.value);
+            return Boolean(Config.options?.hyprland?.input?.touchpad?.naturalScroll ?? false);
+        }
+        if (WM.compositor === "niri") {
+            return Boolean(NiriConfig.options?.input?.touchpad?.naturalScroll ?? true);
+        }
+        return false;
+    }
 
     property var actionForCorner: ({
         [RoundCorner.CornerEnum.TopLeft]: () => GlobalStates.sidebarLeftOpen = !GlobalStates.sidebarLeftOpen,
@@ -97,6 +115,7 @@ Scope {
                     implicitWidth: isPortrait ? Math.min(Config.options.sidebar.cornerOpen.cornerRegionWidth, 90) : Config.options.sidebar.cornerOpen.cornerRegionWidth
                     implicitHeight: Config.options.sidebar.cornerOpen.cornerRegionHeight
                     hoverEnabled: true
+                    touchpadNaturalScroll: screenCorners.touchpadNaturalScroll
                     onPositionChanged: {
                         if (cornerWidget.isBottom) return;
                         if (!Config.options.sidebar.cornerOpen.clicklessCornerEnd || !Config.options.sidebar.cornerOpen.clickless) return;
@@ -116,21 +135,35 @@ Scope {
                             return;
                         screenCorners.actionForCorner[cornerPanelWindow.corner]();
                     }
-                    onScrollDown: {
+                    onScrollDown: (delta, isTouchpad, steps) => {
                         if (!Config.options.sidebar.cornerOpen.valueScroll)
                             return;
-                        if (cornerWidget.isLeft)
-                            Brightness.decreaseBrightness()
-                        else
-                            Audio.decrementVolume();
+                        if (cornerWidget.isLeft) {
+                            if (isTouchpad)
+                                Brightness.adjustBrightness(-0.02 * steps);
+                            else
+                                Brightness.decreaseBrightness();
+                        } else {
+                            if (isTouchpad)
+                                Audio.adjustVolume(-steps);
+                            else
+                                Audio.decrementVolume();
+                        }
                     }
-                    onScrollUp: {
+                    onScrollUp: (delta, isTouchpad, steps) => {
                         if (!Config.options.sidebar.cornerOpen.valueScroll)
                             return;
-                        if (cornerWidget.isLeft)
-                            Brightness.increaseBrightness()
-                        else
-                            Audio.incrementVolume();
+                        if (cornerWidget.isLeft) {
+                            if (isTouchpad)
+                                Brightness.adjustBrightness(0.02 * steps);
+                            else
+                                Brightness.increaseBrightness();
+                        } else {
+                            if (isTouchpad)
+                                Audio.adjustVolume(steps);
+                            else
+                                Audio.incrementVolume();
+                        }
                     }
                     onMovedAway: {
                         if (!Config.options.sidebar.cornerOpen.valueScroll)

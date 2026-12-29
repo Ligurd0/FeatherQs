@@ -59,18 +59,27 @@ Singleton {
         Audio.source.audio.muted = !Audio.source.audio.muted;
     }
 
-    function incrementVolume() {
-        if (!Audio.sink?.audio) return;
-        const currentVolume = Audio.value;
-        const step = currentVolume < 0.1 ? 0.01 : 0.02;
-        Audio.sink.audio.volume = Math.min(1, Math.round((currentVolume + step) * 100) / 100);
+    function adjustVolume(steps: int) {
+        if (!Audio.sink?.audio || steps === 0) return;
+        let target = Audio.value;
+        const count = Math.abs(steps);
+        const dir = steps > 0 ? 1 : -1;
+        for (let i = 0; i < count; ++i) {
+            const step = target < 0.1 ? 0.01 : 0.02;
+            if (dir > 0)
+                target = Math.min(1, Math.round((target + step) * 100) / 100);
+            else
+                target = Math.max(0, Math.round((target - step) * 100) / 100);
+        }
+        Audio.sink.audio.volume = target;
     }
-    
+
+    function incrementVolume() {
+        root.adjustVolume(1);
+    }
+
     function decrementVolume() {
-        if (!Audio.sink?.audio) return;
-        const currentVolume = Audio.value;
-        const step = currentVolume < 0.1 ? 0.01 : 0.02;
-        Audio.sink.audio.volume = Math.max(0, Math.round((currentVolume - step) * 100) / 100);
+        root.adjustVolume(-1);
     }
 
     function setDefaultSink(node) {
