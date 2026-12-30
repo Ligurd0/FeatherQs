@@ -942,7 +942,7 @@ Scope {
                 Loader {
                     id: mornyeCardLoader
                     anchors.fill: parent
-                    active: panelWindow.contentLoaded
+                    active: panelWindow.contentLoaded && panelWindow.hasPlayer
                     visible: panelWindow.hasPlayer
                     sourceComponent: MornyePlayerCard {
                         anchors.fill: parent

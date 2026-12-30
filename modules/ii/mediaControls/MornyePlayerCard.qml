@@ -121,7 +121,7 @@ Item {
     function triggerPlayPause() {
         if (!(root.player?.canTogglePlaying ?? true)) return
         root._flashTransportSlot(1)
-        root.player?.togglePlaying()
+        MprisController.togglePlayer(root.player)
     }
     function triggerNext() {
         if (!(root.player?.canGoNext ?? false)) return
@@ -1108,7 +1108,7 @@ Item {
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onPressed: transportRow.pressedSlot = 1
                                 onReleased: transportRow.pressedSlot = -1
-                                onClicked: root.player?.togglePlaying()
+                                onClicked: MprisController.togglePlayer(root.player)
                                 onCanceled: transportRow.pressedSlot = -1
                             }
                         }

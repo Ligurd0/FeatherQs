@@ -125,7 +125,7 @@ Item {
         acceptedButtons: Qt.MiddleButton | Qt.BackButton | Qt.ForwardButton | Qt.RightButton | Qt.LeftButton
         hoverEnabled: !Config.options.bar.tooltips.clickToShow
         onPressed: (event) => {
-            if (event.button === Qt.MiddleButton)      activePlayer?.togglePlaying()
+            if (event.button === Qt.MiddleButton)      MprisController.togglePlayer(activePlayer)
             else if (event.button === Qt.BackButton)   activePlayer?.previous()
             else if (event.button === Qt.ForwardButton) activePlayer?.next()
             else if (event.button === Qt.LeftButton)   GlobalStates.mediaControlsOpen = !GlobalStates.mediaControlsOpen
@@ -380,7 +380,7 @@ Item {
                         colBackground: root.isPlaying ? Appearance.colors.colPrimary : Appearance.colors.colSurfaceContainerLow
                         colBackgroundHover: root.isPlaying ? Appearance.colors.colPrimaryHover : Appearance.colors.colPrimaryContainerHover
                         colRipple: root.isPlaying ? Appearance.colors.colPrimaryActive : Appearance.colors.colPrimaryContainerActive
-                        downAction: () => root.activePlayer?.togglePlaying()
+                        downAction: () => MprisController.togglePlayer(root.activePlayer)
                         contentItem: MaterialSymbol {
                             anchors.centerIn: parent
                             horizontalAlignment: Text.AlignHCenter
