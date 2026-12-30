@@ -2875,7 +2875,7 @@ PanelWindow {
                 x: Math.max(12, Math.min(viewport.width - width - 12, (selLeftVp + selRightVp) / 2 - width / 2))
                 y: aboveY >= 12
                     ? aboveY
-                    : Math.max(12, Math.min(viewport.height - height - 102, selBottomVp + 14))
+                    : Math.max(12, Math.min(viewport.height - height - (islandsCluster.bottomEdgeMargin + 80), selBottomVp + 14))
                 opacity: shown ? 1 : 0
                 scale: shown ? 1.0 : 0.90
                 visible: opacity > 0
@@ -2986,7 +2986,7 @@ PanelWindow {
                 z: 20
                 readonly property bool shown: !root.closing && viewport.isZoomingCursor
                 x: Math.max(12, Math.min(viewport.width - width - 12, viewport.zoomBadgeX + 20))
-                y: Math.max(12, Math.min(viewport.height - height - 86, viewport.zoomBadgeY + 20))
+                y: Math.max(12, Math.min(viewport.height - height - (islandsCluster.bottomEdgeMargin + 64), viewport.zoomBadgeY + 20))
                 implicitWidth: zoomBadgeRow.implicitWidth + 16
                 implicitHeight: 28
                 radius: height / 2
@@ -3194,13 +3194,25 @@ PanelWindow {
             spacing: 10
             anchors.horizontalCenter: parent.horizontalCenter
             readonly property real dockEdgeMargin: 22
+            readonly property bool horizontalBarVisible: GlobalStates.barOpen
+                && !(Config.options?.bar?.vertical ?? false)
+                && !(Config.options?.bar?.autoHide?.enable ?? false)
+            readonly property real horizontalBarClearance: Appearance.sizes.barHeight
+                + ((Config.options?.bar?.cornerStyle ?? 0) === 3 ? 5 : 0)
+                + 14
+            readonly property real bottomEdgeMargin: (horizontalBarVisible && (Config.options?.bar?.bottom ?? false))
+                ? Math.max(dockEdgeMargin, horizontalBarClearance)
+                : dockEdgeMargin
+            readonly property real topEdgeMargin: (horizontalBarVisible && !(Config.options?.bar?.bottom ?? false))
+                ? Math.max(dockEdgeMargin, horizontalBarClearance)
+                : dockEdgeMargin
             readonly property real siblingIslandY: Math.round(
                 (searchIsland.hitPad + searchIslandBg.height - 56) * (1 - root.dockTopFactor)
                 + searchIsland.hitPad * root.dockTopFactor
             )
             y: Math.round(
-                (viewport.height - searchIsland.height - (dockEdgeMargin - searchIsland.hitPad)) * (1 - root.dockTopFactor)
-                + (dockEdgeMargin - searchIsland.hitPad) * root.dockTopFactor
+                (viewport.height - searchIsland.height - (bottomEdgeMargin - searchIsland.hitPad)) * (1 - root.dockTopFactor)
+                + (topEdgeMargin - searchIsland.hitPad) * root.dockTopFactor
             )
             transformOrigin: root.dockedAtTop ? Item.Top : Item.Bottom
             scale: (root.panelPresented || root.closing) ? 1.0 : 0.80
@@ -3222,10 +3234,14 @@ PanelWindow {
 
             transform: Translate {
                 id: islandsSlideTransform
+                readonly property real exitSlideDistance: Math.max(
+                    112,
+                    Math.round((root.dockedAtTop ? islandsCluster.topEdgeMargin : islandsCluster.bottomEdgeMargin) + 68)
+                )
                 y: root.dockDragOffsetY + (root.panelPresented
                     ? 0
                     : (root.closing
-                        ? (root.dockedAtTop ? -112 : 112)
+                        ? (root.dockedAtTop ? -exitSlideDistance : exitSlideDistance)
                         : (root.dockedAtTop ? -58 : 58)))
                 Behavior on y {
                     enabled: !dockGrabberArea.dragging
