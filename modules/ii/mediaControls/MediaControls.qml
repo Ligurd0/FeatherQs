@@ -22,7 +22,7 @@ Scope {
     property string _pendingQualityKey: ""
     readonly property MprisPlayer activePlayer: MprisController.activePlayer
     readonly property var realPlayers: MprisController.players
-    readonly property var meaningfulPlayers: {
+    readonly property var computedMeaningfulPlayers: {
         const deduped = filterDuplicatePlayers(realPlayers)
         const preferred = Config.options.bar.media.preferredPlayer.trim().toLowerCase()
         if (preferred.length === 0 || deduped.length <= 1) return deduped
@@ -33,6 +33,24 @@ Scope {
             return 0
         })
     }
+    property var meaningfulPlayers: []
+    function syncMeaningfulPlayers() {
+        const next = root.computedMeaningfulPlayers ?? []
+        const cur = root.meaningfulPlayers ?? []
+        if (cur.length === next.length) {
+            let same = true
+            for (let i = 0; i < cur.length; ++i) {
+                if (cur[i] !== next[i]) {
+                    same = false
+                    break
+                }
+            }
+            if (same) return
+        }
+        root.meaningfulPlayers = next.slice()
+    }
+    onComputedMeaningfulPlayersChanged: root.syncMeaningfulPlayers()
+    Component.onCompleted: root.syncMeaningfulPlayers()
     readonly property MprisPlayer displayedPlayer: {
         const list = root.meaningfulPlayers
         if (list.length === 0) return null

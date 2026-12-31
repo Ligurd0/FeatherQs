@@ -24,6 +24,9 @@ Singleton {
 	property var _activeFades: ({});
 	property var _pendingRestores: ({});
 	property var _savedVolumes: ({});
+	property int playbackIntentRev: 0;
+	property var _pausingUntil: ({});
+	property var _startingUntil: ({});
 	property list<MprisPlayer> players: Mpris.players.values.filter(player => isRealPlayer(player));
 	property MprisPlayer trackedPlayer: null;
 
@@ -122,6 +125,37 @@ Singleton {
 		}
 	}
 
+	function _bumpPlaybackIntent() {
+		root.playbackIntentRev += 1;
+	}
+
+	function _scheduleIntentCleanup() {
+		const hasKeys = Object.keys(root._pausingUntil).length > 0
+			|| Object.keys(root._startingUntil).length > 0;
+		if (hasKeys) {
+			intentCleanupTimer.restart();
+		} else {
+			intentCleanupTimer.stop();
+		}
+	}
+
+	function isPlayerStopping(player) {
+		const _rev = root.playbackIntentRev;
+		const key = root._playerKey(player);
+		if (!key) return false;
+		if (root._activeFades[key]?.mode === "out") return true;
+		if (key in root._pendingRestores) return true;
+		return (root._pausingUntil[key] ?? 0) > Date.now();
+	}
+
+	function isPlayerStarting(player) {
+		const _rev = root.playbackIntentRev;
+		const key = root._playerKey(player);
+		if (!key) return false;
+		if (root._activeFades[key]?.mode === "in") return true;
+		return (root._startingUntil[key] ?? 0) > Date.now();
+	}
+
 	function _cleanupPlayerState(player) {
 		const key = root._playerKey(player);
 		if (!key) return;
@@ -129,7 +163,11 @@ Singleton {
 		delete root._pendingRestores[key];
 		delete root._savedVolumes[key];
 		delete root._recentPauseSent[key];
+		delete root._pausingUntil[key];
+		delete root._startingUntil[key];
 		root._syncFadeTimer();
+		root._bumpPlaybackIntent();
+		root._scheduleIntentCleanup();
 	}
 
 	function _otherPlayingRealPlayers(activeSource) {
@@ -169,11 +207,15 @@ Singleton {
 		}
 		if (root._activeFades[key]?.mode === "out") return;
 		delete root._pendingRestores[key];
+		delete root._startingUntil[key];
+		root._pausingUntil[key] = now + 700;
 		if (!root._canFadeVolume(player)) {
 			delete root._activeFades[key];
 			delete root._savedVolumes[key];
 			root._pausePlayerNow(player, now);
 			root._syncFadeTimer();
+			root._bumpPlaybackIntent();
+			root._scheduleIntentCleanup();
 			return;
 		}
 		const curVol = root._validVolume(player.volume);
@@ -191,6 +233,8 @@ Singleton {
 				delete root._savedVolumes[key];
 			}
 			root._syncFadeTimer();
+			root._bumpPlaybackIntent();
+			root._scheduleIntentCleanup();
 			return;
 		}
 		root._savedVolumes[key] = origVol;
@@ -204,6 +248,8 @@ Singleton {
 			duration: root._fadeOutMs
 		};
 		root._syncFadeTimer();
+		root._bumpPlaybackIntent();
+		root._scheduleIntentCleanup();
 	}
 
 	function _startFadeIn(player, fromZero, now) {
@@ -211,10 +257,14 @@ Singleton {
 		if (!key || !root._canFadeVolume(player)) return;
 		if (root._activeFades[key]?.mode === "in") return;
 		delete root._pendingRestores[key];
+		delete root._pausingUntil[key];
+		root._startingUntil[key] = now + 700;
 		const curVol = root._validVolume(player.volume);
 		const targetVol = (key in root._savedVolumes) ? root._savedVolumes[key] : curVol;
 		if (targetVol <= 0.01) {
 			delete root._savedVolumes[key];
+			root._bumpPlaybackIntent();
+			root._scheduleIntentCleanup();
 			return;
 		}
 		root._savedVolumes[key] = targetVol;
@@ -232,6 +282,8 @@ Singleton {
 			duration: fromZero ? root._fadeInMs : root._fadeOutMs
 		};
 		root._syncFadeTimer();
+		root._bumpPlaybackIntent();
+		root._scheduleIntentCleanup();
 	}
 
 	function pauseOtherPlayers(activeSource) {
@@ -245,18 +297,44 @@ Singleton {
 	}
 
 	Timer {
+		id: intentCleanupTimer
+		interval: 720
+		repeat: false
+		onTriggered: {
+			const now = Date.now();
+			let changed = false;
+			for (const key of Object.keys(root._pausingUntil)) {
+				if ((root._pausingUntil[key] ?? 0) <= now) {
+					delete root._pausingUntil[key];
+					changed = true;
+				}
+			}
+			for (const key of Object.keys(root._startingUntil)) {
+				if ((root._startingUntil[key] ?? 0) <= now) {
+					delete root._startingUntil[key];
+					changed = true;
+				}
+			}
+			if (changed) root._bumpPlaybackIntent();
+			root._scheduleIntentCleanup();
+		}
+	}
+
+	Timer {
 		id: fadeTimer
 		interval: 20
 		repeat: true
 		running: false
 		onTriggered: {
 			const now = Date.now();
+			let intentChanged = false;
 			const fadeKeys = Object.keys(root._activeFades);
 			for (const key of fadeKeys) {
 				const f = root._activeFades[key];
 				if (!f || !f.player || root.players.indexOf(f.player) === -1) {
 					delete root._activeFades[key];
 					delete root._savedVolumes[key];
+					intentChanged = true;
 					continue;
 				}
 				const p = Math.min(1.0, Math.max(0.0, (now - f.startTime) / f.duration));
@@ -269,6 +347,7 @@ Singleton {
 				}
 				if (p >= 1.0) {
 					delete root._activeFades[key];
+					intentChanged = true;
 					if (f.mode === "out") {
 						root._pausePlayerNow(f.player, now);
 						root._pendingRestores[key] = {
@@ -291,6 +370,7 @@ Singleton {
 				if (!r || !r.player || root.players.indexOf(r.player) === -1) {
 					delete root._pendingRestores[key];
 					delete root._savedVolumes[key];
+					intentChanged = true;
 					continue;
 				}
 				if (now >= r.restoreAt) {
@@ -299,9 +379,11 @@ Singleton {
 					}
 					delete root._pendingRestores[key];
 					delete root._savedVolumes[key];
+					intentChanged = true;
 				}
 			}
 
+			if (intentChanged) root._bumpPlaybackIntent();
 			root._syncFadeTimer();
 		}
 	}
@@ -363,7 +445,11 @@ Singleton {
 				const key = root._playerKey(modelData);
 				const now = Date.now();
 
+				if (nowPlaying && key) {
+					delete root._startingUntil[key];
+				}
 				if (justStartedPlaying) {
+					if (key) delete root._pausingUntil[key];
 					root.trackedPlayer = modelData;
 					if (root.manualPlayer !== null && root.manualPlayer !== modelData) {
 						root.manualPlayer = null;
@@ -380,18 +466,33 @@ Singleton {
 						delete root._savedVolumes[key];
 						root._syncFadeTimer();
 					}
-				} else if (!nowPlaying && root._activeFades[key]?.mode === "out") {
-					const f = root._activeFades[key];
-					delete root._activeFades[key];
-					root._pendingRestores[key] = {
-						player: modelData,
-						volume: f.restoreVol,
-						restoreAt: now + root._restoreDelayMs
-					};
-					root._syncFadeTimer();
+				} else if (!nowPlaying) {
+					if (key) {
+						delete root._pausingUntil[key];
+						delete root._startingUntil[key];
+					}
+					if (root._activeFades[key]?.mode === "out") {
+						const f = root._activeFades[key];
+						delete root._activeFades[key];
+						root._pendingRestores[key] = {
+							player: modelData,
+							volume: f.restoreVol,
+							restoreAt: now + root._restoreDelayMs
+						};
+						root._syncFadeTimer();
+					} else if (root._activeFades[key]?.mode === "in") {
+						if (root._canFadeVolume(modelData)) {
+							modelData.volume = root._activeFades[key].targetVol;
+						}
+						delete root._activeFades[key];
+						delete root._savedVolumes[key];
+						root._syncFadeTimer();
+					}
 				} else if (nowPlaying && (root.trackedPlayer == null || !root.isRealPlayer(root.trackedPlayer))) {
 					root.trackedPlayer = modelData;
 				}
+				root._bumpPlaybackIntent();
+				root._scheduleIntentCleanup();
 			}
 		}
 	}
@@ -437,6 +538,10 @@ Singleton {
 		const key = root._playerKey(player);
 		const now = Date.now();
 		if (!player.isPlaying) {
+			if (key) {
+				delete root._pausingUntil[key];
+				root._startingUntil[key] = now + 700;
+			}
 			if (root._otherPlayingRealPlayers(player).length > 0) {
 				root._startFadeIn(player, true, now);
 				player.togglePlaying();
@@ -452,7 +557,13 @@ Singleton {
 				}
 				player.togglePlaying();
 			}
+			root._bumpPlaybackIntent();
+			root._scheduleIntentCleanup();
 		} else {
+			if (key) {
+				delete root._startingUntil[key];
+				root._pausingUntil[key] = now + 700;
+			}
 			if (root._activeFades[key]?.mode === "in") {
 				if (root._canFadeVolume(player)) {
 					player.volume = root._activeFades[key].targetVol;
@@ -462,6 +573,8 @@ Singleton {
 				root._syncFadeTimer();
 			}
 			player.togglePlaying();
+			root._bumpPlaybackIntent();
+			root._scheduleIntentCleanup();
 		}
 	}
 

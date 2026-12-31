@@ -113,3 +113,4 @@ Date released: -
 ### Optimized:
 
 ### Fixed:
+- **Player active source indicator** (`MornyePlayerCard`, `MediaControls`, `MprisController`): smooth, jitter-free player source tabs — stable tab list (no delegate rebuilds on track/position changes), animated playing dot with proportional width transition, overshoot-free sliding active pill, debounced dot during track switches, and instant seamless dot handoff when switching playback between sources (playback intent tracking in `MprisController`).

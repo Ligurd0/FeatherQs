@@ -536,7 +536,30 @@ Item {
         // Material 3 Expressive segmented multi-player source switcher (top-right, above lyrics)
         Rectangle {
             id: playerSwitcher
-            visible: root.players && root.players.length > 1
+            property var stablePlayers: []
+            function syncStablePlayers() {
+                const next = root.players ?? []
+                const cur = playerSwitcher.stablePlayers ?? []
+                if (cur.length === next.length) {
+                    let same = true
+                    for (let i = 0; i < cur.length; ++i) {
+                        if (cur[i] !== next[i]) {
+                            same = false
+                            break
+                        }
+                    }
+                    if (same) return
+                }
+                playerSwitcher.stablePlayers = next.slice()
+            }
+            Connections {
+                target: root
+                function onPlayersChanged() {
+                    playerSwitcher.syncStablePlayers()
+                }
+            }
+
+            visible: playerSwitcher.stablePlayers.length > 1
             z: 15
             anchors.top: parent.top
             anchors.topMargin: root.switcherTopMargin
@@ -544,38 +567,52 @@ Item {
             anchors.rightMargin: root.rightMarginPx
             height: root.switcherHeight
             radius: root.switcherHeight / 2
+            antialiasing: true
             readonly property real maxSwitcherWidth: Math.max(140, cardSurface.width - leftColumn.width - root.leftMarginPx - root.lyricsLeftMarginPx - root.rightMarginPx)
             readonly property real maxTabWidth: {
-                const count = Math.max(1, root.players ? root.players.length : 1)
+                const count = Math.max(1, playerSwitcher.stablePlayers.length)
                 const avail = Math.max(80, maxSwitcherWidth - 6 - (count - 1) * 2)
                 return Math.min(root.switcherMaxTabCap, Math.floor(avail / count))
             }
             readonly property int activeIndex: {
-                if (!root.players || root.players.length === 0) return -1
-                const idx = root.players.indexOf(root.player)
+                const list = playerSwitcher.stablePlayers
+                if (list.length === 0) return -1
+                const idx = list.indexOf(root.player)
                 return idx >= 0 ? idx : 0
             }
-            property int _layoutRev: 0
-            property bool _pillAnimReady: false
+            property int layoutRev: 0
+            property bool pillAnimReady: false
+            readonly property bool animActive: root.popupOpen && playerSwitcher.visible
             readonly property Item activeTabItem: {
-                const _r = playerSwitcher._layoutRev
+                const _r = playerSwitcher.layoutRev
                 const idx = playerSwitcher.activeIndex
                 if (idx < 0 || idx >= switcherRepeater.count) return null
                 return switcherRepeater.itemAt(idx)
             }
-            onVisibleChanged: {
-                if (!visible) {
-                    _pillAnimReady = false
+            onAnimActiveChanged: {
+                if (!playerSwitcher.animActive) {
+                    playerSwitcher.pillAnimReady = false
+                    activeSourcePill.snapToActive()
                 } else {
+                    activeSourcePill.snapToActive()
                     Qt.callLater(() => {
-                        if (playerSwitcher.visible) playerSwitcher._pillAnimReady = true
+                        if (playerSwitcher.animActive) {
+                            activeSourcePill.snapToActive()
+                            playerSwitcher.pillAnimReady = true
+                        }
                     })
                 }
             }
+            onActiveTabItemChanged: activeSourcePill.transitionTo(playerSwitcher.activeTabItem, playerSwitcher.pillAnimReady)
             Component.onCompleted: {
-                if (visible) {
+                playerSwitcher.syncStablePlayers()
+                activeSourcePill.snapToActive()
+                if (playerSwitcher.animActive) {
                     Qt.callLater(() => {
-                        if (playerSwitcher.visible) playerSwitcher._pillAnimReady = true
+                        if (playerSwitcher.animActive) {
+                            activeSourcePill.snapToActive()
+                            playerSwitcher.pillAnimReady = true
+                        }
                     })
                 }
             }
@@ -594,8 +631,8 @@ Item {
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onWheel: event => {
-                    const list = root.players
-                    if (!list || list.length < 2) return
+                    const list = playerSwitcher.stablePlayers
+                    if (list.length < 2) return
                     const delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x
                     if (delta === 0) return
                     const idx = Math.max(0, list.indexOf(root.player))
@@ -605,35 +642,70 @@ Item {
                 }
             }
 
-            // Sliding active tab pill
+            // Sliding active tab pill (screen-space lerp tracks live target width/x with zero lag or overshoot)
             Rectangle {
                 id: activeSourcePill
                 z: 0
                 height: root.switcherTabHeight
                 radius: root.switcherTabHeight / 2
+                antialiasing: true
                 anchors.verticalCenter: parent.verticalCenter
-                visible: playerSwitcher.activeTabItem !== null && width > 0
-                x: playerSwitcher.activeTabItem ? (3 + playerSwitcher.activeTabItem.x) : 3
-                width: playerSwitcher.activeTabItem ? playerSwitcher.activeTabItem.width : 0
+
+                property Item targetItem: null
+                readonly property real targetX: activeSourcePill.targetItem ? (3 + activeSourcePill.targetItem.x) : 3
+                readonly property real targetW: activeSourcePill.targetItem ? activeSourcePill.targetItem.width : 0
+                property real slideProgress: 1.0
+                property real fromRightDist: 0.0
+                property real fromW: 0.0
+                readonly property real liveFromX: playerSwitcher.width - activeSourcePill.fromRightDist
+                readonly property real interpW: activeSourcePill.targetItem ? Math.max(0, activeSourcePill.fromW + (activeSourcePill.targetW - activeSourcePill.fromW) * activeSourcePill.slideProgress) : 0
+                readonly property real interpX: activeSourcePill.targetItem ? (activeSourcePill.liveFromX + (activeSourcePill.targetX - activeSourcePill.liveFromX) * activeSourcePill.slideProgress) : 3
+
+                width: activeSourcePill.slideProgress >= 0.9999 ? activeSourcePill.targetW : Math.min(Math.max(0, playerSwitcher.width - 6), activeSourcePill.interpW)
+                x: activeSourcePill.slideProgress >= 0.9999 ? activeSourcePill.targetX : Math.max(3, Math.min(playerSwitcher.width - 3 - activeSourcePill.width, activeSourcePill.interpX))
+                visible: activeSourcePill.targetItem !== null && activeSourcePill.width > 0
                 color: colorScheme.colPrimary
 
-                Behavior on x {
-                    enabled: playerSwitcher._pillAnimReady && root.popupOpen && playerSwitcher.visible
-                    NumberAnimation {
-                        duration: 260
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+                function snapToActive() {
+                    pillSlideAnim.stop()
+                    activeSourcePill.targetItem = playerSwitcher.activeTabItem
+                    activeSourcePill.slideProgress = 1.0
+                }
+
+                function transitionTo(nextTab, shouldAnimate) {
+                    if (!nextTab) {
+                        pillSlideAnim.stop()
+                        activeSourcePill.targetItem = null
+                        activeSourcePill.slideProgress = 1.0
+                        return
+                    }
+                    const prevTab = activeSourcePill.targetItem
+                    if (prevTab === nextTab) return
+                    const samePlayer = Boolean(prevTab && nextTab && prevTab.modelData === nextTab.modelData)
+                    if (shouldAnimate && !samePlayer && prevTab && prevTab.width > 0 && activeSourcePill.width > 0) {
+                        activeSourcePill.fromRightDist = playerSwitcher.width - activeSourcePill.x
+                        activeSourcePill.fromW = activeSourcePill.width
+                        activeSourcePill.slideProgress = 0.0
+                        activeSourcePill.targetItem = nextTab
+                        pillSlideAnim.restart()
+                    } else {
+                        pillSlideAnim.stop()
+                        activeSourcePill.targetItem = nextTab
+                        activeSourcePill.slideProgress = 1.0
                     }
                 }
-                Behavior on width {
-                    enabled: playerSwitcher._pillAnimReady && root.popupOpen && playerSwitcher.visible
-                    NumberAnimation {
-                        duration: 260
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
-                    }
+
+                NumberAnimation {
+                    id: pillSlideAnim
+                    target: activeSourcePill
+                    property: "slideProgress"
+                    from: 0.0
+                    to: 1.0
+                    duration: Math.round(280 / Appearance.animation.speedScale)
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.standard
                 }
-                Behavior on color { ColorAnimation { duration: 180 } }
+                Behavior on color { ColorAnimation { duration: 200; easing.type: Easing.OutCubic } }
             }
 
             Row {
@@ -645,20 +717,87 @@ Item {
 
                 Repeater {
                     id: switcherRepeater
-                    model: root.players
-                    onItemAdded: playerSwitcher._layoutRev += 1
-                    onItemRemoved: playerSwitcher._layoutRev += 1
-                    onCountChanged: playerSwitcher._layoutRev += 1
+                    model: playerSwitcher.stablePlayers
+                    onItemAdded: playerSwitcher.layoutRev += 1
+                    onItemRemoved: playerSwitcher.layoutRev += 1
+                    onCountChanged: playerSwitcher.layoutRev += 1
 
                     Item {
                         id: tabItem
                         required property var modelData
                         required property int index
                         readonly property bool isActive: tabItem.index === playerSwitcher.activeIndex
-                        readonly property bool isPlaying: Boolean(tabItem.modelData?.isPlaying)
+                        readonly property bool rawPlaying: Boolean(tabItem.modelData?.isPlaying)
+                        readonly property bool stoppingIntent: MprisController.isPlayerStopping(tabItem.modelData)
+                        readonly property bool startingIntent: MprisController.isPlayerStarting(tabItem.modelData)
+                        readonly property bool effectivePlaying: !tabItem.stoppingIntent && (tabItem.rawPlaying || tabItem.startingIntent)
+                        readonly property string trackSignature: `${tabItem.modelData?.trackTitle ?? ""}|${String(tabItem.modelData?.metadata?.["mpris:trackid"] ?? "")}|${String(tabItem.modelData?.metadata?.["xesam:url"] ?? "")}`
+                        property double lastTrackChangeAt: 0
+                        property bool shownPlaying: tabItem.effectivePlaying
+
+                        Timer {
+                            id: dotHideTimer
+                            repeat: false
+                            onTriggered: {
+                                if (!tabItem.effectivePlaying) {
+                                    tabItem.shownPlaying = false
+                                }
+                            }
+                        }
+
+                        onTrackSignatureChanged: {
+                            tabItem.lastTrackChangeAt = Date.now()
+                            if (dotHideTimer.running && !tabItem.effectivePlaying && !tabItem.stoppingIntent) {
+                                dotHideTimer.interval = 340
+                                dotHideTimer.restart()
+                            }
+                        }
+
+                        onStoppingIntentChanged: {
+                            if (tabItem.stoppingIntent) {
+                                dotHideTimer.stop()
+                                tabItem.shownPlaying = false
+                            }
+                        }
+
+                        onEffectivePlayingChanged: {
+                            if (tabItem.effectivePlaying) {
+                                dotHideTimer.stop()
+                                tabItem.shownPlaying = true
+                            } else if (!playerSwitcher.animActive || tabItem.stoppingIntent) {
+                                dotHideTimer.stop()
+                                tabItem.shownPlaying = false
+                            } else {
+                                const now = Date.now()
+                                const recentTrackSwitch = (now - tabItem.lastTrackChangeAt) < 700
+                                    || (tabItem.isActive && root._trackResetAt > 0 && (now - root._trackResetAt) < 700)
+                                dotHideTimer.interval = recentTrackSwitch ? 340 : 120
+                                dotHideTimer.restart()
+                            }
+                        }
+
+                        Connections {
+                            target: playerSwitcher
+                            function onAnimActiveChanged() {
+                                if (!playerSwitcher.animActive) {
+                                    dotHideTimer.stop()
+                                    tabItem.shownPlaying = tabItem.effectivePlaying
+                                }
+                            }
+                        }
+
+                        property real dotProgress: tabItem.shownPlaying ? 1.0 : 0.0
+                        Behavior on dotProgress {
+                            enabled: playerSwitcher.pillAnimReady && playerSwitcher.animActive
+                            NumberAnimation {
+                                duration: Math.round(280 / Appearance.animation.speedScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.animationCurves.standard
+                            }
+                        }
 
                         height: root.switcherTabHeight
-                        implicitWidth: Math.min(playerSwitcher.maxTabWidth, tabContent.implicitWidth + root.switcherTabPadH)
+                        implicitWidth: Math.min(playerSwitcher.maxTabWidth, tabContent.width + root.switcherTabPadH)
                         width: implicitWidth
 
                         Rectangle {
@@ -669,31 +808,58 @@ Item {
                             Behavior on opacity { NumberAnimation { duration: 120 } }
                         }
 
-                        Row {
+                        Item {
                             id: tabContent
                             anchors.centerIn: parent
-                            spacing: 5
+                            width: dotSlot.width + labelText.width
+                            height: parent.height
 
-                            Rectangle {
-                                id: playingDot
-                                width: root.switcherDotSize
-                                height: root.switcherDotSize
-                                radius: root.switcherDotSize / 2
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: tabItem.isPlaying
-                                color: tabItem.isActive ? colorScheme.colOnPrimary : colorScheme.colPrimary
-                                Behavior on color { ColorAnimation { duration: 160 } }
+                            Item {
+                                id: dotSlot
+                                readonly property real gap: 5
+                                readonly property real fullWidth: root.switcherDotSize + dotSlot.gap
+                                x: 0
+                                width: dotSlot.fullWidth * tabItem.dotProgress
+                                height: parent.height
+
+                                Rectangle {
+                                    id: playingDot
+                                    width: root.switcherDotSize
+                                    height: root.switcherDotSize
+                                    radius: root.switcherDotSize / 2
+                                    antialiasing: true
+                                    x: 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    transformOrigin: Item.Left
+                                    scale: Math.max(0.0, Math.min(1.0, tabItem.dotProgress))
+                                    opacity: Math.max(0.0, Math.min(1.0, (tabItem.dotProgress - 0.12) / 0.88))
+                                    visible: opacity > 0.001
+                                    color: tabItem.isActive ? colorScheme.colOnPrimary : colorScheme.colPrimary
+                                    Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                }
                             }
 
                             StyledText {
-                                anchors.verticalCenter: parent.verticalCenter
+                                id: labelMeasure
+                                visible: false
                                 text: root.shortPlayerName(tabItem.modelData)
+                                font.pixelSize: root.switcherFontSize
+                                font.weight: Font.DemiBold
+                            }
+
+                            StyledText {
+                                id: labelText
+                                x: dotSlot.width
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: labelMeasure.text
                                 font.pixelSize: root.switcherFontSize
                                 font.weight: tabItem.isActive ? Font.DemiBold : Font.Medium
                                 elide: Text.ElideRight
-                                width: Math.min(implicitWidth, Math.max(24, playerSwitcher.maxTabWidth - root.switcherTabPadH - (playingDot.visible ? (root.switcherDotSize + 5) : 0)))
+                                horizontalAlignment: Text.AlignHCenter
+                                readonly property real stableImplicitWidth: Math.ceil(Math.max(labelText.implicitWidth, labelMeasure.implicitWidth))
+                                width: Math.min(labelText.stableImplicitWidth, Math.max(24, playerSwitcher.maxTabWidth - root.switcherTabPadH - dotSlot.width))
                                 color: tabItem.isActive ? colorScheme.colOnPrimary : colorScheme.colOnSurfaceVariant
-                                Behavior on color { ColorAnimation { duration: 160 } }
+                                Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
                             }
                         }
 
