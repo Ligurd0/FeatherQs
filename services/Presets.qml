@@ -12,31 +12,49 @@ import qs.modules.common.functions
 Singleton {
     id: root
 
+    readonly property string userPresetsDir: Directories.userPresetsPath
+    readonly property string onlinePresetsDir: `${Quickshell.env("HOME")}/.cache/quickshell/presets`
+    readonly property string importedPresetsDir: `${Quickshell.env("HOME")}/.cache/quickshell/presets_imported`
+    property bool dirsReady: false
+
     property alias folderModel: presetsFolderModel
     property alias onlineFolderModel: onlinePresetsFolderModel
     property alias importedFolderModel: importedPresetsFolderModel
 
     signal renamed(string oldName, string newName)
+    signal imported(string name)
 
     FolderListModel {
         id: presetsFolderModel
-        folder: Qt.resolvedUrl(Directories.userPresetsPath)
+        folder: ""
         showDirs: false
         nameFilters: ["*.json"]
     }
 
     FolderListModel {
         id: onlinePresetsFolderModel
-        folder: Qt.resolvedUrl(`${Quickshell.env("HOME")}/.cache/quickshell/presets`)
+        folder: ""
         showDirs: false
         nameFilters: ["*.json"]
     }
 
     FolderListModel {
         id: importedPresetsFolderModel
-        folder: Qt.resolvedUrl(`${Quickshell.env("HOME")}/.cache/quickshell/presets_imported`)
+        folder: ""
         showDirs: false
         nameFilters: ["*.json"]
+    }
+
+    Process {
+        id: prepareDirsProc
+        running: true
+        command: ["mkdir", "-p", root.userPresetsDir, root.onlinePresetsDir, root.importedPresetsDir]
+        onExited: {
+            root.dirsReady = true
+            presetsFolderModel.folder = Qt.resolvedUrl(root.userPresetsDir)
+            onlinePresetsFolderModel.folder = Qt.resolvedUrl(root.onlinePresetsDir)
+            importedPresetsFolderModel.folder = Qt.resolvedUrl(root.importedPresetsDir)
+        }
     }
 
     function previewImage(data) {
@@ -53,22 +71,23 @@ Singleton {
         return raw
     }
 
+    function _reloadFolderModel(model, dirPath) {
+        if (!root.dirsReady) return
+        const target = Qt.resolvedUrl(dirPath)
+        model.folder = ""
+        Qt.callLater(() => { model.folder = target })
+    }
+
     function refresh() {
-        const current = presetsFolderModel.folder
-        presetsFolderModel.folder = ""
-        presetsFolderModel.folder = current
+        root._reloadFolderModel(presetsFolderModel, root.userPresetsDir)
     }
 
     function refreshOnline() {
-        const current = onlinePresetsFolderModel.folder
-        onlinePresetsFolderModel.folder = ""
-        onlinePresetsFolderModel.folder = current
+        root._reloadFolderModel(onlinePresetsFolderModel, root.onlinePresetsDir)
     }
 
     function refreshImported() {
-        const current = importedPresetsFolderModel.folder
-        importedPresetsFolderModel.folder = ""
-        importedPresetsFolderModel.folder = current
+        root._reloadFolderModel(importedPresetsFolderModel, root.importedPresetsDir)
     }
 
     Process {
@@ -108,6 +127,45 @@ Singleton {
 
     Process {
         id: exportZipProc
+        stdout: StdioCollector { id: exportZipOut }
+        stderr: StdioCollector { id: exportZipErr }
+        onExited: code => {
+            if (code === 0) {
+                const msg = exportZipOut.text.trim().replace(/^Exported\s+/, "")
+                Quickshell.execDetached(["notify-send", "-a", "Presets", Translation.tr("Preset exported"), msg || Translation.tr("ZIP archive saved in presets folder")])
+                return
+            }
+            if (code === 3) {
+                Quickshell.execDetached(["notify-send", "-a", "Presets", Translation.tr("Can't export this preset"), Translation.tr("It was installed from the gallery and belongs to its author")])
+                return
+            }
+            Quickshell.execDetached(["notify-send", "-a", "Presets", Translation.tr("Export failed"), exportZipErr.text.trim() || Translation.tr("Could not export the preset")])
+        }
+    }
+
+    Process {
+        id: applyProc
+        stderr: StdioCollector { id: applyErr }
+        onExited: code => {
+            if (code === 0) {
+                Config.reload()
+                Config.blockWrites = false
+            } else {
+                Config.blockWrites = false
+                Quickshell.execDetached(["notify-send", "-a", "Presets", Translation.tr("Failed to apply preset"), applyErr.text.trim() || Translation.tr("Could not apply the preset")])
+            }
+        }
+    }
+
+    function _runApply(args) {
+        GlobalStates.settingsOpen = false
+        Collage.armEntrance()
+        Wallpapers.confirmedPath = ""
+        Wallpapers.previewPath = ""
+        Config.blockWrites = true
+        applyProc.running = false
+        applyProc.command = ["bash", Directories.presetsScriptPath, "--apply"].concat(args)
+        applyProc.running = true
     }
 
     Process {
@@ -134,13 +192,39 @@ Singleton {
     Process {
         id: publishPickProc
         property string presetName: ""
+        property bool reopenSettings: false
         stdout: StdioCollector { id: publishPickOut }
         onExited: code => {
             const picked = publishPickOut.text.trim()
-            if (code !== 0 || picked === "") return
+            if (code === 127) {
+                if (publishPickProc.reopenSettings) GlobalStates.settingsOpen = true
+                Quickshell.execDetached(["notify-send", "-a", "Presets", Translation.tr("No file picker found"), Translation.tr("Install kdialog or zenity to pick a preview image")])
+                return
+            }
+            if (code !== 0 || picked === "") {
+                if (publishPickProc.reopenSettings) GlobalStates.settingsOpen = true
+                return
+            }
             publishPrepProc.presetName = publishPickProc.presetName
             publishPrepProc.command = ["bash", Directories.presetsScriptPath, "--export-zip", publishPickProc.presetName, "--folder", "--preview", picked]
             publishPrepProc.running = true
+        }
+    }
+
+    Process {
+        id: importPickProc
+        property bool reopenSettings: false
+        stdout: StdioCollector { id: importPickOut }
+        onExited: code => {
+            const picked = importPickOut.text.trim()
+            if (importPickProc.reopenSettings) GlobalStates.settingsOpen = true
+            if (code === 127) {
+                Quickshell.execDetached(["notify-send", "-a", "Presets", Translation.tr("No file picker found"), Translation.tr("Install kdialog or zenity to pick a ZIP file")])
+                return
+            }
+            if (code === 0 && picked.length > 0) {
+                root.importZip(picked)
+            }
         }
     }
 
@@ -339,7 +423,20 @@ Singleton {
 
     Process {
         id: importZipProc
-        onExited: root.refreshImported()
+        stdout: StdioCollector { id: importZipOut }
+        stderr: StdioCollector { id: importZipErr }
+        onExited: code => {
+            if (code !== 0) {
+                Quickshell.execDetached(["notify-send", "-a", "Presets", Translation.tr("Import failed"), importZipErr.text.trim() || Translation.tr("Could not import the preset ZIP")])
+                return
+            }
+            root.refreshImported()
+            const lines = importZipOut.text.trim().split("\n")
+            const marker = lines.find(l => l.startsWith("IMPORTED_NAME:"))
+            const importedName = marker ? marker.slice("IMPORTED_NAME:".length).trim() : ""
+            root.imported(importedName)
+            Quickshell.execDetached(["notify-send", "-a", "Presets", Translation.tr("Preset imported"), importedName !== "" ? Translation.tr("Imported \"%1\" into Imported presets.").arg(importedName) : Translation.tr("Preset imported into Imported presets.")])
+        }
     }
 
     function save(rawInput) {
@@ -363,19 +460,11 @@ Singleton {
     }
 
     function apply(name) {
-        GlobalStates.settingsOpen = false
-        Collage.armEntrance()
-        Wallpapers.confirmedPath = ""
-        Wallpapers.previewPath = ""
-        Quickshell.execDetached(["bash", Directories.presetsScriptPath, "--apply", name])
+        root._runApply([name])
     }
 
     function applyOnline(name) {
-        GlobalStates.settingsOpen = false
-        Collage.armEntrance()
-        Wallpapers.confirmedPath = ""
-        Wallpapers.previewPath = ""
-        Quickshell.execDetached(["bash", Directories.presetsScriptPath, "--apply", name, "--online"])
+        root._runApply([name, "--online"])
     }
 
     function remove(name) {
@@ -400,11 +489,7 @@ Singleton {
     }
 
     function applyImported(name) {
-        GlobalStates.settingsOpen = false
-        Collage.armEntrance()
-        Wallpapers.confirmedPath = ""
-        Wallpapers.previewPath = ""
-        Quickshell.execDetached(["bash", Directories.presetsScriptPath, "--apply", name, "--imported"])
+        root._runApply([name, "--imported"])
     }
 
     function overwrite(name) {
@@ -447,18 +532,34 @@ Singleton {
         root.uploadGuideOpen = false
     }
 
+    function pickImportZip() {
+        if (importPickProc.running) return
+        const title = Translation.tr("Choose preset ZIP")
+        const start = Quickshell.env("HOME")
+        importPickProc.reopenSettings = GlobalStates.settingsOpen
+        GlobalStates.settingsOpen = false
+        importPickProc.command = ["bash", "-c",
+            'if command -v kdialog >/dev/null 2>&1; then kdialog --title "$1" --getopenfilename "$2" "Preset ZIP (*.zip)"; elif command -v zenity >/dev/null 2>&1; then zenity --file-selection --title="$1" --filename="$2/" --file-filter="Preset ZIP | *.zip"; elif command -v yad >/dev/null 2>&1; then yad --file --title="$1" --filename="$2/" --file-filter="Preset ZIP | *.zip"; else exit 127; fi',
+            "pick", title, start]
+        importPickProc.running = true
+    }
+
     function pickPreview(name) {
+        if (publishPickProc.running) return
         const title = Translation.tr("Choose the preview image (a screenshot of your desktop)")
         const start = `${Quickshell.env("HOME")}/Pictures`
         publishPickProc.presetName = name
+        publishPickProc.reopenSettings = GlobalStates.settingsOpen
+        GlobalStates.settingsOpen = false
         publishPickProc.command = ["bash", "-c",
-            'if command -v kdialog >/dev/null 2>&1; then kdialog --title "$1" --getopenfilename "$2" "Images (*.png *.jpg *.jpeg *.webp)"; else zenity --file-selection --title="$1" --filename="$2/" --file-filter="Images | *.png *.jpg *.jpeg *.webp"; fi',
+            'if command -v kdialog >/dev/null 2>&1; then kdialog --title "$1" --getopenfilename "$2" "Images (*.png *.jpg *.jpeg *.webp)"; elif command -v zenity >/dev/null 2>&1; then zenity --file-selection --title="$1" --filename="$2/" --file-filter="Images | *.png *.jpg *.jpeg *.webp"; elif command -v yad >/dev/null 2>&1; then yad --file --title="$1" --filename="$2/" --file-filter="Images | *.png *.jpg *.jpeg *.webp"; else exit 127; fi',
             "pick", title, start]
         publishPickProc.running = true
     }
 
     function importZip(path) {
-        const clean = String(path).replace(/^file:\/\//, "")
+        const clean = decodeURIComponent(String(path).replace(/^file:\/\//, ""))
+        importZipProc.running = false
         importZipProc.command = ["bash", Directories.presetsScriptPath, "--import-zip", clean]
         importZipProc.running = true
     }

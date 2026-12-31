@@ -27,6 +27,8 @@ Singleton {
     property var listed: []
     property int sourceIndex: 0
     property int failedSources: 0
+    property int rateLimitedSources: 0
+    property var repoBlobs: ({})
 
     readonly property int indexVersion: 4
 
@@ -126,6 +128,7 @@ Singleton {
         root.error = "";
         root.collected = [];
         root.failedSources = 0;
+        root.rateLimitedSources = 0;
         root.sourceIndex = 0;
         listProc.running = false;
         root.listNext();
@@ -134,7 +137,7 @@ Singleton {
     function listNext() {
         const src = root.sources[root.sourceIndex];
         listProc.source = src;
-        listProc.command = ["curl", "-sSL", "-w", "\nHTTP_STATUS:%{http_code}",
+        listProc.command = ["curl", "-sSL", "--connect-timeout", "15", "-m", "25", "-w", "\nHTTP_STATUS:%{http_code}",
             "-H", "Accept: application/vnd.github+json",
             "-H", "User-Agent: end4-pC-quickshell",
             `https://api.github.com/repos/${src.repo}/git/trees/${src.branch}?recursive=1`];
@@ -145,7 +148,9 @@ Singleton {
         root.loading = false;
         if (root.collected.length === 0 && root.failedSources > 0) {
             root.entries = [];
-            root.error = Translation.tr("Failed to load online presets");
+            root.error = root.rateLimitedSources === root.failedSources
+                ? Translation.tr("GitHub API rate limit reached — try again later")
+                : Translation.tr("Failed to load online presets");
             return;
         }
         const presets = root.collected.slice();
@@ -157,7 +162,7 @@ Singleton {
             return;
         }
         authorsProc.source = src;
-        authorsProc.command = ["curl", "-sSL", "-m", "15", "-w", "\nHTTP_STATUS:%{http_code}",
+        authorsProc.command = ["curl", "-sSL", "--connect-timeout", "15", "-m", "25", "-w", "\nHTTP_STATUS:%{http_code}",
             `https://raw.githubusercontent.com/${src.repo}/${src.authorsBranch}/index.json`];
         authorsProc.running = true;
     }
@@ -225,9 +230,10 @@ Singleton {
         return "'" + String(str).replace(/'/g, "'\"'\"'") + "'";
     }
 
-    function fail(message) {
+    function fail(message, detail) {
         root.error = message;
         root.downloadingName = "";
+        Quickshell.execDetached(["notify-send", "-a", "Presets", message, detail || message]);
     }
 
     function startAssets(name, stagingJsonPath, folderAssets, wallpaperFiles) {
@@ -237,9 +243,12 @@ Singleton {
         assetsProc.assetCacheDirPath = dir;
 
         const rootBase = root.activeEntry?.rootWallpapers ? root.activeEntry.rawBase : "";
-        const wallpaperAssets = rootBase === "" ? [] : wallpaperFiles.map(f => ({ filename: f.split("/").pop(), url: root.rawUrl(f, rootBase) }));
+        const blobs = root.repoBlobs[root.activeEntry?.repo ?? ""] ?? null;
+        const wallpaperAssets = rootBase === "" ? [] : wallpaperFiles
+            .filter(f => !blobs || blobs[f] === true)
+            .map(f => ({ filename: f.split("/").pop(), url: root.rawUrl(f, rootBase) }));
         const seen = new Set();
-        const toDownload = [...wallpaperAssets, ...folderAssets].filter(a => {
+        const toDownload = [...folderAssets, ...wallpaperAssets].filter(a => {
             if (seen.has(a.filename)) return false;
             seen.add(a.filename);
             return true;
@@ -248,7 +257,7 @@ Singleton {
 
         let cmd = `mkdir -p ${root.shQuote(dir)}`;
         for (const asset of toDownload)
-            cmd += ` && curl -fsSL ${root.shQuote(asset.url)} -o ${root.shQuote(dir + "/" + asset.filename)}`;
+            cmd += ` && curl -fsSL --connect-timeout 15 -m 90 ${root.shQuote(asset.url)} -o ${root.shQuote(dir + "/" + asset.filename)}`;
         assetsProc.command = ["bash", "-c", cmd];
         assetsProc.running = true;
     }
@@ -264,7 +273,7 @@ Singleton {
         jsonProc.metaUrl = entry.metaUrl;
         jsonProc.stagingJsonPath = staging;
         jsonProc.command = ["bash", "-c",
-            `mkdir -p ${root.shQuote(root.cacheDir())} && curl -fsSL ${root.shQuote(entry.jsonUrl)} -o ${root.shQuote(staging)}`];
+            `mkdir -p ${root.shQuote(root.cacheDir())} && curl -fsSL --connect-timeout 15 -m 25 ${root.shQuote(entry.jsonUrl)} -o ${root.shQuote(staging)}`];
         jsonProc.running = true;
     }
 
@@ -276,18 +285,26 @@ Singleton {
             const src = listProc.source;
             const raw = listCollector.text;
             const statusMatch = raw.match(/HTTP_STATUS:(\d+)\s*$/);
+            const httpStatus = statusMatch ? statusMatch[1] : "";
             const body = statusMatch ? raw.slice(0, statusMatch.index) : raw;
             const rawBase = `https://raw.githubusercontent.com/${src.repo}/${src.branch}/`;
             try {
+                if (httpStatus === "403" || httpStatus === "429") {
+                    root.rateLimitedSources++;
+                    throw new Error("rate limited");
+                }
                 const data = JSON.parse(body);
                 if (!Array.isArray(data.tree)) throw new Error("unexpected response");
 
+                const blobMap = {};
                 const prefix = "presets/";
                 const imageExt = /\.(png|jpe?g|webp)$/i;
                 const groups = {};
 
                 for (const entry of data.tree) {
-                    if (entry.type !== "blob" || !entry.path.startsWith(prefix)) continue;
+                    if (entry.type !== "blob") continue;
+                    blobMap[entry.path] = true;
+                    if (!entry.path.startsWith(prefix)) continue;
                     const rel = entry.path.slice(prefix.length);
                     const slashIdx = rel.indexOf("/");
                     if (slashIdx === -1) continue;
@@ -305,6 +322,9 @@ Singleton {
                         if (imageExt.test(filename)) groups[folder].images.push({ path: entry.path, filename });
                     }
                 }
+                const nextBlobs = Object.assign({}, root.repoBlobs);
+                nextBlobs[src.repo] = blobMap;
+                root.repoBlobs = nextBlobs;
 
                 const presets = [];
                 for (const folder in groups) {
@@ -359,7 +379,7 @@ Singleton {
                 metaProc.entryName = jsonProc.entryName;
                 metaProc.entryAssets = jsonProc.entryAssets;
                 metaProc.stagingJsonPath = jsonProc.stagingJsonPath;
-                metaProc.command = ["curl", "-sSL", jsonProc.metaUrl];
+                metaProc.command = ["curl", "-sSL", "--connect-timeout", "15", "-m", "25", jsonProc.metaUrl];
                 metaProc.running = true;
             } else {
                 root.startAssets(jsonProc.entryName, jsonProc.stagingJsonPath, jsonProc.entryAssets, []);
@@ -391,16 +411,18 @@ Singleton {
         property string stagingJsonPath: ""
         property string assetCacheDirPath: ""
         property var assetFilenames: []
+        stderr: StdioCollector { id: assetsErr }
         onExited: code => {
             if (code !== 0) {
-                root.fail(Translation.tr("Failed to download preset assets"));
+                root.fail(Translation.tr("Failed to download preset assets"), assetsErr.text.trim());
                 return;
             }
             const finalJsonPath = `${root.cacheDir()}/${assetsProc.entryName}.json`;
+            const tmpJsonPath = `${finalJsonPath}.tmp`;
             const sanitize = root.activeEntry?.sanitize ?? false;
             const jqFilter = (sanitize ? root.shareFilter : "") + '$files as $files | def fix: walk(if type == "string" then ((split("/") | last) as $base | if ($files | index($base)) then ($dir + "/" + $base) else . end) else . end); fix | if (.background.collage.tree? // null) != null then .background.collage.tree |= (try (fromjson | fix | tojson) catch .) else . end | if has("profile") then .profile.avatarPath = $dir else . end | ._presetMeta.source = "online"';
             const filesJson = JSON.stringify(assetsProc.assetFilenames);
-            const cmd = `jq --arg dir ${root.shQuote(assetsProc.assetCacheDirPath)} --argjson files ${root.shQuote(filesJson)} ${root.shQuote(jqFilter)} ${root.shQuote(assetsProc.stagingJsonPath)} > ${root.shQuote(finalJsonPath)} && rm -f ${root.shQuote(assetsProc.stagingJsonPath)}`;
+            const cmd = `if jq --arg dir ${root.shQuote(assetsProc.assetCacheDirPath)} --argjson files ${root.shQuote(filesJson)} ${root.shQuote(jqFilter)} ${root.shQuote(assetsProc.stagingJsonPath)} > ${root.shQuote(tmpJsonPath)} && jq empty ${root.shQuote(tmpJsonPath)} >/dev/null 2>&1; then mv -f ${root.shQuote(tmpJsonPath)} ${root.shQuote(finalJsonPath)} && rm -f ${root.shQuote(assetsProc.stagingJsonPath)}; else rm -f ${root.shQuote(tmpJsonPath)} ${root.shQuote(assetsProc.stagingJsonPath)}; exit 1; fi`;
             rewriteProc.command = ["bash", "-c", cmd];
             rewriteProc.running = true;
         }
@@ -408,12 +430,13 @@ Singleton {
 
     Process {
         id: rewriteProc
+        stderr: StdioCollector { id: rewriteErr }
         onExited: code => {
             if (code === 0) {
                 Presets.refreshOnline();
                 root.downloadingName = "";
             } else {
-                root.fail(Translation.tr("Failed to finalize preset"));
+                root.fail(Translation.tr("Failed to finalize preset"), rewriteErr.text.trim());
             }
         }
     }

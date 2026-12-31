@@ -162,19 +162,6 @@ Item {
         }
     }
 
-    Process {
-        id: importPicker
-        command: ["kdialog", "--getopenfilename", Quickshell.env("HOME"), "*.zip | Preset ZIP"]
-        stdout: StdioCollector { id: importOutput }
-        onExited: code => {
-            const path = importOutput.text.trim();
-            if (code === 0 && path.length > 0) {
-                Presets.importZip(path);
-                root.source = "imported";
-            }
-        }
-    }
-
     ColumnLayout {
         anchors.fill: parent
         spacing: 12
@@ -354,7 +341,7 @@ Item {
                 buttonRadius: 22
                 colBackground: Appearance.colors.colSecondaryContainer
                 colBackgroundHover: Appearance.colors.colSecondaryContainerHover
-                downAction: () => Qt.callLater(() => { importPicker.running = true; })
+                downAction: () => Qt.callLater(() => Presets.pickImportZip())
                 contentItem: Item {
                     MaterialSymbol {
                         anchors.centerIn: parent
@@ -808,6 +795,9 @@ Item {
         function onRenamed(oldName, newName) {
             if (newName === "" || root.selected === null || root.selected.name !== oldName) return;
             root.selected = Object.assign({}, root.selected, { name: newName });
+        }
+        function onImported(name) {
+            root.source = "imported";
         }
     }
 

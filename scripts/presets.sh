@@ -86,9 +86,15 @@ if [ "$action" = "--import-zip" ]; then
     tmpdir=$(mktemp -d)
     trap 'rm -rf "$tmpdir"' EXIT
     if command -v unzip >/dev/null 2>&1; then
-        unzip -q "$zip_path" -d "$tmpdir"
+        if ! unzip -q "$zip_path" -d "$tmpdir"; then
+            echo "Error: failed to extract zip: $zip_path" >&2
+            exit 1
+        fi
     else
-        python3 -c "import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$zip_path" "$tmpdir"
+        if ! python3 -c "import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$zip_path" "$tmpdir"; then
+            echo "Error: failed to extract zip: $zip_path" >&2
+            exit 1
+        fi
     fi
     # Find json (first *.json not meta.json)
     json_file=$(find "$tmpdir" -maxdepth 4 -name "*.json" ! -name "meta.json" | head -n1)
@@ -97,17 +103,19 @@ if [ "$action" = "--import-zip" ]; then
         exit 1
     fi
     base=$(basename "$json_file" .json)
-    # Collect assets from the same folder as the json (images etc, exclude json/meta).
+    # Collect assets recursively from the same folder as the json (images etc, exclude json/meta).
     # Anchoring to the json dir (instead of the zip root) supports flat zips as well
     # as folder-wrapped ones (e.g. Blapples' assets/ layout).
     json_dir=$(dirname "$json_file")
-    asset_files=$(find "$json_dir" -maxdepth 1 -type f ! -name "*.json" ! -name "meta.json" -exec basename {} \; | jq -R . | jq -s .)
+    asset_files=$(find "$json_dir" -type f ! -name "*.json" ! -name "meta.json" -exec basename {} \; | sort -u | jq -R . | jq -s .)
     asset_cache="$IMPORTED_PRESETS_DIR/assets/$base"
+    rm -rf "$asset_cache"
     mkdir -p "$asset_cache"
     # Copy assets to cache (plug-and-play like online presets)
-    find "$json_dir" -maxdepth 1 -type f ! -name "*.json" ! -name "meta.json" -exec cp -L {} "$asset_cache/" \; 2>/dev/null || true
-    # Rewrite json paths to point to cached assets (reuse online jqFilter Profile.qml:250)
-    jq --arg dir "$asset_cache" --argjson files "$asset_files" '
+    find "$json_dir" -type f ! -name "*.json" ! -name "meta.json" -exec cp -L {} "$asset_cache/" \; 2>/dev/null || true
+    # Filter blacklisted keys first, then rewrite asset paths and tag _presetMeta.source = "imported"
+    out_tmp="$tmpdir/.out.json"
+    if ! jq "$BLACKLIST_FILTER" "$json_file" | jq --arg dir "$asset_cache" --argjson files "$asset_files" '
       $files as $files | walk(if type == "string" then ((split("/") | last) as $base | if ($files | index($base)) then ($dir + "/" + $base) else . end) else . end)
       | if (.background.collage.tree? // null) != null then
           .background.collage.tree |= (try (fromjson
@@ -116,8 +124,14 @@ if [ "$action" = "--import-zip" ]; then
                    else . end)
             | tojson) catch .)
         else . end
-      | del(._presetMeta) | ._presetMeta.source = "imported"
-    ' "$json_file" | jq "$BLACKLIST_FILTER" > "$IMPORTED_PRESETS_DIR/${base}.json"
+      | if has("profile") then .profile.avatarPath = $dir else . end
+      | ._presetMeta.source = "imported"
+    ' > "$out_tmp" || ! jq empty "$out_tmp" >/dev/null 2>&1; then
+        echo "Error: invalid preset json in zip: $zip_path" >&2
+        exit 1
+    fi
+    mv -f "$out_tmp" "$IMPORTED_PRESETS_DIR/${base}.json"
+    echo "IMPORTED_NAME:$base"
     echo "Imported $base to $IMPORTED_PRESETS_DIR/${base}.json with assets in $asset_cache"
     trap - EXIT
     rm -rf "$tmpdir"
@@ -168,12 +182,19 @@ case "$action" in
             echo "Error: preset not found: $name" >&2
             exit 1
         fi
+        mkdir -p "$CONFIG_DIR"
+        if [ ! -s "$CONFIG_FILE" ] || ! jq empty "$CONFIG_FILE" >/dev/null 2>&1; then
+            printf '{}\n' > "$CONFIG_FILE"
+        fi
         # Filter preset input before merge so blacklisted keys never overwrite local config
         tmp=$(mktemp)
-        jq "$BLACKLIST_FILTER" "$preset_file" > "$tmp"
-        jq -s '.[0] * .[1] | del(._presetMeta)' "$CONFIG_FILE" "$tmp" | config_json_replace "$CONFIG_FILE"
+        if ! jq "$BLACKLIST_FILTER" "$preset_file" > "$tmp" || ! jq -s '.[0] * .[1] | del(._presetMeta)' "$CONFIG_FILE" "$tmp" | config_json_replace "$CONFIG_FILE"; then
+            rm -f "$tmp"
+            echo "Error: failed to apply preset: $name" >&2
+            exit 1
+        fi
         rm -f "$tmp"
-        "$SWITCHWALL" --noswitch
+        nohup "$SWITCHWALL" --noswitch </dev/null >/dev/null 2>&1 &
         ;;
     --install)
         preset_file="$PRESETS_DIR/${name}.json"
@@ -315,6 +336,7 @@ case "$action" in
             exit 0
         fi
         zip_name="${name}.zip"
+        rm -f "$LOCAL_PRESETS_DIR/$zip_name"
         if command -v zip >/dev/null 2>&1; then
             (cd "$tmpdir" && zip -r "$LOCAL_PRESETS_DIR/$zip_name" . >/dev/null)
         else

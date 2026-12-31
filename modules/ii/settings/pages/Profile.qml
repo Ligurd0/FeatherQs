@@ -20,79 +20,11 @@ ContentPage {
     }
     property string hostnameInput: SystemInfo.hostname
 
-    property list<var> onlinePresets: []
     property int onlinePreviewLoadLimit: 3
-    property string onlinePresetsError: ""
-    property bool onlinePresetsLoading: false
-
-    property var pendingOnlinePresets: {
-        const downloadedNames = new Set()
-        for (let i = 0; i < Presets.onlineFolderModel.count; i++) {
-            downloadedNames.add(Presets.onlineFolderModel.get(i, "fileName").replace(".json", ""))
-        }
-        return page.onlinePresets.filter(p => !downloadedNames.has(p.name))
-    }
-
-    function refreshOnlinePresets() {
-        page.onlinePresetsLoading = true
-        page.onlinePresetsError = ""
-        onlinePresetsListProc.running = true
-    }
-
-    function rawPresetUrl(path) {
-        return `https://raw.githubusercontent.com/Blapples/wallpapers/main/${path.split("/").map(encodeURIComponent).join("/")}`
-    }
-
-    function onlinePresetsDir() {
-        return `${Quickshell.env("HOME")}/.cache/quickshell/presets`
-    }
-
-    function assetCacheDir(name) {
-        return `${page.onlinePresetsDir()}/assets/${name}`
-    }
-
-    function shQuote(str) {
-        return "'" + String(str).replace(/'/g, "'\"'\"'") + "'"
-    }
-
-    function startOnlineAssetsFetch(name, stagingJsonPath, folderAssets, wallpaperFiles) {
-        const dir = page.assetCacheDir(name)
-        presetAssetsFetchProc.entryName = name
-        presetAssetsFetchProc.stagingJsonPath = stagingJsonPath
-        presetAssetsFetchProc.assetCacheDirPath = dir
-
-        const wallpaperAssets = wallpaperFiles.map(f => ({ filename: f.split("/").pop(), url: page.rawPresetUrl(f) }))
-        const seen = new Set()
-        const toDownload = [...wallpaperAssets, ...folderAssets].filter(a => {
-            if (seen.has(a.filename)) return false
-            seen.add(a.filename)
-            return true
-        })
-        presetAssetsFetchProc.assetFilenames = toDownload.map(a => a.filename)
-
-        let cmd = `mkdir -p ${page.shQuote(dir)}`
-        for (const asset of toDownload) {
-            cmd += ` && curl -sSL ${page.shQuote(asset.url)} -o ${page.shQuote(dir + "/" + asset.filename)}`
-        }
-        presetAssetsFetchProc.command = ["bash", "-c", cmd]
-        presetAssetsFetchProc.running = true
-    }
-
-    function downloadOnlinePreset(entry) {
-        page.onlinePresetsError = ""
-        const stagingJsonPath = `${page.onlinePresetsDir()}/.${entry.name}.online.json.tmp`
-        presetJsonFetchProc.entryName = entry.name
-        presetJsonFetchProc.entryAssets = entry.assets
-        presetJsonFetchProc.metaUrl = entry.metaUrl
-        presetJsonFetchProc.stagingJsonPath = stagingJsonPath
-        presetJsonFetchProc.command = ["bash", "-c",
-            `mkdir -p ${page.shQuote(page.onlinePresetsDir())} && curl -sSL ${page.shQuote(entry.jsonUrl)} -o ${page.shQuote(stagingJsonPath)}`]
-        presetJsonFetchProc.running = true
-    }
 
     Component.onCompleted: {
         Backup.refreshLatestBackup()
-        if (Config.options.profile.onlinePresets) page.refreshOnlinePresets()
+        if (Config.options.profile.onlinePresets) PresetsOnline.ensureFresh()
     }
 
     FolderListModel {
@@ -107,163 +39,6 @@ ContentPage {
         onExited: (exitCode, exitStatus) => {
             if (exitCode === 0) {
                 SystemInfo.refreshHostname()
-            }
-        }
-    }
-
-    Process {
-        id: onlinePresetsListProc
-        command: ["curl", "-sSL", "-w", "\nHTTP_STATUS:%{http_code}",
-            "-H", "Accept: application/vnd.github+json",
-            "-H", "User-Agent: end4-pC-quickshell",
-            "https://api.github.com/repos/Blapples/wallpapers/git/trees/main?recursive=1"]
-        stdout: StdioCollector { id: onlinePresetsListCollector }
-        onExited: (code) => {
-            page.onlinePresetsLoading = false
-            const raw = onlinePresetsListCollector.text
-            const statusMatch = raw.match(/HTTP_STATUS:(\d+)\s*$/)
-            const httpStatus = statusMatch ? parseInt(statusMatch[1]) : -1
-            const body = statusMatch ? raw.slice(0, statusMatch.index) : raw
-            try {
-                const data = JSON.parse(body)
-                if (!Array.isArray(data.tree)) throw new Error("unexpected response: " + JSON.stringify(data))
-
-                const prefix = "presets/"
-                const imageExt = /\.(png|jpe?g|webp)$/i
-                const groups = {}
-
-                for (const entry of data.tree) {
-                    if (entry.type !== "blob") continue
-                    if (!entry.path.startsWith(prefix)) continue
-                    const rel = entry.path.slice(prefix.length)
-                    const slashIdx = rel.indexOf("/")
-                    if (slashIdx === -1) continue
-                    const folder = rel.slice(0, slashIdx)
-                    const filename = rel.slice(slashIdx + 1)
-                    if (filename.includes("/")) continue
-
-                    if (!groups[folder]) groups[folder] = { images: [], assets: [], jsonPath: "", metaPath: "" }
-                    if (filename.toLowerCase() === "meta.json") {
-                        groups[folder].metaPath = entry.path
-                    } else if (/\.json$/i.test(filename)) {
-                        groups[folder].jsonPath = entry.path
-                    } else {
-                        groups[folder].assets.push({ path: entry.path, filename })
-                        if (imageExt.test(filename)) {
-                            groups[folder].images.push({ path: entry.path, filename })
-                        }
-                    }
-                }
-
-                const presets = []
-                for (const folder in groups) {
-                    const g = groups[folder]
-                    if (!g.jsonPath || g.images.length === 0) continue
-
-                    const exactPreview = /^preview\.png$/i
-                    const genericPreview = /^preview?\.png$/i
-                    const nonGeneric = g.images.filter(img => !genericPreview.test(img.filename))
-                    const mainCandidates = nonGeneric.length > 0 ? nonGeneric : g.images
-
-                    const main = g.images.find(img => exactPreview.test(img.filename))
-                        || mainCandidates.find(img => /desktop/i.test(img.filename))
-                        || mainCandidates.find(img => !/pfp|avatar|banner/i.test(img.filename))
-                        || mainCandidates[0]
-
-                    presets.push({
-                        name: folder,
-                        title: folder.replace(/[-_]+/g, " ").replace(/\b\w/g, c => c.toUpperCase()),
-                        jsonUrl: page.rawPresetUrl(g.jsonPath),
-                        metaUrl: g.metaPath ? page.rawPresetUrl(g.metaPath) : "",
-                        screenshot: page.rawPresetUrl(main.path),
-                        assets: g.assets.map(a => ({ filename: a.filename, url: page.rawPresetUrl(a.path) })),
-                    })
-                }
-                presets.sort((a, b) => a.title.localeCompare(b.title))
-                page.onlinePresets = presets
-            } catch (e) {
-                console.log("[onlinePresets] parse error:", e)
-                page.onlinePresets = []
-                page.onlinePresetsError = Translation.tr("Failed to load online presets")
-            }
-        }
-    }
-
-    Process {
-        id: presetJsonFetchProc
-        property string entryName: ""
-        property var entryAssets: []
-        property string metaUrl: ""
-        property string stagingJsonPath: ""
-        onExited: (code) => {
-            console.log("[presetDownload] json fetch exit code:", code)
-            if (code !== 0) {
-                page.onlinePresetsError = Translation.tr("Failed to download preset")
-                return
-            }
-            if (presetJsonFetchProc.metaUrl !== "") {
-                presetMetaFetchProc.entryName = presetJsonFetchProc.entryName
-                presetMetaFetchProc.entryAssets = presetJsonFetchProc.entryAssets
-                presetMetaFetchProc.stagingJsonPath = presetJsonFetchProc.stagingJsonPath
-                presetMetaFetchProc.command = ["curl", "-sSL", presetJsonFetchProc.metaUrl]
-                presetMetaFetchProc.running = true
-            } else {
-                page.startOnlineAssetsFetch(presetJsonFetchProc.entryName, presetJsonFetchProc.stagingJsonPath, presetJsonFetchProc.entryAssets, [])
-            }
-        }
-    }
-
-    Process {
-        id: presetMetaFetchProc
-        property string entryName: ""
-        property var entryAssets: []
-        property string stagingJsonPath: ""
-        stdout: StdioCollector { id: presetMetaCollector }
-        onExited: (code) => {
-            let wallpaperFiles = []
-            if (code === 0) {
-                try {
-                    const meta = JSON.parse(presetMetaCollector.text)
-                    if (Array.isArray(meta.wallpapers)) wallpaperFiles = meta.wallpapers
-                } catch (e) {
-                    console.log("[presetDownload] meta.json parse error:", e)
-                }
-            } else {
-                console.log("[presetDownload] meta.json fetch exit code:", code)
-            }
-            page.startOnlineAssetsFetch(presetMetaFetchProc.entryName, presetMetaFetchProc.stagingJsonPath, presetMetaFetchProc.entryAssets, wallpaperFiles)
-        }
-    }
-
-    Process {
-        id: presetAssetsFetchProc
-        property string entryName: ""
-        property string stagingJsonPath: ""
-        property string assetCacheDirPath: ""
-        property var assetFilenames: []
-        onExited: (code) => {
-            console.log("[presetDownload] assets fetch exit code:", code)
-            if (code !== 0) {
-                page.onlinePresetsError = Translation.tr("Failed to download preset assets")
-                return
-            }
-            const finalJsonPath = `${page.onlinePresetsDir()}/${presetAssetsFetchProc.entryName}.json`
-            const jqFilter = '$files as $files | walk(if type == "string" then ((split("/") | last) as $base | if ($files | index($base)) then ($dir + "/" + $base) else . end) else . end) | if has("profile") then .profile.avatarPath = $dir else . end | ._presetMeta.source = "online"'
-            const filesJson = JSON.stringify(presetAssetsFetchProc.assetFilenames)
-            const cmd = `jq --arg dir ${page.shQuote(presetAssetsFetchProc.assetCacheDirPath)} --argjson files ${page.shQuote(filesJson)} ${page.shQuote(jqFilter)} ${page.shQuote(presetAssetsFetchProc.stagingJsonPath)} > ${page.shQuote(finalJsonPath)} && rm -f ${page.shQuote(presetAssetsFetchProc.stagingJsonPath)}`
-            presetRewriteProc.command = ["bash", "-c", cmd]
-            presetRewriteProc.running = true
-        }
-    }
-
-    Process {
-        id: presetRewriteProc
-        onExited: (code) => {
-            console.log("[presetDownload] rewrite exit code:", code)
-            if (code === 0) {
-                Presets.refreshOnline()
-            } else {
-                page.onlinePresetsError = Translation.tr("Failed to finalize preset")
             }
         }
     }
@@ -687,7 +462,7 @@ ContentPage {
                     colBackgroundHover: "transparent"
                     colRipple: Appearance.colors.colLayer1Active
                     horizontalPadding: 8
-                    onClicked: importDialog.open()
+                    onClicked: Presets.pickImportZip()
                     contentItem: RowLayout {
                         spacing: 10
                         MaterialSymbol {
@@ -714,34 +489,10 @@ ContentPage {
                     checked: Config.options.profile.onlinePresets
                     onCheckedChanged: {
                         Config.options.profile.onlinePresets = checked
-                        if (checked) page.refreshOnlinePresets()
+                        if (checked) PresetsOnline.ensureFresh()
                     }
                 }
             }
-
-            Loader {
-                id: importDialogLoader
-                active: false
-                sourceComponent: Item {
-                    // Use kdialog like wallpaper selector for consistency, fallback to Qt dialog
-                    Component.onCompleted: {
-                        const proc = importFilePicker
-                        proc.command = ["kdialog", "--getopenfilename", Quickshell.env("HOME"), "*.zip | Preset ZIP"]
-                        proc.running = true
-                    }
-                    Process {
-                        id: importFilePicker
-                        stdout: StdioCollector { id: importCollector }
-                        onExited: (code) => {
-                            const path = importCollector.text.trim()
-                            if (code === 0 && path.length > 0) Presets.importZip(path)
-                            importDialogLoader.active = false
-                        }
-                    }
-                }
-            }
-            // Helper to trigger
-            Item { id: importDialog; function open(){ importDialogLoader.active = true } }
 
             StyledText {
                 Layout.fillWidth: true
@@ -915,7 +666,7 @@ ContentPage {
                         Layout.bottomMargin: 6
                         implicitHeight: refreshContentItem.implicitHeight + 8
                         colBackgroundHover: Appearance.colors.colLayer1Hover
-                        onClicked: page.refreshOnlinePresets()
+                        onClicked: PresetsOnline.refresh()
 
                         contentItem: RowLayout {
                             id: refreshContentItem
@@ -946,16 +697,18 @@ ContentPage {
                         spacing: 6
 
                         MaterialSymbol {
-                            text: page.onlinePresetsError !== "" ? "error" : "wallpaper"
+                            text: PresetsOnline.error !== "" ? "error" : "wallpaper"
                             iconSize: Appearance.font.pixelSize.small
                             color: Appearance.colors.colSubtext
                         }
 
                         StyledText {
                             horizontalAlignment: Text.AlignHCenter
-                            text: page.onlinePresetsError !== ""
-                                ? page.onlinePresetsError
-                                : (page.pendingOnlinePresets.length + " " + Translation.tr("presets available"))
+                            text: PresetsOnline.error !== ""
+                                ? PresetsOnline.error
+                                : PresetsOnline.loading
+                                    ? Translation.tr("Loading…")
+                                    : (PresetsOnline.pending.length + " " + Translation.tr("presets available"))
                             color: Appearance.colors.colSubtext
                             font.pixelSize: Appearance.font.pixelSize.smaller
                         }
@@ -966,14 +719,15 @@ ContentPage {
                     Layout.fillWidth: true
                     width: parent.width
                     spacing: 8
-                    visible: page.pendingOnlinePresets.length > 0
+                    visible: PresetsOnline.pending.length > 0
 
                     Repeater {
-                        model: page.pendingOnlinePresets
+                        model: PresetsOnline.pending
                         delegate: Rectangle {
                             id: onlineCard
                             required property var modelData
                             required property int index
+                            readonly property bool busy: PresetsOnline.downloadingName === modelData.name
                             readonly property real cardWidth: parent.width >= 480 ? Math.floor((parent.width - parent.spacing) / 2) : parent.width
                             implicitWidth: cardWidth
                             width: cardWidth
@@ -996,7 +750,11 @@ ContentPage {
                                         property bool finished: false
                                         anchors.fill: parent
                                         fillMode: Image.PreserveAspectCrop
-                                        source: onlineCard.index < page.onlinePreviewLoadLimit ? onlineCard.modelData.screenshot : ""
+                                        source: {
+                                            const local = PresetsOnline.thumbFor(onlineCard.modelData)
+                                            if (local !== "") return local
+                                            return onlineCard.index < page.onlinePreviewLoadLimit ? onlineCard.modelData.screenshot : ""
+                                        }
                                         cache: true
                                         antialiasing: true
                                         sourceSize.width: onlineImageRect.width * 2
@@ -1045,14 +803,15 @@ ContentPage {
                                     RippleButton {
                                         implicitWidth: 32; implicitHeight: 32
                                         buttonRadius: Appearance.rounding.full
+                                        enabled: !onlineCard.busy
                                         colBackground: Appearance.colors.colPrimary
                                         colBackgroundHover: Appearance.colors.colPrimaryHover
                                         colRipple: Appearance.colors.colPrimaryActive
-                                        downAction: () => page.downloadOnlinePreset(onlineCard.modelData)
+                                        downAction: () => PresetsOnline.download(onlineCard.modelData)
 
                                         MaterialSymbol {
                                             anchors.centerIn: parent
-                                            text: "download"
+                                            text: onlineCard.busy ? "hourglass_top" : "download"
                                             iconSize: Appearance.font.pixelSize.normal
                                             color: Appearance.colors.colOnPrimary
                                         }

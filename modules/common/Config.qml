@@ -12,7 +12,15 @@ Singleton {
     property bool ready: false
     property int readWriteDelay: 50 // milliseconds
     property bool blockWrites: false
+    property bool _reloadingFromDisk: false
     signal optionsUpdated()
+
+    function reload() {
+        fileWriteTimer.stop();
+        fileReloadTimer.stop();
+        root._reloadingFromDisk = true;
+        configFileView.reload();
+    }
 
     function setNestedValue(nestedKey, value) {
         let keys = nestedKey.split(".");
@@ -49,6 +57,7 @@ Singleton {
         interval: root.readWriteDelay
         repeat: false
         onTriggered: {
+            root._reloadingFromDisk = true;
             configFileView.reload()
         }
     }
@@ -69,11 +78,18 @@ Singleton {
         blockWrites: root.blockWrites
         onFileChanged: fileReloadTimer.restart()
         onAdapterUpdated: {
-            fileWriteTimer.restart();
+            if (!root._reloadingFromDisk && !root.blockWrites) {
+                fileWriteTimer.restart();
+            }
             root.optionsUpdated();
         }
-        onLoaded: root.ready = true
+        onLoaded: {
+            root.ready = true;
+            fileWriteTimer.stop();
+            root._reloadingFromDisk = false;
+        }
         onLoadFailed: error => {
+            root._reloadingFromDisk = false;
             if (error == FileViewError.FileNotFound) {
                 writeAdapter();
             }
