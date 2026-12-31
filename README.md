@@ -89,12 +89,17 @@ A bunch of other optimizations and fixes (check [ChangeLog](ChangeLog.md)).
    git clone https://github.com/Ligurd0/FeatherQs.git ~/.config/quickshell/FeatherQs
    ```
 
-3. **Start FeatherQs**
+3. **Install extra FeatherQs dependencies** (RapidOCR / Screen Translator, live wallpapers, preset tools):
+   ```bash
+   bash ~/.config/quickshell/FeatherQs/install.sh
+   ```
+
+4. **Start FeatherQs**
    ```bash
    killall qs 2>/dev/null; qs -c FeatherQs > /dev/null 2>&1 & disown
    ```
 
-4. **Set as default shell on startup** — add the following line to your Hyprland Lua config (e.g., `~/.config/hypr/hyprland/env.lua` or `~/.config/hypr/hyprland/keybinds.lua`):
+5. **Set as default shell on startup** — add the following line to your Hyprland Lua config (e.g., `~/.config/hypr/hyprland/env.lua` or `~/.config/hypr/hyprland/keybinds.lua`):
    ```lua
    hl.env("qsConfig", "FeatherQs")
    ```
