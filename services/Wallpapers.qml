@@ -53,6 +53,11 @@ Singleton {
         root.confirmedTarget = { path: p, thumb: t };
     }
 
+    function clearConfirmed() {
+        confirmedClearTimer.stop();
+        root._setConfirmed("", "");
+    }
+
     signal changed()
     signal thumbnailGenerated(directory: string)
     signal thumbnailGeneratedFile(filePath: string)

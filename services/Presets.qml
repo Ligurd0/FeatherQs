@@ -160,8 +160,8 @@ Singleton {
     function _runApply(args) {
         GlobalStates.settingsOpen = false
         Collage.armEntrance()
-        Wallpapers.confirmedPath = ""
-        Wallpapers.previewPath = ""
+        Wallpapers.clearConfirmed()
+        Wallpapers.stopPreview()
         Config.blockWrites = true
         applyProc.running = false
         applyProc.command = ["bash", Directories.presetsScriptPath, "--apply"].concat(args)
