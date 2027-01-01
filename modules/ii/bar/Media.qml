@@ -42,7 +42,10 @@ Item {
     }
 
     on_AnchorScreenNameChanged: root._syncMediaAnchor()
-    Component.onCompleted: root._syncMediaAnchor()
+    Component.onCompleted: {
+        root._syncMediaAnchor()
+        MprisController.ensureArtCached(root.artUrl)
+    }
     Component.onDestruction: {
         if (root._registeredAnchorScreen) {
             GlobalStates.unregisterMediaWidget(root._registeredAnchorScreen, root)
@@ -58,47 +61,8 @@ Item {
     property bool   isPlaying:   activePlayer?.isPlaying   ?? false
     property bool   hasTrack:    trackTitle.length > 0
 
-    property string artDownloadLocation: Directories.coverArt
-    property string artFileName:         Qt.md5(artUrl)
-    property string artFilePath:         `${artDownloadLocation}/${artFileName}`
-    property bool   artDownloaded:       Boolean(root.artUrl && (root.artUrl.startsWith("data:") || root.artUrl.startsWith("file:/") || root.artUrl.startsWith("/")))
-
-    property string displayedArtFilePath: {
-        if (!root.artUrl || root.artUrl.length === 0) return ""
-        if (root.artUrl.startsWith("data:")) return root.artUrl
-        if (root.artUrl.startsWith("file:/")) return root.artUrl
-        if (root.artUrl.startsWith("/")) return "file://" + root.artUrl
-        if (!root.artDownloaded) return ""
-        return Qt.resolvedUrl(artFilePath)
-    }
-
-    onArtFilePathChanged: {
-        if (!root.artUrl || root.artUrl.length === 0) {
-            root.artDownloaded = false
-            return
-        }
-        if (root.artUrl.startsWith("data:") || root.artUrl.startsWith("file:/") || root.artUrl.startsWith("/")) {
-            root.artDownloaded = true
-            return
-        }
-        if (root.artUrl.startsWith("http://") || root.artUrl.startsWith("https://")) {
-            artDownloader.targetFile  = root.artUrl
-            artDownloader.artFilePath = root.artFilePath
-            root.artDownloaded = false
-            artDownloader.running = true
-        } else {
-            root.artDownloaded = true
-        }
-    }
-
-    Process {
-        id: artDownloader
-        property string targetFile:  root.artUrl
-        property string artFilePath: root.artFilePath
-        command: ["bash", "-c",
-            `[ -f ${artFilePath} ] || curl -sSL '${targetFile}' -o '${artFilePath}'`]
-        onExited: { root.artDownloaded = true }
-    }
+    readonly property string displayedArtFilePath: MprisController.localArtUrlFor(root.artUrl)
+    onArtUrlChanged: MprisController.ensureArtCached(root.artUrl)
 
     Layout.fillHeight: true
     implicitWidth: vertical 

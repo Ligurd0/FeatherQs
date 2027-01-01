@@ -92,8 +92,8 @@ Date released: 31.12.2026
 ---
 
 # Beta 0.2
-Status: -
-Date started: -
+Status: In progress
+Date started: 01.01.2027
 Date released: -
 
 ## Key changes:
@@ -115,3 +115,4 @@ Date released: -
 
 ### Fixed:
 - **Player active source indicator** (`MornyePlayerCard`, `MediaControls`, `MprisController`): smooth, jitter-free player source tabs — stable tab list (no delegate rebuilds on track/position changes), animated playing dot with proportional width transition, overshoot-free sliding active pill, debounced dot during track switches, and instant seamless dot handoff when switching playback between sources (playback intent tracking in `MprisController`).
+- **Player different source fix** (`MprisController`, `MornyePlayerCard`, `Media`): fixed remote cover art (e.g. Spotify `i.scdn.co`) failing to update on tab switch due to stale `artFilePath` binding, added shared background cover-art pre-fetching with in-memory LRU caching and atomic temp-file writes (eliminating first-switch delay and duplicate downloads), and fixed volume staying muted at `0.0` after crossfade-pausing slow MPRIS players by waiting for confirmed `Paused` state, verifying/retrying volume restores (including on resume), and deduplicating D-Bus volume writes.

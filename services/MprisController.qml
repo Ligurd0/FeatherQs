@@ -27,6 +27,12 @@ Singleton {
 	property int playbackIntentRev: 0;
 	property var _pausingUntil: ({});
 	property var _startingUntil: ({});
+	property var _cachedArt: ({});
+	property var _cachedArtOrder: [];
+	property var _inFlightArt: ({});
+	property int artCacheRev: 0;
+	signal artCached(string remoteUrl, string localFileUrl);
+	signal forceFetchArt(string remoteUrl);
 	property list<MprisPlayer> players: Mpris.players.values.filter(player => isRealPlayer(player));
 	property MprisPlayer trackedPlayer: null;
 
@@ -144,8 +150,25 @@ Singleton {
 		const key = root._playerKey(player);
 		if (!key) return false;
 		if (root._activeFades[key]?.mode === "out") return true;
-		if (key in root._pendingRestores) return true;
+		if (root._pendingRestores[key] && !root._pendingRestores[key].whilePlaying) return true;
 		return (root._pausingUntil[key] ?? 0) > Date.now();
+	}
+
+	function _scheduleVolumeRestore(player, targetVol, whilePlaying, now) {
+		const key = root._playerKey(player);
+		if (!key || !root._canFadeVolume(player) || !(targetVol > 0.01)) return;
+		root._savedVolumes[key] = targetVol;
+		root._pendingRestores[key] = {
+			player: player,
+			volume: targetVol,
+			whilePlaying: Boolean(whilePlaying),
+			pausedAt: (!whilePlaying && !player.isPlaying) ? now : 0,
+			createdAt: now,
+			nextAttemptAt: now + (whilePlaying ? 160 : root._restoreDelayMs),
+			attempts: 0,
+			pauseRetried: false
+		};
+		root._syncFadeTimer();
 	}
 
 	function isPlayerStarting(player) {
@@ -154,6 +177,40 @@ Singleton {
 		if (!key) return false;
 		if (root._activeFades[key]?.mode === "in") return true;
 		return (root._startingUntil[key] ?? 0) > Date.now();
+	}
+
+	function localArtUrlFor(rawUrl) {
+		const _r = root.artCacheRev;
+		const u = String(rawUrl ?? "");
+		if (u.length === 0) return "";
+		if (u.startsWith("data:") || u.startsWith("file:/")) return u;
+		if (u.startsWith("/")) return "file://" + u;
+		if (u.startsWith("http://") || u.startsWith("https://")) {
+			return root._cachedArt[u] ?? "";
+		}
+		return u;
+	}
+
+	function _recordCachedArt(remoteUrl, localFileUrl) {
+		if (!remoteUrl || !localFileUrl) return;
+		if (!(remoteUrl in root._cachedArt)) {
+			root._cachedArtOrder.push(remoteUrl);
+			if (root._cachedArtOrder.length > 64) {
+				const oldest = root._cachedArtOrder.shift();
+				delete root._cachedArt[oldest];
+			}
+		}
+		root._cachedArt[remoteUrl] = localFileUrl;
+		root.artCacheRev += 1;
+		root.artCached(remoteUrl, localFileUrl);
+	}
+
+	function ensureArtCached(rawUrl) {
+		const u = String(rawUrl ?? "");
+		if (u.startsWith("http://") || u.startsWith("https://")) {
+			if ((u in root._cachedArt) || (u in root._inFlightArt)) return;
+			root.forceFetchArt(u);
+		}
 	}
 
 	function _cleanupPlayerState(player) {
@@ -224,11 +281,7 @@ Singleton {
 			delete root._activeFades[key];
 			root._pausePlayerNow(player, now);
 			if (origVol > 0.01) {
-				root._pendingRestores[key] = {
-					player: player,
-					volume: origVol,
-					restoreAt: now + root._restoreDelayMs
-				};
+				root._scheduleVolumeRestore(player, origVol, false, now);
 			} else {
 				delete root._savedVolumes[key];
 			}
@@ -244,6 +297,7 @@ Singleton {
 			startVol: curVol,
 			targetVol: 0.0,
 			restoreVol: origVol,
+			lastSentVol: curVol,
 			startTime: now,
 			duration: root._fadeOutMs
 		};
@@ -278,6 +332,7 @@ Singleton {
 			startVol: startVol,
 			targetVol: targetVol,
 			restoreVol: targetVol,
+			lastSentVol: startVol,
 			startTime: now,
 			duration: fromZero ? root._fadeInMs : root._fadeOutMs
 		};
@@ -322,7 +377,7 @@ Singleton {
 
 	Timer {
 		id: fadeTimer
-		interval: 20
+		interval: 35
 		repeat: true
 		running: false
 		onTriggered: {
@@ -342,24 +397,22 @@ Singleton {
 					? (f.startVol * Math.cos(p * Math.PI * 0.5))
 					: (f.startVol + (f.targetVol - f.startVol) * Math.sin(p * Math.PI * 0.5));
 				const vol = Math.max(0.0, Math.min(2.0, eased));
-				if (root._canFadeVolume(f.player)) {
-					f.player.volume = Math.round(vol * 1000) / 1000;
+				const rounded = Math.round(vol * 1000) / 1000;
+				if (root._canFadeVolume(f.player) && rounded !== f.lastSentVol) {
+					f.player.volume = rounded;
+					f.lastSentVol = rounded;
 				}
 				if (p >= 1.0) {
 					delete root._activeFades[key];
 					intentChanged = true;
 					if (f.mode === "out") {
 						root._pausePlayerNow(f.player, now);
-						root._pendingRestores[key] = {
-							player: f.player,
-							volume: f.restoreVol,
-							restoreAt: now + root._restoreDelayMs
-						};
+						root._scheduleVolumeRestore(f.player, f.restoreVol, false, now);
 					} else {
 						if (root._canFadeVolume(f.player)) {
 							f.player.volume = f.targetVol;
 						}
-						delete root._savedVolumes[key];
+						root._scheduleVolumeRestore(f.player, f.targetVol, true, now);
 					}
 				}
 			}
@@ -373,13 +426,73 @@ Singleton {
 					intentChanged = true;
 					continue;
 				}
-				if (now >= r.restoreAt) {
-					if (!r.player.isPlaying && root._canFadeVolume(r.player)) {
-						r.player.volume = r.volume;
+				if (r.whilePlaying) {
+					if (!r.player.isPlaying) {
+						r.whilePlaying = false;
+						r.pausedAt = now;
+						r.nextAttemptAt = now + root._restoreDelayMs;
+						r.attempts = 0;
+						intentChanged = true;
+						continue;
 					}
-					delete root._pendingRestores[key];
-					delete root._savedVolumes[key];
-					intentChanged = true;
+					if (now >= r.nextAttemptAt) {
+						const curVol = root._validVolume(r.player.volume);
+						if (curVol >= 0 && Math.abs(curVol - r.volume) <= 0.03) {
+							delete root._pendingRestores[key];
+							delete root._savedVolumes[key];
+							intentChanged = true;
+						} else if (r.attempts < 3) {
+							if (root._canFadeVolume(r.player)) {
+								r.player.volume = r.volume;
+							}
+							r.attempts += 1;
+							r.nextAttemptAt = now + 180;
+						} else {
+							delete root._pendingRestores[key];
+							delete root._savedVolumes[key];
+							intentChanged = true;
+						}
+					}
+				} else {
+					if (r.player.isPlaying) {
+						if (!r.pauseRetried && (now - r.createdAt) >= 450) {
+							root._pausePlayerNow(r.player, now);
+							r.pauseRetried = true;
+						} else if ((now - r.createdAt) >= 2500) {
+							if (root._canFadeVolume(r.player)) {
+								r.player.volume = r.volume;
+							}
+							delete root._pendingRestores[key];
+							if (root._validVolume(r.player.volume) > 0.02) {
+								delete root._savedVolumes[key];
+							}
+							intentChanged = true;
+						}
+						continue;
+					}
+					if (r.pausedAt === 0) {
+						r.pausedAt = now;
+						r.nextAttemptAt = now + root._restoreDelayMs;
+						continue;
+					}
+					if (now >= r.nextAttemptAt) {
+						const curVol = root._validVolume(r.player.volume);
+						if (r.attempts > 0 && curVol >= 0 && Math.abs(curVol - r.volume) <= 0.03) {
+							delete root._pendingRestores[key];
+							delete root._savedVolumes[key];
+							intentChanged = true;
+						} else if (r.attempts < 4) {
+							if (root._canFadeVolume(r.player)) {
+								r.player.volume = r.volume;
+							}
+							r.attempts += 1;
+							r.nextAttemptAt = now + 180;
+						} else {
+							// Keep _savedVolumes[key] so next Play restores volume if player ignored writes while paused
+							delete root._pendingRestores[key];
+							intentChanged = true;
+						}
+					}
 				}
 			}
 
@@ -392,35 +505,114 @@ Singleton {
 	Instantiator {
 		model: Mpris.players;
 
-		Connections {
+		Scope {
+			id: playerWatcher;
 			required property MprisPlayer modelData;
-			target: modelData;
-			property bool wasPlaying: modelData ? modelData.isPlaying : false;
+			readonly property string artUrl: String(playerWatcher.modelData?.trackArtUrl ?? "");
+			property int _artReqSeq: 0;
 
-			Component.onCompleted: {
-				if (!root.isRealPlayer(modelData)) return;
-				if (root.trackedPlayer == null || !root.isRealPlayer(root.trackedPlayer) || modelData.isPlaying) {
-					root.trackedPlayer = modelData;
-				}
-				if (modelData.isPlaying && (Date.now() - root._initTime) > 2000) {
-					if (root.pauseOtherPlayers(modelData)) {
-						root._startFadeIn(modelData, false, Date.now());
+			Timer {
+				id: startupArtTimer;
+				interval: 250;
+				repeat: false;
+				onTriggered: playerWatcher.scheduleArtFetch();
+			}
+
+			Process {
+				id: artFetchProc;
+				property int activeReqId: 0;
+				property string activeUrl: "";
+				property string activePath: "";
+				onExited: (exitCode) => {
+					if (artFetchProc.activeUrl && root._inFlightArt[artFetchProc.activeUrl] === artFetchProc) {
+						delete root._inFlightArt[artFetchProc.activeUrl];
+					}
+					if (artFetchProc.activeReqId !== playerWatcher._artReqSeq) return;
+					if (exitCode === 0 && artFetchProc.activePath.length > 0) {
+						root._recordCachedArt(artFetchProc.activeUrl, "file://" + artFetchProc.activePath);
 					}
 				}
 			}
 
+			function scheduleArtFetch() {
+				if (!root.isRealPlayer(playerWatcher.modelData)) return;
+				const url = playerWatcher.artUrl;
+				if (!(url.startsWith("http://") || url.startsWith("https://"))) return;
+				if ((url in root._cachedArt) || (url in root._inFlightArt)) return;
+				if (artFetchProc.activeUrl && root._inFlightArt[artFetchProc.activeUrl] === artFetchProc) {
+					delete root._inFlightArt[artFetchProc.activeUrl];
+				}
+				playerWatcher._artReqSeq += 1;
+				const reqId = playerWatcher._artReqSeq;
+				const path = `${Directories.coverArt}/${Qt.md5(url)}`;
+				artFetchProc.running = false;
+				root._inFlightArt[url] = artFetchProc;
+				artFetchProc.activeReqId = reqId;
+				artFetchProc.activeUrl = url;
+				artFetchProc.activePath = path;
+				artFetchProc.command = [
+					"bash", "-c",
+					"mkdir -p \"$(dirname \"$2\")\" && (test -s \"$2\" || (tmp=\"$2.tmp.$$\" && curl -sSL --connect-timeout 8 --max-time 15 \"$1\" -o \"$tmp\" && test -s \"$tmp\" && mv -f \"$tmp\" \"$2\" || { rm -f \"$tmp\"; exit 1; }))",
+					"_", url, path
+				];
+				artFetchProc.running = true;
+			}
+
+			onArtUrlChanged: {
+				if ((Date.now() - root._initTime) < 300) {
+					startupArtTimer.restart();
+				} else {
+					startupArtTimer.stop();
+					playerWatcher.scheduleArtFetch();
+				}
+			}
+
+			Connections {
+				target: root;
+				function onForceFetchArt(remoteUrl) {
+					if (remoteUrl === playerWatcher.artUrl) {
+						startupArtTimer.stop();
+						playerWatcher.scheduleArtFetch();
+					}
+				}
+			}
+
+			Component.onCompleted: {
+				const p = playerWatcher.modelData;
+				if (!root.isRealPlayer(p)) return;
+				if (root.trackedPlayer == null || !root.isRealPlayer(root.trackedPlayer) || p.isPlaying) {
+					root.trackedPlayer = p;
+				}
+				if (p.isPlaying && (Date.now() - root._initTime) > 2000) {
+					if (root.pauseOtherPlayers(p)) {
+						root._startFadeIn(p, false, Date.now());
+					}
+				}
+				if ((Date.now() - root._initTime) < 300) {
+					startupArtTimer.restart();
+				} else {
+					playerWatcher.scheduleArtFetch();
+				}
+			}
+
 			Component.onDestruction: {
-				root._cleanupPlayerState(modelData);
-				if (root.manualPlayer === modelData) {
+				startupArtTimer.stop();
+				artFetchProc.running = false;
+				if (artFetchProc.activeUrl && root._inFlightArt[artFetchProc.activeUrl] === artFetchProc) {
+					delete root._inFlightArt[artFetchProc.activeUrl];
+				}
+				const p = playerWatcher.modelData;
+				root._cleanupPlayerState(p);
+				if (root.manualPlayer === p) {
 					root.manualPlayer = null;
 				}
-				if (root.trackedPlayer === modelData) {
+				if (root.trackedPlayer === p) {
 					root.trackedPlayer = null;
 				}
 				if (root.trackedPlayer == null || !root.trackedPlayer.isPlaying || !root.isRealPlayer(root.trackedPlayer)) {
 					let nextTracked = null;
 					for (const player of root.players) {
-						if (player === modelData) continue;
+						if (player === p) continue;
 						if (player.isPlaying) {
 							nextTracked = player;
 							break;
@@ -428,7 +620,7 @@ Singleton {
 					}
 					if (nextTracked == null) {
 						for (const player of root.players) {
-							if (player === modelData) continue;
+							if (player === p) continue;
 							nextTracked = player;
 							break;
 						}
@@ -437,62 +629,71 @@ Singleton {
 				}
 			}
 
-			function onPlaybackStateChanged() {
-				if (!root.isRealPlayer(modelData)) return;
-				const nowPlaying = modelData.isPlaying;
-				const justStartedPlaying = nowPlaying && !wasPlaying;
-				wasPlaying = nowPlaying;
-				const key = root._playerKey(modelData);
-				const now = Date.now();
+			Connections {
+				target: playerWatcher.modelData;
+				property bool wasPlaying: playerWatcher.modelData ? playerWatcher.modelData.isPlaying : false;
 
-				if (nowPlaying && key) {
-					delete root._startingUntil[key];
-				}
-				if (justStartedPlaying) {
-					if (key) delete root._pausingUntil[key];
-					root.trackedPlayer = modelData;
-					if (root.manualPlayer !== null && root.manualPlayer !== modelData) {
-						root.manualPlayer = null;
-					}
-					const hadOthers = root.pauseOtherPlayers(modelData);
-					if (hadOthers) {
-						root._startFadeIn(modelData, false, now);
-					} else if (key in root._pendingRestores) {
-						const r = root._pendingRestores[key];
-						if (root._canFadeVolume(modelData)) {
-							modelData.volume = r.volume;
-						}
-						delete root._pendingRestores[key];
-						delete root._savedVolumes[key];
-						root._syncFadeTimer();
-					}
-				} else if (!nowPlaying) {
-					if (key) {
-						delete root._pausingUntil[key];
+				function onPlaybackStateChanged() {
+					const p = playerWatcher.modelData;
+					if (!root.isRealPlayer(p)) return;
+					const nowPlaying = p.isPlaying;
+					const justStartedPlaying = nowPlaying && !wasPlaying;
+					wasPlaying = nowPlaying;
+					const key = root._playerKey(p);
+					const now = Date.now();
+
+					if (nowPlaying && key) {
 						delete root._startingUntil[key];
 					}
-					if (root._activeFades[key]?.mode === "out") {
-						const f = root._activeFades[key];
-						delete root._activeFades[key];
-						root._pendingRestores[key] = {
-							player: modelData,
-							volume: f.restoreVol,
-							restoreAt: now + root._restoreDelayMs
-						};
-						root._syncFadeTimer();
-					} else if (root._activeFades[key]?.mode === "in") {
-						if (root._canFadeVolume(modelData)) {
-							modelData.volume = root._activeFades[key].targetVol;
+					if (justStartedPlaying) {
+						if (key) delete root._pausingUntil[key];
+						root.trackedPlayer = p;
+						if (root.manualPlayer !== null && root.manualPlayer !== p) {
+							root.manualPlayer = null;
 						}
-						delete root._activeFades[key];
-						delete root._savedVolumes[key];
-						root._syncFadeTimer();
+						const hadOthers = root.pauseOtherPlayers(p);
+						if (hadOthers) {
+							root._startFadeIn(p, false, now);
+						} else if ((key in root._pendingRestores) || (key in root._savedVolumes)) {
+							const restoreVol = (key in root._pendingRestores)
+								? root._pendingRestores[key].volume
+								: root._savedVolumes[key];
+							if (restoreVol > 0.01 && root._canFadeVolume(p)) {
+								p.volume = restoreVol;
+								root._scheduleVolumeRestore(p, restoreVol, true, now);
+							} else {
+								delete root._pendingRestores[key];
+								delete root._savedVolumes[key];
+								root._syncFadeTimer();
+							}
+						}
+					} else if (!nowPlaying) {
+						if (key) {
+							delete root._pausingUntil[key];
+							delete root._startingUntil[key];
+						}
+						if (root._activeFades[key]?.mode === "out") {
+							const f = root._activeFades[key];
+							delete root._activeFades[key];
+							root._scheduleVolumeRestore(p, f.restoreVol, false, now);
+						} else if (root._activeFades[key]?.mode === "in") {
+							const targetVol = root._activeFades[key].targetVol;
+							delete root._activeFades[key];
+							if (root._canFadeVolume(p)) {
+								p.volume = targetVol;
+							}
+							root._scheduleVolumeRestore(p, targetVol, false, now);
+						} else if (root._pendingRestores[key] && !root._pendingRestores[key].whilePlaying) {
+							const r = root._pendingRestores[key];
+							r.pausedAt = now;
+							r.nextAttemptAt = now + root._restoreDelayMs;
+						}
+					} else if (nowPlaying && (root.trackedPlayer == null || !root.isRealPlayer(root.trackedPlayer))) {
+						root.trackedPlayer = p;
 					}
-				} else if (nowPlaying && (root.trackedPlayer == null || !root.isRealPlayer(root.trackedPlayer))) {
-					root.trackedPlayer = modelData;
+					root._bumpPlaybackIntent();
+					root._scheduleIntentCleanup();
 				}
-				root._bumpPlaybackIntent();
-				root._scheduleIntentCleanup();
 			}
 		}
 	}
@@ -547,15 +748,21 @@ Singleton {
 				player.togglePlaying();
 				root.pauseOtherPlayers(player);
 			} else {
-				if (key in root._pendingRestores) {
-					if (root._canFadeVolume(player)) {
-						player.volume = root._pendingRestores[key].volume;
-					}
+				const hasSaved = (key in root._pendingRestores) || (key in root._savedVolumes);
+				const restoreVol = hasSaved
+					? ((key in root._pendingRestores) ? root._pendingRestores[key].volume : root._savedVolumes[key])
+					: -1;
+				if (restoreVol > 0.01 && root._canFadeVolume(player)) {
+					player.volume = restoreVol;
+				}
+				player.togglePlaying();
+				if (restoreVol > 0.01 && root._canFadeVolume(player)) {
+					root._scheduleVolumeRestore(player, restoreVol, true, now);
+				} else {
 					delete root._pendingRestores[key];
 					delete root._savedVolumes[key];
 					root._syncFadeTimer();
 				}
-				player.togglePlaying();
 			}
 			root._bumpPlaybackIntent();
 			root._scheduleIntentCleanup();
@@ -564,15 +771,19 @@ Singleton {
 				delete root._startingUntil[key];
 				root._pausingUntil[key] = now + 700;
 			}
+			let restoreTargetVol = -1;
 			if (root._activeFades[key]?.mode === "in") {
-				if (root._canFadeVolume(player)) {
-					player.volume = root._activeFades[key].targetVol;
-				}
+				restoreTargetVol = root._activeFades[key].targetVol;
 				delete root._activeFades[key];
-				delete root._savedVolumes[key];
+				if (root._canFadeVolume(player)) {
+					player.volume = restoreTargetVol;
+				}
 				root._syncFadeTimer();
 			}
 			player.togglePlaying();
+			if (restoreTargetVol > 0.01 && root._canFadeVolume(player)) {
+				root._scheduleVolumeRestore(player, restoreTargetVol, false, now);
+			}
 			root._bumpPlaybackIntent();
 			root._scheduleIntentCleanup();
 		}

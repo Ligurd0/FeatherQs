@@ -190,37 +190,34 @@ Item {
             return
         }
         root._pendingArtSync = false
-        if (!root.artUrl || root.artUrl.length === 0) {
+        const url = String(root.artUrl ?? "")
+        if (url.length === 0) {
             root.displayedArtFilePath = ""
             root.colorSourceFilePath = ""
             return
         }
-        if (root.artUrl.startsWith("data:")) {
-            root.displayedArtFilePath = root.artUrl
-            root.colorSourceFilePath = ""
+        const local = MprisController.localArtUrlFor(url)
+        if (local.length > 0) {
+            root.displayedArtFilePath = local
+            root.colorSourceFilePath = local.startsWith("data:") ? "" : local
             return
         }
-        if (root.artUrl.startsWith("file:/")) {
-            root.displayedArtFilePath = root.artUrl
-            root.colorSourceFilePath = root.artUrl
-            return
+        // Keep previous local cover visible until background prefetch finishes -> zero flash
+        MprisController.ensureArtCached(url)
+    }
+
+    Connections {
+        target: MprisController
+        function onArtCached(remoteUrl, localFileUrl) {
+            if (remoteUrl === root.artUrl) {
+                if (root.popupOpen) {
+                    root.displayedArtFilePath = localFileUrl
+                    root.colorSourceFilePath = localFileUrl
+                } else {
+                    root._pendingArtSync = true
+                }
+            }
         }
-        if (root.artUrl.startsWith("/")) {
-            const url = "file://" + root.artUrl
-            root.displayedArtFilePath = url
-            root.colorSourceFilePath = url
-            return
-        }
-        // Keep previous local cover visible until download completes -> zero flash
-        if (root.artUrl.startsWith("http://") || root.artUrl.startsWith("https://")) {
-            coverArtDownloader.targetUrl = root.artUrl
-            coverArtDownloader.targetPath = root.artFilePath
-            coverArtDownloader.running = false
-            coverArtDownloader.running = true
-            return
-        }
-        root.displayedArtFilePath = root.artUrl
-        root.colorSourceFilePath = root.artUrl
     }
 
     onPopupOpenChanged: {
@@ -243,6 +240,7 @@ Item {
         trackSkipFallbackTimer.stop()
         if (root.popupOpen) {
             root.syncPosition()
+            root.syncArt()
             seekSlider.hideSeekFeedback()
         } else {
             root._pendingArtSync = true
@@ -254,27 +252,6 @@ Item {
         root._captureTrackIdentity()
         root.syncArt()
         root.syncPosition()
-    }
-
-    Process {
-        id: coverArtDownloader
-        property string targetUrl: ""
-        property string targetPath: ""
-        command: ["bash", "-c", "mkdir -p \"$(dirname \"$2\")\" && (test -f \"$2\" || curl -4 -sSL \"$1\" -o \"$2\")", "_", targetUrl, targetPath]
-        onExited: (exitCode) => {
-            if (!root.popupOpen) {
-                root._pendingArtSync = true
-                return
-            }
-            if (exitCode === 0 && targetPath === root.artFilePath) {
-                const resolved = Qt.resolvedUrl(targetPath)
-                root.displayedArtFilePath = resolved
-                root.colorSourceFilePath = resolved
-            } else if (targetPath === root.artFilePath) {
-                root.displayedArtFilePath = ""
-                root.colorSourceFilePath = ""
-            }
-        }
     }
 
     // --- Artwork Color Palette ---
