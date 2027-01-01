@@ -1,53 +1,63 @@
 pragma Singleton
 import qs.modules.common
+import qs.modules.common.functions
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 
-/**
- * A nice wrapper for date and time strings.
- */
 Singleton {
     id: root
 
     readonly property string caffeineFlagPath: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/quickshell-caffeine-active"
+    readonly property string caffeineScriptPath: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/sleep/caffeine_service.sh"))
 
     property bool inhibit: false
-    property bool _flagInitialized: false
-    property bool _lastFlagSent: false
+    property bool _syncedWithPersistent: false
+    property bool _lastSyncedState: false
 
-    function setCaffeineFlag(active) {
-        if (root._flagInitialized && root._lastFlagSent === active) return;
-        root._flagInitialized = true;
-        root._lastFlagSent = active;
+    function syncCaffeineService(active) {
+        if (root._syncedWithPersistent && root._lastSyncedState === active) return;
+        root._syncedWithPersistent = true;
+        root._lastSyncedState = active;
         Quickshell.execDetached([
-            "sh",
-            "-c",
-            active ? 'touch "$1"' : 'rm -f "$1"',
-            "_",
-            root.caffeineFlagPath
+            "bash",
+            root.caffeineScriptPath,
+            active ? "start" : "stop"
         ]);
     }
 
-    onInhibitChanged: root.setCaffeineFlag(root.inhibit)
+    function syncFromPersistent() {
+        if (!Persistent.ready) return;
+        const desired = !!Persistent.states.idle.inhibit;
+        root.inhibit = desired;
+        root.syncCaffeineService(desired);
+    }
+
+    onInhibitChanged: {
+        if (Persistent.ready || root._syncedWithPersistent) {
+            root.syncCaffeineService(root.inhibit);
+        }
+    }
 
     Connections {
         target: Persistent
         function onReadyChanged() {
-            root.inhibit = Persistent.states.idle.inhibit;
+            root.syncFromPersistent();
+        }
+    }
+
+    Connections {
+        target: Persistent.states.idle
+        function onInhibitChanged() {
+            if (Persistent.ready) {
+                root.syncFromPersistent();
+            }
         }
     }
 
     Component.onCompleted: {
-        if (Persistent.ready) {
-            root.inhibit = Persistent.states.idle.inhibit;
-        }
-        root.setCaffeineFlag(root.inhibit);
-    }
-
-    Component.onDestruction: {
-        root.setCaffeineFlag(false);
+        root.syncFromPersistent();
     }
 
     function toggleInhibit(active = null) {
@@ -57,20 +67,7 @@ Singleton {
             root.inhibit = !root.inhibit;
         }
         Persistent.states.idle.inhibit = root.inhibit;
-    }
-
-    Process {
-        id: lidInhibitorProc
-        running: root.inhibit
-        stdinEnabled: true
-        command: [
-            "systemd-inhibit",
-            "--what=handle-lid-switch:idle",
-            "--who=Quickshell Caffeine",
-            "--why=Keep awake mode active",
-            "--mode=block",
-            "cat"
-        ]
+        root.syncCaffeineService(root.inhibit);
     }
 
     IpcHandler {
@@ -93,8 +90,9 @@ Singleton {
         component: IdleInhibitor {
             enabled: root.inhibit
             window: PanelWindow {
-                implicitWidth: 0
-                implicitHeight: 0
+                implicitWidth: 1
+                implicitHeight: 1
+                exclusionMode: ExclusionMode.Ignore
                 color: "transparent"
                 anchors {
                     right: true

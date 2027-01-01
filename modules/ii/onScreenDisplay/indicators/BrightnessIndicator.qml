@@ -16,4 +16,9 @@ OsdValueIndicator {
     scaleIcon: true
     name: Translation.tr("Brightness")
     value: root.brightnessMonitor?.brightness ?? 0.5
+    onMoved: newValue => {
+        if (root.brightnessMonitor)
+            root.brightnessMonitor.setBrightness(newValue);
+    }
+    onScrolled: steps => Brightness.adjustBrightness(0.05 * steps)
 }

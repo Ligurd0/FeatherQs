@@ -13,7 +13,33 @@ import Quickshell.Hyprland
 Scope {
     id: root
     property string protectionMessage: ""
-    property var focusedScreen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name)
+    property var focusedScreen: (WM.compositor === "hyprland"
+        ? Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name)
+        : Quickshell.screens.find(s => s.name === WM.focusedMonitor?.name)) ?? Quickshell.screens[0] ?? null
+
+    property bool osdHovered: false
+    property bool osdPressed: false
+    readonly property bool osdInteracting: root.osdHovered || root.osdPressed
+
+    onOsdInteractingChanged: {
+        if (root.osdInteracting) {
+            osdTimeout.stop();
+        } else if (GlobalStates.osdVolumeOpen) {
+            osdTimeout.restart();
+        }
+    }
+
+    Connections {
+        target: GlobalStates
+        function onOsdVolumeOpenChanged() {
+            if (!GlobalStates.osdVolumeOpen) {
+                osdTimeout.stop();
+                root.osdHovered = false;
+                root.osdPressed = false;
+                root.protectionMessage = "";
+            }
+        }
+    }
 
     property string currentIndicator: "volume"
     onCurrentIndicatorChanged: GlobalStates.osdIndicatorType = currentIndicator
@@ -34,7 +60,11 @@ Scope {
 
     function triggerOsd() {
         GlobalStates.osdVolumeOpen = true;
-        osdTimeout.restart();
+        if (root.osdInteracting) {
+            osdTimeout.stop();
+        } else {
+            osdTimeout.restart();
+        }
     }
 
     Timer {
@@ -43,6 +73,7 @@ Scope {
         repeat: false
         running: false
         onTriggered: {
+            if (root.osdInteracting) return;
             GlobalStates.osdVolumeOpen = false;
             root.protectionMessage = "";
         }
@@ -97,21 +128,16 @@ Scope {
 
     Loader {
         id: osdLoader
-        active: GlobalStates.osdVolumeOpen
+        active: GlobalStates.osdVolumeOpen && !GlobalStates.dynamicIslandEnabled
 
         sourceComponent: PanelWindow {
             id: osdRoot
             color: "transparent"
-
-            Connections {
-                target: root
-                function onFocusedScreenChanged() {
-                    osdRoot.screen = root.focusedScreen;
-                }
-            }
+            screen: root.focusedScreen
 
             WlrLayershell.namespace: "quickshell:onScreenDisplay"
             WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             anchors {
                 top: !Config.options.bar.bottom
                 bottom: Config.options.bar.bottom
@@ -124,12 +150,23 @@ Scope {
             exclusiveZone: 0
             margins {
                 top: Appearance.sizes.barHeight
-                bottom: Appearance.sizes.barHeight
+                bottom: Appearance.sizes.barHeight + (root.protectionMessage === "" ? protectionMessageBackground.implicitHeight : 0)
             }
 
             implicitWidth: columnLayout.implicitWidth
             implicitHeight: columnLayout.implicitHeight
-            visible: osdLoader.active && !GlobalStates.dynamicIslandEnabled
+            visible: true
+
+            Binding {
+                target: root
+                property: "osdHovered"
+                value: osdHoverHandler.hovered || (osdIndicatorLoader.item?.hovered ?? false)
+            }
+            Binding {
+                target: root
+                property: "osdPressed"
+                value: osdIndicatorLoader.item?.pressed ?? false
+            }
 
             ColumnLayout {
                 id: columnLayout
@@ -140,12 +177,10 @@ Scope {
                     // Extra space for shadow
                     implicitHeight: contentColumnLayout.implicitHeight
                     implicitWidth: contentColumnLayout.implicitWidth
-                    clip: true
+                    clip: false
 
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onEntered: GlobalStates.osdVolumeOpen = false
+                    HoverHandler {
+                        id: osdHoverHandler
                     }
 
                     Column {
@@ -159,15 +194,17 @@ Scope {
 
                         Loader {
                             id: osdIndicatorLoader
+                            anchors.horizontalCenter: parent.horizontalCenter
                             source: root.indicators.find(i => i.id === root.currentIndicator)?.sourceUrl
                         }
 
                         Item {
                             id: protectionMessageWrapper
                             anchors.horizontalCenter: parent.horizontalCenter
-                            implicitHeight: protectionMessageBackground.implicitHeight
-                            implicitWidth: protectionMessageBackground.implicitWidth
-                            opacity: root.protectionMessage !== "" ? 1 : 0
+                            visible: root.protectionMessage !== ""
+                            implicitHeight: visible ? protectionMessageBackground.implicitHeight : 0
+                            implicitWidth: visible ? protectionMessageBackground.implicitWidth : 0
+                            opacity: visible ? 1 : 0
 
                             StyledRectangularShadow {
                                 target: protectionMessageBackground
@@ -218,7 +255,10 @@ Scope {
         }
 
         function toggle() {
-            GlobalStates.osdVolumeOpen = !GlobalStates.osdVolumeOpen;
+            if (GlobalStates.osdVolumeOpen)
+                GlobalStates.osdVolumeOpen = false;
+            else
+                root.triggerOsd();
         }
     }
     CompositorGlobalShortcut {

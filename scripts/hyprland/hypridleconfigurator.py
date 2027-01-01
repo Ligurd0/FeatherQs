@@ -7,16 +7,16 @@ import tempfile
 LISTENERS = {
     "lock": {
         "match": ["loginctl lock-session"],
-        "on-timeout": "loginctl lock-session",
+        "on-timeout": '[ -f "${XDG_RUNTIME_DIR:-/tmp}/quickshell-caffeine-active" ] || loginctl lock-session',
     },
     "screenOff": {
         "match": ["dpms"],
-        "on-timeout": "hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'",
-        "on-resume": "hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'",
+        "on-timeout": '[ -f "${XDG_RUNTIME_DIR:-/tmp}/quickshell-caffeine-active" ] || hyprctl dispatch \'hl.dsp.dpms({ action = "disable" })\'',
+        "on-resume": 'if grep -q closed /proc/acpi/button/lid/*/state 2>/dev/null; then for m in $(hyprctl monitors -j | jq -r \'.[] | select(.name != "eDP-1") | .name\'); do hyprctl dispatch "hl.dsp.dpms({ action = \\"enable\\", monitor = \\"$m\\" })"; done; else hyprctl dispatch \'hl.dsp.dpms({ action = "enable" })\'; fi',
     },
     "suspend": {
         "match": ["$suspend_cmd"],
-        "on-timeout": "$suspend_cmd",
+        "on-timeout": '[ -f "${XDG_RUNTIME_DIR:-/tmp}/quickshell-caffeine-active" ] || { $suspend_cmd; }',
     },
 }
 

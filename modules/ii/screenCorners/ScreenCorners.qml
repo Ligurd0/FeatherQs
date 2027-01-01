@@ -165,14 +165,6 @@ Scope {
                                 Audio.incrementVolume();
                         }
                     }
-                    onMovedAway: {
-                        if (!Config.options.sidebar.cornerOpen.valueScroll)
-                            return;
-                        if (cornerWidget.isLeft)
-                            GlobalStates.osdBrightnessOpen = false;
-                        else
-                            GlobalStates.osdVolumeOpen = false;
-                    }
 
                     Loader {
                         active: Config.options.sidebar.cornerOpen.visualize
