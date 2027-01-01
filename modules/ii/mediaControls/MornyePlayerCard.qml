@@ -44,6 +44,8 @@ Item {
     readonly property real spacerAfterCover: root.isSmall ? 9 : (root.isLarge ? 14 : 12)
     readonly property int titleFontSize: root.isSmall ? 14 : (root.isLarge ? 19 : 16)
     readonly property int subtitleFontSize: root.isSmall ? 11 : (root.isLarge ? 14 : 12)
+    readonly property real titleRowHeight: Math.ceil(root.titleFontSize * 1.48)
+    readonly property real subtitleRowHeight: Math.ceil(root.subtitleFontSize * 1.48)
     readonly property real spacerBeforeSeek: root.isSmall ? 4 : (root.isLarge ? 8 : 6)
     readonly property real timeRowHeight: root.isSmall ? 20 : (root.isLarge ? 24 : 22)
     readonly property int timeFontSize: root.isSmall ? 10 : (root.isLarge ? 12 : 11)
@@ -976,42 +978,54 @@ Item {
                 // Spacer
                 Item { width: 1; height: root.spacerAfterCover }
 
-                // Track Title
-                AnimatedStyledText {
+                // Track Title (fixed script-independent row height)
+                Item {
                     width: parent.width
-                    text: StringUtils.cleanMusicTitle(root.player?.trackTitle) || Translation.tr("Untitled")
-                    font.family: Appearance.font.family.title
-                    font.pixelSize: root.titleFontSize
-                    font.weight: Font.DemiBold
-                    color: colorScheme.colOnSurface
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
-                    animateChange: root.popupOpen
-                    animationDistanceX: 4
-                    animationDistanceY: 0
+                    height: root.titleRowHeight
+
+                    AnimatedStyledText {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: StringUtils.cleanMusicTitle(root.player?.trackTitle) || Translation.tr("Untitled")
+                        font.family: Appearance.font.family.title
+                        font.pixelSize: root.titleFontSize
+                        font.weight: Font.DemiBold
+                        color: colorScheme.colOnSurface
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        animateChange: root.popupOpen
+                        animationDistanceX: 4
+                        animationDistanceY: 0
+                    }
                 }
 
-                // Subtitle: Artist · Album
-                AnimatedStyledText {
+                // Subtitle: Artist · Album (fixed script-independent row height)
+                Item {
                     width: parent.width
-                    topPadding: 1
-                    text: {
-                        const parts = []
-                        const a = root.player?.trackArtist ?? ""
-                        const alb = root.player?.trackAlbum ?? ""
-                        if (a.trim().length > 0) parts.push(a.trim())
-                        if (alb.trim().length > 0) parts.push(alb.trim())
-                        return parts.join(" · ")
+                    height: root.subtitleRowHeight
+
+                    AnimatedStyledText {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: {
+                            const parts = []
+                            const a = root.player?.trackArtist ?? ""
+                            const alb = root.player?.trackAlbum ?? ""
+                            if (a.trim().length > 0) parts.push(a.trim())
+                            if (alb.trim().length > 0) parts.push(alb.trim())
+                            return parts.join(" · ")
+                        }
+                        font.pixelSize: root.subtitleFontSize
+                        font.weight: Font.Normal
+                        color: colorScheme.colOnSurfaceVariant
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        animateChange: root.popupOpen
+                        animationDistanceX: 4
+                        animationDistanceY: 0
                     }
-                    visible: text.length > 0
-                    font.pixelSize: root.subtitleFontSize
-                    font.weight: Font.Normal
-                    color: colorScheme.colOnSurfaceVariant
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
-                    animateChange: root.popupOpen
-                    animationDistanceX: 4
-                    animationDistanceY: 0
                 }
 
                 // Spacer

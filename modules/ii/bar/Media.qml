@@ -308,6 +308,8 @@ Item {
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: root.contentColor
                             elide: Text.ElideRight
+                            verticalAlignment: Text.AlignVCenter
+                            Layout.preferredHeight: Math.ceil(Appearance.font.pixelSize.smaller * 1.35)
                             Layout.maximumWidth: 120
                             Behavior on text {
                                 SequentialAnimation {
@@ -324,7 +326,9 @@ Item {
                             font.pixelSize: Appearance.font.pixelSize.smallie
                             color: root.contentColor
                             elide: Text.ElideRight
+                            verticalAlignment: Text.AlignVCenter
                             opacity: root.compact ? 0.95 : 0.7
+                            Layout.preferredHeight: Math.ceil(Appearance.font.pixelSize.smallie * 1.35)
                             Layout.maximumWidth: root.compact ? Math.max(48, Math.min(105, Math.floor(root.availableWidth - 235))) : 120
                             Behavior on text {
                                 SequentialAnimation {
