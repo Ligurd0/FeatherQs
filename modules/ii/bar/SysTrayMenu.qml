@@ -14,11 +14,27 @@ PopupWindow {
     property string trayItemId: ""
     property real popupBackgroundMargin: 0
 
-    signal menuClosed
+    signal menuClosed(qsWindow: var)
     signal menuOpened(qsWindow: var) // Correct type is QsWindow, but QML does not like that
 
+    readonly property bool barVertical: Config.options.bar.vertical
+    readonly property string barEdge: !barVertical
+        ? (Config.options.bar.bottom ? "bottom" : "top")
+        : (Config.options.bar.bottom ? "right" : "left")
+    property bool isClosing: false
+
     color: "transparent"
-    property real padding: Appearance.sizes.elevationMargin
+    property real padding: Appearance.sizes.elevationMargin + 6
+
+    readonly property list<real> m3MenuSpring: [0.24, 1.24, 0.20, 1.00, 1, 1]
+    readonly property list<real> m3MenuExit: [0.38, 0.00, 0.20, 1.00, 1, 1]
+    readonly property real closedScaleX: root.barVertical ? 0.72 : 0.88
+    readonly property real closedScaleY: root.barVertical ? 0.88 : 0.72
+    readonly property real closedSlideX: root.barEdge === "left" ? -10 : (root.barEdge === "right" ? 10 : 0)
+    readonly property real closedSlideY: root.barEdge === "top" ? -10 : (root.barEdge === "bottom" ? 10 : 0)
+    readonly property real settledRadius: Appearance.rounding.windowRounding
+    readonly property real closedRadius: Appearance.rounding.windowRounding + 10
+    property real animRadius: closedRadius
 
     implicitHeight: {
         let result = 0;
@@ -36,93 +52,311 @@ PopupWindow {
     }
 
     function open() {
+        root.isClosing = false;
+        closeAnim.stop();
+        menuWrap.opacity = 0.01;
+        menuScale.xScale = root.closedScaleX;
+        menuScale.yScale = root.closedScaleY;
+        menuSlide.x = root.closedSlideX;
+        menuSlide.y = root.closedSlideY;
+        root.animRadius = root.closedRadius;
         root.visible = true;
+        openAnim.restart();
         root.menuOpened(root);
     }
 
-    function close() {
-        root.visible = false;
-        while (stackView.depth > 1)
-            stackView.pop();
-        root.menuClosed();
+    function close(immediate) {
+        if (Boolean(immediate)) {
+            openAnim.stop();
+            closeAnim.stop();
+            root.isClosing = false;
+            root.visible = false;
+            while (stackView.depth > 1)
+                stackView.pop(null, StackView.Immediate);
+            root.menuClosed(root);
+            return;
+        }
+        if (root.isClosing || !root.visible) return;
+        root.isClosing = true;
+        openAnim.stop();
+        closeAnim.restart();
+    }
+
+    ParallelAnimation {
+        id: openAnim
+        NumberAnimation {
+            target: menuScale
+            property: root.barVertical ? "xScale" : "yScale"
+            to: 1.0
+            duration: Math.round(280 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.m3MenuSpring
+        }
+        NumberAnimation {
+            target: menuScale
+            property: root.barVertical ? "yScale" : "xScale"
+            to: 1.0
+            duration: Math.round(300 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial
+        }
+        NumberAnimation {
+            target: menuSlide
+            property: "x"
+            to: 0
+            duration: Math.round(280 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.m3MenuSpring
+        }
+        NumberAnimation {
+            target: menuSlide
+            property: "y"
+            to: 0
+            duration: Math.round(280 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.m3MenuSpring
+        }
+        NumberAnimation {
+            target: root
+            property: "animRadius"
+            to: root.settledRadius
+            duration: Math.round(260 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+        }
+        NumberAnimation {
+            target: menuWrap
+            property: "opacity"
+            to: 1.0
+            duration: Math.round(85 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+        }
+    }
+
+    ParallelAnimation {
+        id: closeAnim
+        onFinished: {
+            root.visible = false;
+            while (stackView.depth > 1)
+                stackView.pop(null, StackView.Immediate);
+            root.isClosing = false;
+            root.menuClosed(root);
+        }
+        NumberAnimation {
+            target: menuScale
+            property: "xScale"
+            to: root.closedScaleX
+            duration: Math.round(160 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.m3MenuExit
+        }
+        NumberAnimation {
+            target: menuScale
+            property: "yScale"
+            to: root.closedScaleY
+            duration: Math.round(160 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.m3MenuExit
+        }
+        NumberAnimation {
+            target: menuSlide
+            property: "x"
+            to: root.closedSlideX
+            duration: Math.round(160 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.m3MenuExit
+        }
+        NumberAnimation {
+            target: menuSlide
+            property: "y"
+            to: root.closedSlideY
+            duration: Math.round(160 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.m3MenuExit
+        }
+        NumberAnimation {
+            target: root
+            property: "animRadius"
+            to: root.closedRadius
+            duration: Math.round(150 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.m3MenuExit
+        }
+        NumberAnimation {
+            target: menuWrap
+            property: "opacity"
+            to: 0.0
+            duration: Math.round(140 / Appearance.animation.speedScale)
+            easing.type: Easing.InCubic
+        }
     }
 
     MouseArea {
         anchors.fill: parent
+        enabled: !root.isClosing
         acceptedButtons: Qt.BackButton | Qt.RightButton
         onPressed: event => {
             if ((event.button === Qt.BackButton || event.button === Qt.RightButton) && stackView.depth > 1)
                 stackView.pop();
         }
 
-        StyledRectangularShadow {
-            target: popupBackground
-            opacity: popupBackground.opacity
-        }
-
-        Rectangle {
-            id: popupBackground
-            WindowGlass {
-                anchors.fill: parent
-                glassEnabled: (parent?.color.a ?? 0) > 0
-                cardRadius: parent?.radius ?? 0
-                tint: parent?.color ?? 'transparent'
-            }
-            readonly property real padding: 4
-            anchors {
-                left: parent.left
-                right: parent.right
-                verticalCenter: Config.options.bar.vertical ? parent.verticalCenter : undefined
-                top: Config.options.bar.vertical ? undefined : Config.options.bar.bottom ? undefined : parent.top
-                bottom: Config.options.bar.vertical ? undefined : Config.options.bar.bottom ? parent.bottom : undefined
-                margins: root.padding
-            }
-
-            color: Appearance.colors.colLayer0
-            radius: Appearance.rounding.windowRounding
-            border.width: 1
-            border.color: Appearance.colors.colLayer0Border
-            clip: true
-
+        Item {
+            id: menuWrap
+            anchors.fill: parent
             opacity: 0
-            Component.onCompleted: opacity = 1
-            implicitWidth: stackView.implicitWidth + popupBackground.padding * 2
-            implicitHeight: stackView.implicitHeight + popupBackground.padding * 2
+            transform: [
+                Scale {
+                    id: menuScale
+                    origin.x: root.barEdge === "left"
+                        ? popupBackground.x
+                        : (root.barEdge === "right" ? (popupBackground.x + popupBackground.width) : (popupBackground.x + popupBackground.width / 2))
+                    origin.y: root.barEdge === "top"
+                        ? popupBackground.y
+                        : (root.barEdge === "bottom" ? (popupBackground.y + popupBackground.height) : (popupBackground.y + popupBackground.height / 2))
+                    xScale: root.closedScaleX
+                    yScale: root.closedScaleY
+                },
+                Translate {
+                    id: menuSlide
+                    x: root.closedSlideX
+                    y: root.closedSlideY
+                }
+            ]
 
-            Behavior on opacity {
-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-            }
-            Behavior on implicitHeight {
-                animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
-            }
-            Behavior on implicitWidth {
-                animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+            StyledRectangularShadow {
+                target: popupBackground
             }
 
-            StackView {
-                id: stackView
+            Rectangle {
+                id: popupBackground
+                WindowGlass {
+                    anchors.fill: parent
+                    glassEnabled: (parent?.color.a ?? 0) > 0
+                    cardRadius: parent?.radius ?? 0
+                    tint: parent?.color ?? 'transparent'
+                }
+                readonly property real padding: 4
                 anchors {
-                    fill: parent
-                    margins: popupBackground.padding
+                    left: parent.left
+                    right: parent.right
+                    verticalCenter: Config.options.bar.vertical ? parent.verticalCenter : undefined
+                    top: Config.options.bar.vertical ? undefined : Config.options.bar.bottom ? undefined : parent.top
+                    bottom: Config.options.bar.vertical ? undefined : Config.options.bar.bottom ? parent.bottom : undefined
+                    margins: root.padding
                 }
-                pushEnter: NoAnim {}
-                pushExit: NoAnim {}
-                popEnter: NoAnim {}
-                popExit: NoAnim {}
 
-                implicitWidth: currentItem.implicitWidth
-                implicitHeight: currentItem.implicitHeight
+                color: Appearance.colors.colLayer0
+                radius: Math.min(root.animRadius, Math.min(width, height) / 2)
+                border.width: 1
+                border.color: Appearance.colors.colLayer0Border
+                clip: true
 
-                initialItem: SubMenu {
-                    handle: root.trayItemMenuHandle
+                implicitWidth: stackView.implicitWidth + popupBackground.padding * 2
+                implicitHeight: stackView.implicitHeight + popupBackground.padding * 2
+
+                Behavior on implicitHeight {
+                    animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+                }
+                Behavior on implicitWidth {
+                    animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+                }
+
+                StackView {
+                    id: stackView
+                    anchors {
+                        fill: parent
+                        margins: popupBackground.padding
+                    }
+                    pushEnter: Transition {
+                        ParallelAnimation {
+                            NumberAnimation {
+                                property: "x"
+                                from: 24
+                                to: 0
+                                duration: Math.round(210 / Appearance.animation.speedScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.animationCurves.standard
+                            }
+                            NumberAnimation {
+                                property: "opacity"
+                                from: 0
+                                to: 1
+                                duration: Math.round(180 / Appearance.animation.speedScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.animationCurves.standard
+                            }
+                        }
+                    }
+                    pushExit: Transition {
+                        ParallelAnimation {
+                            NumberAnimation {
+                                property: "x"
+                                from: 0
+                                to: -18
+                                duration: Math.round(210 / Appearance.animation.speedScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.animationCurves.standard
+                            }
+                            NumberAnimation {
+                                property: "opacity"
+                                from: 1
+                                to: 0
+                                duration: Math.round(150 / Appearance.animation.speedScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.animationCurves.standard
+                            }
+                        }
+                    }
+                    popEnter: Transition {
+                        ParallelAnimation {
+                            NumberAnimation {
+                                property: "x"
+                                from: -18
+                                to: 0
+                                duration: Math.round(210 / Appearance.animation.speedScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.animationCurves.standard
+                            }
+                            NumberAnimation {
+                                property: "opacity"
+                                from: 0
+                                to: 1
+                                duration: Math.round(180 / Appearance.animation.speedScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.animationCurves.standard
+                            }
+                        }
+                    }
+                    popExit: Transition {
+                        ParallelAnimation {
+                            NumberAnimation {
+                                property: "x"
+                                from: 0
+                                to: 24
+                                duration: Math.round(210 / Appearance.animation.speedScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.animationCurves.standard
+                            }
+                            NumberAnimation {
+                                property: "opacity"
+                                from: 1
+                                to: 0
+                                duration: Math.round(150 / Appearance.animation.speedScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.animationCurves.standard
+                            }
+                        }
+                    }
+
+                    implicitWidth: currentItem ? currentItem.implicitWidth : 0
+                    implicitHeight: currentItem ? currentItem.implicitHeight : 0
+
+                    initialItem: SubMenu {
+                        handle: root.trayItemMenuHandle
+                    }
                 }
             }
-        }
-    }
-
-    component NoAnim: Transition {
-        NumberAnimation {
-            duration: 0
         }
     }
 
@@ -130,16 +364,7 @@ PopupWindow {
         id: submenu
         required property QsMenuHandle handle
         property bool isSubMenu: false
-        property bool shown: false
-        opacity: shown ? 1 : 0
 
-        Behavior on opacity {
-            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-        }
-
-        Component.onCompleted: shown = true
-        StackView.onActivating: shown = true
-        StackView.onDeactivating: shown = false
         StackView.onRemoved: destroy()
 
         QsMenuOpener {

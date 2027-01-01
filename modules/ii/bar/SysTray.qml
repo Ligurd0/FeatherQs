@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
+import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -15,7 +16,16 @@ Item {
     property bool vertical: false
     property bool compact: false
     property bool invertSide: false
-    property bool trayOverflowOpen: false
+    readonly property string _screenName: root.QsWindow?.window?.screen?.name ?? ""
+    property string _registeredAnchorScreen: ""
+    readonly property bool trayOverflowOpen: root.showOverflowMenu
+        && GlobalStates.trayOverflowOpen
+        && (GlobalStates.trayOverflowScreen === "" || GlobalStates.trayOverflowScreen === root._screenName)
+    readonly property bool activeHighlight: root.trayOverflowOpen
+    readonly property bool buttonPressed: trayOverflowArea.pressed
+    readonly property bool buttonHovered: trayOverflowArea.containsMouse
+    signal pressRippleRequested(real localX, real localY)
+    signal pressRippleReleased()
     property bool showSeparator: true
     property bool showOverflowMenu: true
     property var activeMenu: null
@@ -28,36 +38,56 @@ Item {
 
     property list<var> pinnedItems: TrayService.pinnedItems
     property list<var> unpinnedItems: TrayService.unpinnedItems
-    onUnpinnedItemsChanged: {
-        if (unpinnedItems.length == 0) root.closeOverflowMenu()
+
+    function _syncTrayAnchor() {
+        const target = (root.showOverflowMenu && root._screenName.length > 0) ? root._screenName : ""
+        if (root._registeredAnchorScreen === target) return
+        if (root._registeredAnchorScreen.length > 0) {
+            GlobalStates.unregisterTrayAnchor(root._registeredAnchorScreen, trayOverflowButton)
+            root._registeredAnchorScreen = ""
+        }
+        if (target.length > 0) {
+            GlobalStates.registerTrayAnchor(target, trayOverflowButton)
+            root._registeredAnchorScreen = target
+        }
+    }
+    on_ScreenNameChanged: root._syncTrayAnchor()
+    onShowOverflowMenuChanged: root._syncTrayAnchor()
+    Component.onCompleted: root._syncTrayAnchor()
+    Component.onDestruction: {
+        if (root._registeredAnchorScreen.length > 0) {
+            GlobalStates.unregisterTrayAnchor(root._registeredAnchorScreen, trayOverflowButton)
+            root._registeredAnchorScreen = ""
+        }
     }
 
     function grabFocus() { focusGrab.active = true }
     function setExtraWindowAndGrabFocus(window) {
         if (root.activeMenu && root.activeMenu !== window) {
             if (typeof root.activeMenu.close === "function")
-                root.activeMenu.close()
+                root.activeMenu.close(true)
             root.activeMenu = null
         }
         root.activeMenu = window
         root.grabFocus()
     }
-    function releaseFocus() { focusGrab.active = false }
-    function closeOverflowMenu() { focusGrab.active = false }
-
-    onTrayOverflowOpenChanged: {
-        if (root.trayOverflowOpen) root.grabFocus()
+    function releaseFocus(closedWindow) {
+        if (!closedWindow || root.activeMenu === closedWindow)
+            root.activeMenu = null
+        if (!root.activeMenu)
+            focusGrab.active = false
     }
 
     HyprlandFocusGrab {
         id: focusGrab
         active: false
-        windows: [trayOverflowLayout.QsWindow?.window, root.activeMenu]
+        windows: [root.activeMenu]
         onCleared: {
-            root.trayOverflowOpen = false
             if (root.activeMenu) {
-                root.activeMenu.close()
+                const m = root.activeMenu
                 root.activeMenu = null
+                if (typeof m.close === "function")
+                    m.close()
             }
         }
     }
@@ -79,56 +109,67 @@ Item {
         rowSpacing: 4
         columnSpacing: root.compact ? -4 : -6
 
-        RippleButton {
+        Item {
             id: trayOverflowButton
             visible: root.showOverflowMenu && root.unpinnedItems.length > 0
-            toggled: root.trayOverflowOpen
-            downAction: () => root.trayOverflowOpen = !root.trayOverflowOpen
-
             Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
-            background.implicitWidth: 24
-            background.implicitHeight: 24
-            background.anchors.centerIn: this
-            colBackgroundToggled: Appearance.colors.colSecondaryContainer
-            colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
-            colRippleToggled: Appearance.colors.colSecondaryContainerActive
+            implicitWidth: Math.max(35, trayChevron.implicitWidth + 13)
+            implicitHeight: Math.max(24, trayChevron.implicitHeight + 9)
 
-            contentItem: MaterialSymbol {
-                anchors.centerIn: parent
-                iconSize: Appearance.font.pixelSize.larger
-                text: Config.options.bar.bottom ? "keyboard_control_key" : "expand_more"
-                horizontalAlignment: Text.AlignHCenter
-                color: root.trayOverflowOpen ? Appearance.colors.colOnSecondaryContainer : root.contentColor
-                rotation: (root.trayOverflowOpen ? 180 : 0) - (90 * root.vertical) + (180 * root.invertSide)
-                Behavior on rotation {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+            MouseArea {
+                id: trayOverflowArea
+                anchors.fill: parent
+                anchors.leftMargin: root.pinnedItems.length === 0 ? -(root.compact ? 2 : 5) : -2
+                anchors.rightMargin: root.pinnedItems.length === 0 ? -(root.compact ? 2 : 5) : -2
+                anchors.topMargin: -4
+                anchors.bottomMargin: -4
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+
+                onPressed: (event) => {
+                    if (event.button === Qt.LeftButton) {
+                        const pt = root.mapFromItem(trayOverflowArea, event.x, event.y)
+                        root.pressRippleRequested(pt.x, pt.y)
+                        if (root.trayOverflowOpen) {
+                            GlobalStates.trayOverflowOpen = false
+                        } else {
+                            GlobalStates.trayOverflowScreen = root._screenName
+                            GlobalStates.trayOverflowOpen = true
+                        }
+                    }
+                    event.accepted = true
+                }
+                onReleased: (event) => {
+                    if (event.button === Qt.LeftButton)
+                        root.pressRippleReleased()
+                }
+                onCanceled: root.pressRippleReleased()
+                onPressAndHold: (event) => {
+                    if (event.button === Qt.RightButton)
+                        root.styleEditorRequested()
                 }
             }
 
-            StyledPopup {
-                id: overflowPopup
-                touchToggleEnabled: false
-                hoverTarget: trayOverflowButton
-                active: root.trayOverflowOpen && root.unpinnedItems.length > 0
-
-                GridLayout {
-                    id: trayOverflowLayout
-                    anchors.centerIn: parent
-                    columns: Math.ceil(Math.sqrt(root.unpinnedItems.length))
-                    columnSpacing: 6
-                    rowSpacing: 6
-
-                    Repeater {
-                        model: root.unpinnedItems
-                        delegate: SysTrayItem {
-                            required property SystemTrayItem modelData
-                            item: modelData
-                            Layout.fillHeight: !root.vertical
-                            Layout.fillWidth: root.vertical
-                            onMenuClosed: root.releaseFocus()
-                            onMenuOpened: (qsWindow) => root.setExtraWindowAndGrabFocus(qsWindow)
-                            onStyleEditorRequested: root.styleEditorRequested()
-                        }
+            MaterialSymbol {
+                id: trayChevron
+                anchors.centerIn: parent
+                iconSize: Appearance.font.pixelSize.huge
+                text: Config.options.bar.bottom ? "keyboard_arrow_up" : "keyboard_arrow_down"
+                horizontalAlignment: Text.AlignHCenter
+                color: root.trayOverflowOpen ? Appearance.colors.colOnPrimary : root.contentColor
+                Behavior on color {
+                    ColorAnimation {
+                        duration: Math.round(200 / Appearance.animation.speedScale)
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                rotation: (root.trayOverflowOpen ? 180 : 0) - (90 * root.vertical) + (180 * root.invertSide)
+                Behavior on rotation {
+                    NumberAnimation {
+                        duration: Math.round(320 / Appearance.animation.speedScale)
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial
                     }
                 }
             }
@@ -139,12 +180,13 @@ Item {
             delegate: SysTrayItem {
                 required property SystemTrayItem modelData
                 item: modelData
+                iconTint: root.trayOverflowOpen ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer0
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
                 Layout.fillHeight: !root.vertical
                 Layout.fillWidth: root.vertical
                 Layout.leftMargin:  root.compact ? 3 : 6
                 Layout.rightMargin: root.compact ? 3 : 6
-                onMenuClosed: root.releaseFocus()
+                onMenuClosed: (win) => root.releaseFocus(win)
                 onMenuOpened: (qsWindow) => root.setExtraWindowAndGrabFocus(qsWindow)
                 onStyleEditorRequested: root.styleEditorRequested()
             }

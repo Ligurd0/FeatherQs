@@ -107,6 +107,7 @@ Date released: -
 ### New:
 
 ### Reworked:
+- **Bar tray visuals improvement** (`TrayOverflow`, `SysTray`, `SysTrayItem`, `SysTrayMenu`, `BarGroup`, `GlobalStates`, `HyprlandLayerRules`, `IllogicalImpulseFamily`): moved the overflow tray popup into a dedicated `WlrLayer.Top` surface behind the bar with Material 3 Expressive container-transform animations, smart floating-pill/grid layout, directional wave-bloom icon cascade, circle-to-squircle morphing tonal tiles, smooth context menu and submenu slide/fade transitions, full-pill accent highlight/hover/press/ripple on `BarGroup`, and centered larger chevron icon (`keyboard_arrow_up`/`keyboard_arrow_down`).
 
 ### Refactored:
 

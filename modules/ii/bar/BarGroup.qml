@@ -1,6 +1,7 @@
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import Qt5Compat.GraphicalEffects
 import QtQuick
 import QtQuick.Layouts
 
@@ -46,12 +47,24 @@ Item {
     readonly property bool rightClickFree: !["updatesCount", "weatherBar", "bluetooth", "workspaces", "sysTray", "media", "docktoPanel"].includes(root.widgetName)
 
     readonly property Item loadedWidget: gridLayout.children[0]?.item ?? null
+    readonly property bool widgetActive: Boolean(root.loadedWidget && ("activeHighlight" in root.loadedWidget) && root.loadedWidget.activeHighlight)
+    readonly property bool widgetPressed: Boolean(root.loadedWidget && ("buttonPressed" in root.loadedWidget) && root.loadedWidget.buttonPressed)
+    readonly property bool widgetHovered: Boolean(root.loadedWidget && ("buttonHovered" in root.loadedWidget) && root.loadedWidget.buttonHovered)
     readonly property bool hasContentOverride: !root.isMaterial && root.style?.color !== undefined && root.style?.color !== "transparent"
     readonly property color contentColor: {
         const name = root.style?.color ?? "";
         const special = { surfaceContainer: "onSurface", onError: "error", onLayer0: "layer0" };
         const onName = special[name] ?? `on${name.charAt(0).toUpperCase()}${name.slice(1)}`;
         return root.resolveColorName(onName) ?? Appearance.colors.colOnLayer1;
+    }
+
+    scale: root.widgetPressed ? 0.92 : 1.0
+    Behavior on scale {
+        NumberAnimation {
+            duration: Math.round(180 / Appearance.animation.speedScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
+        }
     }
 
     Binding {
@@ -73,6 +86,14 @@ Item {
         ignoreUnknownSignals: true
         function onStyleEditorRequested() {
             root.toggleStyleEditor();
+        }
+        function onPressRippleRequested(localX, localY) {
+            if (!root.loadedWidget) return;
+            const pt = background.mapFromItem(root.loadedWidget, localX, localY);
+            groupRippleLayer.start(pt.x, pt.y);
+        }
+        function onPressRippleReleased() {
+            groupRippleLayer.fadeOut();
         }
     }
 
@@ -191,6 +212,121 @@ Item {
         Behavior on color {
             enabled: root.morphEdge === ""
             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+        }
+
+        // Opt-in full-pill accent highlight when widget is open/active (e.g. tray overflow)
+        Rectangle {
+            id: accentOverlay
+            anchors.fill: parent
+            topLeftRadius: background.topLeftRadius
+            topRightRadius: background.topRightRadius
+            bottomLeftRadius: background.bottomLeftRadius
+            bottomRightRadius: background.bottomRightRadius
+            antialiasing: true
+            color: Appearance.colors.colPrimary
+            opacity: root.widgetActive ? 1.0 : 0.0
+            visible: opacity > 0.001
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Math.round(240 / Appearance.animation.speedScale)
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.animationCurves.expressiveEffects
+                }
+            }
+        }
+
+        // Opt-in full-pill hover overlay
+        Rectangle {
+            id: hoverOverlay
+            anchors.fill: parent
+            topLeftRadius: background.topLeftRadius
+            topRightRadius: background.topRightRadius
+            bottomLeftRadius: background.bottomLeftRadius
+            bottomRightRadius: background.bottomRightRadius
+            antialiasing: true
+            color: root.widgetActive ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
+            opacity: root.widgetHovered ? (root.widgetActive ? 0.10 : 0.08) : 0.0
+            visible: opacity > 0.001
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Math.round(140 / Appearance.animation.speedScale)
+                    easing.type: Easing.OutCubic
+                }
+            }
+        }
+
+        // Opt-in full-pill Material 3 ripple (zero GPU FBO cost when idle)
+        Item {
+            id: groupRippleLayer
+            anchors.fill: parent
+            layer.enabled: groupRipple.opacity > 0.001
+            layer.effect: OpacityMask {
+                maskSource: Rectangle {
+                    width: background.width
+                    height: background.height
+                    topLeftRadius: background.topLeftRadius
+                    topRightRadius: background.topRightRadius
+                    bottomLeftRadius: background.bottomLeftRadius
+                    bottomRightRadius: background.bottomRightRadius
+                }
+            }
+
+            function start(px, py) {
+                const w = background.width;
+                const h = background.height;
+                const dist = (ox, oy) => {
+                    const dx = px - ox;
+                    const dy = py - oy;
+                    return dx * dx + dy * dy;
+                };
+                const maxR = Math.sqrt(Math.max(dist(0, 0), dist(w, 0), dist(0, h), dist(w, h)));
+                groupRippleFade.stop();
+                groupRipple.cx = px;
+                groupRipple.cy = py;
+                groupRipple.size = 0;
+                groupRipple.opacity = 1.0;
+                groupRippleExpand.to = maxR * 2;
+                groupRippleExpand.restart();
+            }
+
+            function fadeOut() {
+                groupRippleFade.restart();
+            }
+
+            Rectangle {
+                id: groupRipple
+                property real cx: 0
+                property real cy: 0
+                property real size: 0
+                x: groupRipple.cx - groupRipple.size / 2
+                y: groupRipple.cy - groupRipple.size / 2
+                width: groupRipple.size
+                height: groupRipple.size
+                radius: groupRipple.size / 2
+                opacity: 0
+                visible: opacity > 0.001 && width > 0
+                color: Qt.alpha(root.widgetActive ? Appearance.colors.colOnPrimary : Appearance.colors.colPrimary, 0.24)
+            }
+
+            NumberAnimation {
+                id: groupRippleExpand
+                target: groupRipple
+                property: "size"
+                from: 0
+                to: 120
+                duration: Math.round(420 / Appearance.animation.speedScale)
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.animationCurves.standardDecel
+            }
+
+            NumberAnimation {
+                id: groupRippleFade
+                target: groupRipple
+                property: "opacity"
+                to: 0.0
+                duration: Math.round(260 / Appearance.animation.speedScale)
+                easing.type: Easing.OutCubic
+            }
         }
     }
 

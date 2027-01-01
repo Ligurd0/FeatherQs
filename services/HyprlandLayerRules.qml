@@ -17,7 +17,7 @@ Singleton {
     readonly property string noXrayStaticNs: "^quickshell:(background|screenframe|screenCorners)$"
     readonly property string backgroundBlurNs: "^quickshell:backgroundBlur$"
     readonly property string bareShellNs: "^quickshell$"
-    readonly property string antiXrayNs: "^quickshell:(wallpaperSelector|desktopMenu|mediaControls|equalizer|onScreenDisplay|dropshelf|popup|popupMorph|polkit|overlay|session)$"
+    readonly property string antiXrayNs: "^quickshell:(wallpaperSelector|desktopMenu|mediaControls|trayOverflow|equalizer|onScreenDisplay|dropshelf|popup|popupMorph|polkit|overlay|session)$"
 
     readonly property bool transparencyEnabled: Config.options?.appearance?.transparency?.enable ?? false
     readonly property bool liveBackgroundWidgetBlur: WM.compositor === "hyprland"

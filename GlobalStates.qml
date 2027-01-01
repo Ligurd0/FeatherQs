@@ -86,6 +86,21 @@ Singleton {
         delete next[screenName];
         root.mediaWidgetAnchors = next;
     }
+    property bool trayOverflowOpen: false
+    property string trayOverflowScreen: ""
+    property var trayAnchorItems: ({})
+    function registerTrayAnchor(screenName, item) {
+        if (!screenName || !item) return;
+        const next = Object.assign({}, root.trayAnchorItems);
+        next[screenName] = item;
+        root.trayAnchorItems = next;
+    }
+    function unregisterTrayAnchor(screenName, item) {
+        if (!screenName || root.trayAnchorItems[screenName] !== item) return;
+        const next = Object.assign({}, root.trayAnchorItems);
+        delete next[screenName];
+        root.trayAnchorItems = next;
+    }
     property bool diSessionOpen: false
     property bool startupLockPending: true
 

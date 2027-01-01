@@ -33,6 +33,7 @@ import qs.modules.ii.touchEdges
 
 Scope {
     PanelLoader { component: MediaControls {} }
+    PanelLoader { component: TrayOverflow {} }
     PanelLoader { extraCondition: !Config.options.bar.vertical; component: Bar {} }
     PanelLoader { component: Background {} }
     PanelLoader { extraCondition: Config.options.dock.enable; component: Dock {} }
