@@ -12,37 +12,43 @@ ContentPage {
     id: page
     forceWidth: true
 
-    Component.onCompleted: {
-        HyprlandOptions.refresh()
-        if (HyprlandConfig.initialSyncDone) return
-        HyprlandConfig.initialSyncDone = true
-        const h = Config.options.hyprland
-        // One setMany for everything: separate calls would be separate
-        // processes racing to rewrite the same overrides file.
-        HyprlandConfig.setMany(Object.assign({
-            "decoration:rounding":                  h.decoration.rounding,
-            "decoration:blur:enabled":              h.decoration.blur.enabled ? 1 : 0,
-            "decoration:blur:size":                 h.decoration.blur.size,
-            "decoration:blur:passes":               h.decoration.blur.passes,
-            "decoration:active_opacity":            h.decoration.activeOpacity,
-            "decoration:inactive_opacity":          h.decoration.inactiveOpacity,
-            "general:border_size":                  h.general.borderSize,
-            "general:gaps_in":                      h.general.gapsIn,
-            "general:gaps_out":                     h.general.gapsOut,
-            "general:layout":                       h.general.layout,
-            "animations:enabled":                   h.animations.enable ? 1 : 0,
-            "input:kb_layout":                      h.input.kbLayout,
-            "input:numlock_by_default":             h.input.numlock ? 1 : 0,
-            "input:repeat_delay":                   h.input.repeatDelay,
-            "input:repeat_rate":                    h.input.repeatRate,
-            "input:follow_mouse":                   h.input.followMouse,
-            "input:touchpad:natural_scroll":        h.input.touchpad.naturalScroll ? 1 : 0,
-            "input:touchpad:disable_while_typing":  h.input.touchpad.disableWhileTyping ? 1 : 0,
-            "input:touchpad:clickfinger_behavior":  h.input.touchpad.clickfingerBehavior ? 1 : 0,
-            "input:touchpad:scroll_factor":         h.input.touchpad.scrollFactor,
-            "device:touchpad:sensitivity":          h.input.touchpad.sensitivity,
-            "misc:focus_on_activate":               h.misc.focusOnActivate ? 1 : 0
-        }, HyprlandConfig.borderColorEntries()))
+    Timer {
+        id: hyprInitTimer
+        interval: 290
+        running: true
+        repeat: false
+        onTriggered: {
+            HyprlandOptions.ensureFresh(15000)
+            if (HyprlandConfig.initialSyncDone || Config.blockWrites) return
+            HyprlandConfig.initialSyncDone = true
+            const h = Config.options.hyprland
+            // One setMany for everything: separate calls would be separate
+            // processes racing to rewrite the same overrides file.
+            HyprlandConfig.setMany(Object.assign({
+                "decoration:rounding":                  h.decoration.rounding,
+                "decoration:blur:enabled":              h.decoration.blur.enabled ? 1 : 0,
+                "decoration:blur:size":                 h.decoration.blur.size,
+                "decoration:blur:passes":               h.decoration.blur.passes,
+                "decoration:active_opacity":            h.decoration.activeOpacity,
+                "decoration:inactive_opacity":          h.decoration.inactiveOpacity,
+                "general:border_size":                  h.general.borderSize,
+                "general:gaps_in":                      h.general.gapsIn,
+                "general:gaps_out":                     h.general.gapsOut,
+                "general:layout":                       h.general.layout,
+                "animations:enabled":                   h.animations.enable ? 1 : 0,
+                "input:kb_layout":                      h.input.kbLayout,
+                "input:numlock_by_default":             h.input.numlock ? 1 : 0,
+                "input:repeat_delay":                   h.input.repeatDelay,
+                "input:repeat_rate":                    h.input.repeatRate,
+                "input:follow_mouse":                   h.input.followMouse,
+                "input:touchpad:natural_scroll":        h.input.touchpad.naturalScroll ? 1 : 0,
+                "input:touchpad:disable_while_typing":  h.input.touchpad.disableWhileTyping ? 1 : 0,
+                "input:touchpad:clickfinger_behavior":  h.input.touchpad.clickfingerBehavior ? 1 : 0,
+                "input:touchpad:scroll_factor":         h.input.touchpad.scrollFactor,
+                "device:touchpad:sensitivity":          h.input.touchpad.sensitivity,
+                "misc:focus_on_activate":               h.misc.focusOnActivate ? 1 : 0
+            }, HyprlandConfig.borderColorEntries()))
+        }
     }
     MonitorConfigOption { id: monitorConfig }
     readonly property alias monitorConfigObj: monitorConfig
@@ -64,7 +70,7 @@ ContentPage {
             visible: monitorConfig.monitors.length > 0
 
             contentPage: page
-            estimatedHeight: 980
+            estimatedHeight: 1034
             contentComponent: Component {
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -177,7 +183,7 @@ ContentPage {
 
                     NoticeBox {
                         Layout.fillWidth: true
-                        visible: monitorConfig.monitors[monitorCanvas.selectedIndex]?.hdrSupported === null
+                        visible: monitorConfig.capsChecked && monitorConfig.monitors[monitorCanvas.selectedIndex]?.hdrSupported === null
                         text: Translation.tr("Couldn't confirm this display's HDR capability from its EDID. Options are shown but may not do anything.")
                     }
 

@@ -22,9 +22,15 @@ ContentPage {
 
     property int onlinePreviewLoadLimit: 3
 
-    Component.onCompleted: {
-        Backup.refreshLatestBackup()
-        if (Config.options.profile.onlinePresets) PresetsOnline.ensureFresh()
+    Timer {
+        id: profileInitTimer
+        interval: 290
+        running: true
+        repeat: false
+        onTriggered: {
+            Backup.refreshLatestBackup()
+            if (Config.options.profile.onlinePresets) PresetsOnline.ensureFresh()
+        }
     }
 
     FolderListModel {
@@ -133,7 +139,7 @@ ContentPage {
                                     asynchronous: true
                                     sourceSize.width: 128
                                     sourceSize.height: 128
-                                    layer.enabled: true
+                                    layer.enabled: status === Image.Ready
                                     layer.effect: OpacityMask {
                                         maskSource: Rectangle {
                                             width: 64; height: width; radius: width / 2 
@@ -436,6 +442,12 @@ ContentPage {
             icon: "wall_art"
             shape: MaterialShape.Shape.Pentagon
             title: Translation.tr("Presets")
+            contentPage: page
+            estimatedHeight: 340
+            contentComponent: Component {
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
 
             GroupedList {
                 ConfigTextArea {
@@ -596,7 +608,8 @@ ContentPage {
                     }
                 }
             }
-
+                }
+            }
         }
 
         ContentSection {
@@ -604,6 +617,12 @@ ContentPage {
             shape: MaterialShape.Shape.Slanted
             title: Translation.tr("Imported")
             visible: Presets.importedFolderModel.count > 0
+            contentPage: page
+            estimatedHeight: 240
+            contentComponent: Component {
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
 
             Flow {
                 Layout.fillWidth: true
@@ -647,6 +666,8 @@ ContentPage {
                     }
                 }
             }
+                }
+            }
         }
 
         ContentSection {
@@ -654,6 +675,9 @@ ContentPage {
             shape: MaterialShape.Shape.Bun
             title: Translation.tr("Browse Online")
             visible: Config.options.profile.onlinePresets
+            contentPage: page
+            estimatedHeight: 420
+            contentComponent: Component {
 
             ColumnLayout {
                 Layout.fillWidth: true
@@ -768,7 +792,7 @@ ContentPage {
                                                 page.onlinePreviewLoadLimit += 1
                                             }
                                         }
-                                        layer.enabled: true
+                                        layer.enabled: status === Image.Ready
                                         layer.effect: OpacityMask {
                                             maskSource: Item {
                                                 width: onlineImageRect.width
@@ -821,6 +845,7 @@ ContentPage {
                         }
                     }
                 }
+            }
             }
         }
     }

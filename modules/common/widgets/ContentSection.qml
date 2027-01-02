@@ -26,6 +26,11 @@ ColumnLayout {
     property bool forceLoaded: false
     property real _measuredHeight: -1
     property bool _isMaterialized: false
+    property bool _expandSync: false
+    property bool _loadSync: false
+    readonly property bool _isLayoutPending: root._useLazy
+        ? (root._isMaterialized && !(sectionLoader.item && sectionLoader.item.implicitHeight > 0))
+        : (!root.collapsed && sectionContent.children.length > 0 && sectionContent.implicitHeight <= 0)
 
     readonly property string sectionId: root.title
     readonly property bool collapsed: root.collapsible && Config.options.settings.collapsedSections.includes(root.sectionId)
@@ -105,8 +110,9 @@ ColumnLayout {
         root._isMaterialized = true
     }
 
-    function _updateMaterialized() {
+    function _updateMaterialized(ignoreInit) {
         if (!root._useLazy) return
+        if (!root.visible) return
         if (root.collapsed) {
             if (sectionLoader.item && sectionLoader.item.implicitHeight > 0) {
                 root._measuredHeight = sectionLoader.item.implicitHeight
@@ -122,7 +128,7 @@ ColumnLayout {
             root._isMaterialized = true
             return
         }
-        if (!root._initialized) return
+        if (!root._initialized && !ignoreInit) return
         if (page.activeCollapseCount > 0) return
         // Guard against pre-layout y === 0 eager materialization when ColumnLayout
         // has not yet positioned this section below its previous visible sibling.
@@ -133,6 +139,10 @@ ColumnLayout {
                 const s = siblings[i]
                 if (s === root) break
                 if (s && s.visible && s.height > 0) prevVisible = s
+                if (s && s.visible && !s.collapsed && s.sectionId !== undefined) {
+                    if (s._isLayoutPending) return
+                    if (s.implicitHeight > 0 && Math.abs(s.height - s.implicitHeight) > 4) return
+                }
             }
             if (prevVisible && Math.abs(root.y - prevVisible.y) < 1) return
         }
@@ -141,8 +151,13 @@ ColumnLayout {
             ? sectionLoader.item.implicitHeight
             : (root._measuredHeight > 0 ? root._measuredHeight : root.estimatedHeight)
         const botY = topY + h
-        const inLoadWindow = botY >= page.viewportTop && topY <= page.viewportBottom
+        const effTop = page.deferLazySections ? page.flickableItem.contentY : page.viewportTop
+        const effBottom = page.deferLazySections
+            ? (page.flickableItem.contentY + Math.max(page.flickableItem.height, 600))
+            : page.viewportBottom
+        const inLoadWindow = botY >= effTop && topY <= effBottom
         if (inLoadWindow) {
+            if (page.deferLazySections) root._loadSync = true
             root._isMaterialized = true
         }
         // Keep sections materialized once viewed while this page stays open (unloaded when
@@ -228,6 +243,7 @@ ColumnLayout {
             root._visualCollapsed = false
             if (root.visible) badgeExpandPop.restart()
             if (wasUnloaded) {
+                root._expandSync = true
                 root._isMaterialized = true
                 Qt.callLater(() => {
                     if (!root || !root._alive || root.collapsed || seq !== root._toggleSeq) return
@@ -240,6 +256,7 @@ ColumnLayout {
     }
     onYChanged: if (root._useLazy && root._initialized && (!root._resolvedPage || root._resolvedPage.activeCollapseCount === 0)) root._updateMaterialized()
     onWidthChanged: if (root._useLazy && root._initialized) root._updateMaterialized()
+    onVisibleChanged: if (root._useLazy && root._initialized && root.visible) root._updateMaterialized(false)
     onForceLoadedChanged: if (root.forceLoaded) root._isMaterialized = true
 
     Component.onDestruction: {
@@ -251,8 +268,8 @@ ColumnLayout {
         root._resolvedPage = root._findContentPage()
         Qt.callLater(() => {
             if (!root || !root._alive) return
+            if (root._useLazy && typeof root._updateMaterialized === "function") root._updateMaterialized(true)
             root._initialized = true
-            if (root._useLazy && typeof root._updateMaterialized === "function") root._updateMaterialized()
         })
     }
 
@@ -316,6 +333,11 @@ ColumnLayout {
         function onActiveCollapseCountChanged() {
             if (root._resolvedPage && root._resolvedPage.activeCollapseCount === 0) {
                 root._updateMaterialized()
+            }
+        }
+        function onDeferLazySectionsChanged() {
+            if (root._resolvedPage && !root._resolvedPage.deferLazySections) {
+                root._updateMaterialized(false)
             }
         }
     }
@@ -475,7 +497,7 @@ ColumnLayout {
             }
         }
         readonly property real _rawContentHeight: root._useLazy
-            ? (sectionLoader.item
+            ? ((sectionLoader.item && sectionLoader.item.implicitHeight > 0)
                 ? sectionLoader.item.implicitHeight
                 : (root._measuredHeight > 0 ? root._measuredHeight : root.estimatedHeight))
             : sectionContent.implicitHeight
@@ -506,9 +528,12 @@ ColumnLayout {
             width: parent.width
             height: item ? item.implicitHeight : 0
             active: root._useLazy && root._isMaterialized
-            asynchronous: false
+            asynchronous: !root.forceLoaded && !root._expandSync && !root._loadSync
             sourceComponent: root.contentComponent
+            onActiveChanged: if (!active) { root._expandSync = false; root._loadSync = false }
             onLoaded: {
+                root._expandSync = false
+                root._loadSync = false
                 if (item && item.implicitHeight > 0) {
                     root._measuredHeight = item.implicitHeight
                 }

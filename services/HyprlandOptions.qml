@@ -25,6 +25,7 @@ Singleton {
     ]
 
     property var values: ({})
+    property double _lastRefreshMs: 0
 
     function get(key, fallback) {
         const value = root.values[key]
@@ -41,14 +42,28 @@ Singleton {
         HyprlandConfig.set(key, sent)
     }
 
+    function ensureFresh(maxAgeMs = 15000) {
+        if (Object.keys(root.values).length > 0 && root._lastRefreshMs > 0 && (Date.now() - root._lastRefreshMs) < maxAgeMs) {
+            return
+        }
+        root.refresh()
+    }
+
     function refresh() {
         readProc.running = false
         readProc.running = true
     }
 
+    Connections {
+        target: HyprlandConfig
+        function onReloaded() {
+            root._lastRefreshMs = 0
+        }
+    }
+
     Process {
         id: readProc
-        command: ["bash", "-c", `for key in ${root.keys.join(" ")}; do hyprctl getoption "$key" -j; done | jq -c 'if has("bool") then {key: .option, value: .bool} elif has("int") then {key: .option, value: .int} elif has("float") then {key: .option, value: .float} elif has("str") then {key: .option, value: (if .str == "[[EMPTY]]" then "" else .str end)} else empty end'`]
+        command: ["bash", "-c", `hyprctl -j --batch "${root.keys.map(k => "getoption " + k).join(";")}" | jq -c 'if has("bool") then {key: .option, value: .bool} elif has("int") then {key: .option, value: .int} elif has("float") then {key: .option, value: .float} elif has("str") then {key: .option, value: (if .str == "[[EMPTY]]" then "" else .str end)} else empty end'`]
         stdout: StdioCollector {
             onStreamFinished: {
                 const next = {}
@@ -61,7 +76,10 @@ Singleton {
                         console.log("Failed to parse Hyprland option:", line)
                     }
                 }
-                root.values = next
+                root._lastRefreshMs = Date.now()
+                if (Object.keys(root.values).length === 0 || JSON.stringify(next) !== JSON.stringify(root.values)) {
+                    root.values = next
+                }
             }
         }
     }

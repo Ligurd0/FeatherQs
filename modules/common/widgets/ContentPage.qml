@@ -17,12 +17,13 @@ Item {
     readonly property alias flickableItem: flickable
     property bool pageVisible: true
     property int activeCollapseCount: 0
+    property bool deferLazySections: false
     property var lastInteractedSection: null
     property double lastCollapseMs: 0
 
     // Quantized viewport window for lazy ContentSection virtualization.
     // Quantization to 120px avoids re-evaluating section visibility every scroll pixel.
-    property real viewportBuffer: 480
+    property real viewportBuffer: 240
     readonly property real _effectiveViewportHeight: Math.max(flickable.height, 700)
     readonly property real viewportTop: Math.floor(flickable.contentY / 120) * 120 - viewportBuffer
     readonly property real viewportBottom: Math.ceil((flickable.contentY + _effectiveViewportHeight) / 120) * 120 + viewportBuffer

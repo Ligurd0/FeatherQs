@@ -45,6 +45,24 @@ Item {
     readonly property bool animatedEntrance: WM.compositor !== "hyprland"
     readonly property bool sidebarOpen: GlobalStates.sidebarRightOpen
 
+    // Pins the sidebar banner wallpaper in QQuickPixmapCache while SidebarRightContent
+    // is alive (shares the exact 960x600 PreserveAspectCrop entry with Settings Quick tab).
+    Image {
+        id: bannerWallpaperPin
+        visible: false
+        asynchronous: true
+        retainWhileLoading: true
+        cache: !(Config.options.sidebar.bannerImage === "" && Images.isValidLiveByName(Config.options.background.wallpaperPath))
+        fillMode: Image.PreserveAspectCrop
+        sourceSize.width: 960
+        sourceSize.height: 600
+        source: !Config.ready || !Config.options.sidebar.banner
+            ? ""
+            : (Config.options.sidebar.bannerImage !== ""
+                ? Config.options.sidebar.bannerImage
+                : Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath))
+    }
+
     readonly property MprisPlayer activePlayer: MprisController.activePlayer
     readonly property var realPlayers: MprisController.players
     readonly property var meaningfulPlayers: {
@@ -248,11 +266,11 @@ Item {
                         }
                         height: 120
                         radius: Math.max(0, sysRect.radius - sysRect.inset)
-                        color: "transparent"
+                        color: Appearance.colors.colLayer2
 
                         Item {
                             anchors.fill: parent
-                            layer.enabled: true
+                            layer.enabled: bannerImage.status === Image.Ready
                             layer.effect: OpacityMask {
                                 maskSource: Rectangle {
                                     width: wallpaperRect.width
@@ -261,23 +279,33 @@ Item {
                                 }
                             }
 
-                            StyledImage {
+                            Image {
                                 id: bannerImage
                                 readonly property bool isVideoFallback: Config.options.sidebar.bannerImage === "" && Images.isValidLiveByName(Config.options.background.wallpaperPath)
+                                property bool _fadeOnColdLoad: false
                                 x: -wallpaperRect.overflowX * wallpaperRect.focusX
                                 y: -wallpaperRect.overflowY * wallpaperRect.focusY
                                 width: wallpaperRect.coverWidth
                                 height: wallpaperRect.coverHeight
                                 fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                retainWhileLoading: true
                                 source: Config.options.sidebar.bannerImage !== ""
                                     ? Config.options.sidebar.bannerImage
-                                    : (GlobalStates.sidebarRightOpen
-                                        ? Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
-                                        : "")
+                                    : Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
                                 cache: !isVideoFallback
                                 antialiasing: true
-                                sourceSize.width: Math.round(root.sidebarWidth * 2)
-                                sourceSize.height: Math.round(root.sidebarWidth * 2)
+                                sourceSize.width: 960
+                                sourceSize.height: 600
+                                opacity: (status === Image.Ready) ? 1 : 0
+                                Component.onCompleted: _fadeOnColdLoad = (status !== Image.Ready)
+                                Behavior on opacity {
+                                    enabled: bannerImage._fadeOnColdLoad
+                                    NumberAnimation {
+                                        duration: 140
+                                        easing.type: Easing.OutCubic
+                                    }
+                                }
                             }
                         }
 

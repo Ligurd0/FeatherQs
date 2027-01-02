@@ -230,8 +230,10 @@ def edit_lua(file_path, set_pairs, reset_keys):
     try:
         with open(file_path) as f:
             lines = f.readlines()
+        old_content = "".join(lines)
     except FileNotFoundError:
         lines = []
+        old_content = None
 
     set_dict = dict(set_pairs)
     reset_set = set(reset_keys)
@@ -286,7 +288,10 @@ def edit_lua(file_path, set_pairs, reset_keys):
             new_lines.append(tp_line)
             print(f"Set:     {tp_line.strip()}")
 
-    write_atomic(file_path, "".join(new_lines))
+    new_content = "".join(new_lines)
+    if old_content is not None and new_content == old_content:
+        return
+    write_atomic(file_path, new_content)
 
 
 def save_preset(anim_file, preset_name):
@@ -294,6 +299,12 @@ def save_preset(anim_file, preset_name):
     if not content:
         print(f"Unknown preset '{preset_name}'")
         return
+    try:
+        with open(anim_file) as f:
+            if f.read() == content:
+                return
+    except FileNotFoundError:
+        pass
     write_atomic(anim_file, content)
     print(f"Wrote preset '{preset_name}' -> {anim_file}")
 

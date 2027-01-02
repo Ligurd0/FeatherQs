@@ -200,7 +200,6 @@ Item {
     }
 
     Component.onCompleted: {
-        ScreenshotAction.refreshInstalledOcrModels();
         Qt.callLater(() => {
             if (root && root._alive) {
                 root._ready = true;
@@ -209,6 +208,14 @@ Item {
         });
     }
     Component.onDestruction: root._alive = false
+
+    Timer {
+        id: ocrRefreshTimer
+        interval: 290
+        running: true
+        repeat: false
+        onTriggered: ScreenshotAction.refreshInstalledOcrModels()
+    }
 
     Timer {
         id: syncTimer
@@ -585,7 +592,7 @@ Item {
                                 }
 
                                 Repeater {
-                                    model: root.selectedIds
+                                    model: (!root.autoDetect || trayClip.visible) ? root.selectedIds : []
                                     delegate: Rectangle {
                                         id: trayChip
                                         required property string modelData
@@ -922,7 +929,7 @@ Item {
                         spacing: 8
 
                         Repeater {
-                            model: root.visibleLanguages
+                            model: (root.isManualMode || manualView.visible) ? root.visibleLanguages : []
                             delegate: Rectangle {
                                 id: langTile
                                 required property var modelData

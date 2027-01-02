@@ -9,7 +9,7 @@ Switch {
     implicitHeight: 30 * root.scale
     implicitWidth: 52 * root.scale
 
-    Component.onCompleted: Qt.callLater(() => { root._ready = true; })
+    Component.onCompleted: Qt.callLater(() => { if (root) root._ready = true; })
 
     property color activeColor: Appearance?.colors.colPrimaryContainer ?? "#cbc4cb"
     property color inactiveColor: Appearance?.m3colors.m3surfaceBright ?? "#3a3939"

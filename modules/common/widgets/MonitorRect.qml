@@ -22,6 +22,7 @@ Rectangle {
     signal positionDragging(int index, int x, int y)
 
     property bool isDragging: false
+    property bool _ready: false
     property real dragX: 0
     property real dragY: 0
     property int snappedX: 0
@@ -53,9 +54,11 @@ Rectangle {
         : Appearance.colors.colLayer0Border
     border.width: (isDragging || isSelected) ? 2 : 1
 
-    Behavior on x { enabled: !isDragging; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on y { enabled: !isDragging; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on color { ColorAnimation { duration: 150 } }
+    Component.onCompleted: Qt.callLater(() => { if (root) root._ready = true })
+
+    Behavior on x { enabled: root._ready && !isDragging; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+    Behavior on y { enabled: root._ready && !isDragging; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+    Behavior on color { enabled: root._ready; ColorAnimation { duration: 150 } }
 
     Rectangle {
         visible: root.isDragging && !root.hasOverlap

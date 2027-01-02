@@ -433,16 +433,28 @@ ContentPage {
                 color: Appearance.colors.colLayer2
                 clip: true
 
-                StyledImage {
+                Image {
                     id: wallpaperImg
                     readonly property bool isVideoWallpaper: Images.isValidLiveByName(Config.options.background.wallpaperPath)
+                    property bool _fadeOnColdLoad: false
                     anchors.fill: parent
+                    asynchronous: true
+                    retainWhileLoading: true
                     sourceSize.width: 960
                     sourceSize.height: 600
                     fillMode: Image.PreserveAspectCrop
-                    source: GlobalStates.settingsOpen ? Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath) : ""
+                    source: Images.displayPathForWallpaper(Config.options.background.wallpaperPath, Config.options.background.thumbnailPath)
                     cache: !isVideoWallpaper
-                    layer.enabled: true
+                    opacity: (status === Image.Ready) ? 1 : 0
+                    Component.onCompleted: _fadeOnColdLoad = (status !== Image.Ready)
+                    Behavior on opacity {
+                        enabled: wallpaperImg._fadeOnColdLoad
+                        NumberAnimation {
+                            duration: 140
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    layer.enabled: status === Image.Ready
                     layer.effect: OpacityMask {
                         maskSource: Rectangle {
                             width: mBox.width
