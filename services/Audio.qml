@@ -94,6 +94,9 @@ Singleton {
     PwObjectTracker {
         objects: [sink, source]
     }
+    PwObjectTracker {
+        objects: [...root.outputAppNodes, ...root.inputAppNodes]
+    }
 
     Connections { // Protection against sudden volume changes
         target: sink?.audio ?? null

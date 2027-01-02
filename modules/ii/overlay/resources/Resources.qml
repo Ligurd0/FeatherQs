@@ -11,15 +11,31 @@ import qs.modules.common.widgets
 import qs.modules.ii.overlay
 
 StyledOverlayWidget {
-    Component.onCompleted: {
-        ResourceUsage.consumers++
-        ResourceUsage.historyConsumers++
-    }
-    Component.onDestruction: {
-        ResourceUsage.consumers = Math.max(0, ResourceUsage.consumers - 1)
-        ResourceUsage.historyConsumers = Math.max(0, ResourceUsage.historyConsumers - 1)
-    }
     id: root
+    readonly property bool trackingActive: !GlobalStates.screenLocked && root.open && (GlobalStates.overlayOpen || root.actuallyPinned)
+    property bool _registeredConsumer: false
+
+    function syncConsumer() {
+        if (root.trackingActive && !root._registeredConsumer) {
+            root._registeredConsumer = true
+            ResourceUsage.consumers++
+            ResourceUsage.historyConsumers++
+        } else if (!root.trackingActive && root._registeredConsumer) {
+            root._registeredConsumer = false
+            ResourceUsage.consumers = Math.max(0, ResourceUsage.consumers - 1)
+            ResourceUsage.historyConsumers = Math.max(0, ResourceUsage.historyConsumers - 1)
+        }
+    }
+
+    Component.onCompleted: syncConsumer()
+    onTrackingActiveChanged: syncConsumer()
+    Component.onDestruction: {
+        if (root._registeredConsumer) {
+            root._registeredConsumer = false
+            ResourceUsage.consumers = Math.max(0, ResourceUsage.consumers - 1)
+            ResourceUsage.historyConsumers = Math.max(0, ResourceUsage.historyConsumers - 1)
+        }
+    }
     minimumWidth: 300
     minimumHeight: 200
     property list<var> resources: [
@@ -119,7 +135,7 @@ StyledOverlayWidget {
             Layout.fillHeight: true
             radius: Appearance.rounding.small
             color: Appearance.colors.colSecondaryContainer
-            layer.enabled: true
+            layer.enabled: root.visible
             layer.effect: OpacityMask {
                 maskSource: Rectangle {
                     width: graphBg.width

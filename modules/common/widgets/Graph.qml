@@ -16,7 +16,8 @@ Canvas {
     property real fillOpacity: 0.5
     property var alignment: Graph.Alignment.Left
 
-    onValuesChanged: root.requestPaint()
+    onValuesChanged: if (root.visible) root.requestPaint()
+    onVisibleChanged: if (root.visible) root.requestPaint()
     onPaint: {
         var ctx = getContext("2d")
         ctx.clearRect(0, 0, width, height)

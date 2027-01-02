@@ -10,8 +10,26 @@ import Qt5Compat.GraphicalEffects
 Item {
     id: root
     required property PwNode node
+    readonly property bool nodeReady: (root.node?.ready ?? false) && Number.isFinite(root.node?.audio?.volume)
+    readonly property real nodeVolume: root.nodeReady ? root.node.audio.volume : 0
+    property bool _volumeSynced: false
+
+    function scheduleVolumeAnimEnable() {
+        if (!root.nodeReady || root._volumeSynced) return;
+        Qt.callLater(() => {
+            if (root && root.nodeReady) root._volumeSynced = true;
+        });
+    }
+
+    Component.onCompleted: scheduleVolumeAnimEnable()
+    onNodeChanged: {
+        root._volumeSynced = false;
+        scheduleVolumeAnimEnable();
+    }
+    onNodeReadyChanged: scheduleVolumeAnimEnable()
+
     PwObjectTracker {
-        objects: [root.node]
+        objects: root.node ? [root.node] : []
     }
 
     implicitHeight: rowLayout.implicitHeight
@@ -28,12 +46,12 @@ Item {
             Layout.preferredHeight: size
 
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.node.audio.muted = !root.node.audio.muted
+            onClicked: if (root.node?.audio) root.node.audio.muted = !root.node.audio.muted
 
             hoverEnabled: true
             property bool hovered: containsMouse
             StyledToolTip {
-                text: root.node?.audio.muted ? Translation.tr("Click to unmute") : Translation.tr("Click to mute")
+                text: (root.node?.audio?.muted ?? false) ? Translation.tr("Click to unmute") : Translation.tr("Click to mute")
             }
 
             Image {
@@ -44,10 +62,10 @@ Item {
                 sourceSize.height: parent.size
                 source: {
                     let icon;
-                    icon = AppSearch.guessIcon(root.node?.properties["application.icon-name"] ?? "");
+                    icon = AppSearch.guessIcon(root.node?.properties?.["application.icon-name"] ?? "");
                     if (AppSearch.iconExists(icon))
                         return SystemAppearance.iconPath(icon, "image-missing");
-                    icon = AppSearch.guessIcon(root.node?.properties["node.name"] ?? "");
+                    icon = AppSearch.guessIcon(root.node?.properties?.["node.name"] ?? "");
                     return SystemAppearance.iconPath(icon, "image-missing");
                 }
             }
@@ -55,16 +73,18 @@ Item {
             Desaturate {
                 anchors.fill: iconImg
                 source: iconImg
-                desaturation: root.node?.audio.muted ? 1.0 : 0.0
+                desaturation: (root.node?.audio?.muted ?? false) ? 1.0 : 0.0
                 visible: iconImg.source !== ""
-                opacity: root.node?.audio.muted ? 0.4 : 1.0
+                opacity: (root.node?.audio?.muted ?? false) ? 0.4 : 1.0
 
                 Behavior on opacity {
+                    enabled: root.visible && root._volumeSynced
                     NumberAnimation {
                         duration: 150
                     }
                 }
                 Behavior on desaturation {
+                    enabled: root.visible && root._volumeSynced
                     NumberAnimation {
                         duration: 150
                     }
@@ -73,7 +93,7 @@ Item {
 
             MaterialSymbol {
                 anchors.centerIn: parent
-                visible: root.node?.audio.muted ?? false
+                visible: root.node?.audio?.muted ?? false
                 text: root.node?.isSink ? "volume_off" : "mic_off"
                 iconSize: 22
                 color: Appearance.colors.colOnLayer1
@@ -92,16 +112,27 @@ Item {
                 text: {
                     // application.name -> description -> name
                     const app = Audio.appNodeDisplayName(root.node);
-                    const media = root.node.properties["media.name"];
+                    const media = root.node?.properties?.["media.name"];
                     return media != undefined ? `${app} • ${media}` : app;
                 }
             }
 
             StyledSlider {
                 id: slider
-                value: root.node?.audio.volume ?? 0
-                onMoved: root.node.audio.volume = value
+                animateValue: root._volumeSynced
+                value: root.nodeVolume
+                onMoved: {
+                    if (root.node?.audio) root.node.audio.volume = value;
+                }
                 configuration: StyledSlider.Configuration.S
+            }
+
+            Binding {
+                target: slider
+                property: "value"
+                value: root.nodeVolume
+                when: root.nodeReady && !slider.pressed
+                restoreMode: Binding.RestoreNone
             }
         }
     }

@@ -19,8 +19,8 @@ StyledOverlayWidget {
 
     // Override to always save 0 size
     function savePosition(xPos = root.x, yPos = root.y, width = 0, height = 0) {
-        root.persistentStateEntry.x = Math.round(xPos);
-        root.persistentStateEntry.y = Math.round(yPos);
+        root.persistentStateEntry.x = root.clampX(xPos);
+        root.persistentStateEntry.y = root.clampY(yPos);
         root.persistentStateEntry.width = 0
         root.persistentStateEntry.height = 0
     }
@@ -57,7 +57,7 @@ StyledOverlayWidget {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         }
 
-        layer.enabled: true
+        layer.enabled: root.visible
         layer.effect: OpacityMask {
             maskSource: Rectangle {
                 width: bg.width

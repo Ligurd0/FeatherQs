@@ -17,7 +17,8 @@ Singleton {
     readonly property string noXrayStaticNs: "^quickshell:(background|screenframe|screenCorners)$"
     readonly property string backgroundBlurNs: "^quickshell:backgroundBlur$"
     readonly property string bareShellNs: "^quickshell$"
-    readonly property string antiXrayNs: "^quickshell:(wallpaperSelector|desktopMenu|mediaControls|trayOverflow|equalizer|onScreenDisplay|dropshelf|popup|popupMorph|polkit|overlay|session)$"
+    readonly property string overlayNs: "^quickshell:overlay$"
+    readonly property string antiXrayNs: "^quickshell:(wallpaperSelector|desktopMenu|mediaControls|trayOverflow|equalizer|onScreenDisplay|dropshelf|popup|popupMorph|polkit|session)$"
 
     readonly property bool transparencyEnabled: Config.options?.appearance?.transparency?.enable ?? false
     readonly property bool liveBackgroundWidgetBlur: WM.compositor === "hyprland"
@@ -112,6 +113,7 @@ Singleton {
             }
         }
         lines.push(`hl.layer_rule({ name = "fqs-bare-shell", match = { namespace = "${root.bareShellNs}" }, no_anim = true, xray = false, blur = false, ignore_alpha = 1 })`);
+        lines.push(`hl.layer_rule({ name = "fqs-overlay", match = { namespace = "${root.overlayNs}" }, no_anim = true, xray = false, blur = false, ignore_alpha = 1 })`);
         lines.push(`hl.layer_rule({ name = "fqs-anti-xray", match = { namespace = "${root.antiXrayNs}" }, xray = false })`);
         return lines.join("; ");
     }
